@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, UserPlus, Users } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, UserPlus, Users } from "lucide-react";
 import { can, requirePermission, visibleBatchIds } from "@/lib/auth";
 import { batchShort, batchesFor } from "@/lib/batches";
 import { adminClient } from "@/lib/supabase/admin";
@@ -76,9 +76,14 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         subtitle={t("students.list.subtitle", { n: students.length, status: t(STATUS.find((s) => s.key === status)?.label ?? "students.status.active").toLowerCase() })}
         right={
           canEdit ? (
-            <Link href="/students/new" className="btn btn-primary">
-              <UserPlus size={16} /> <span className="hidden sm:inline">{t("students.register")}</span>
-            </Link>
+            <div className="flex gap-2">
+              <Link href="/students/import" className="btn btn-ghost" title={t("students.import.title")}>
+                <FileSpreadsheet size={16} /> <span className="hidden sm:inline">{t("students.import.button")}</span>
+              </Link>
+              <Link href="/students/new" className="btn btn-primary">
+                <UserPlus size={16} /> <span className="hidden sm:inline">{t("students.register")}</span>
+              </Link>
+            </div>
           ) : undefined
         }
       />
