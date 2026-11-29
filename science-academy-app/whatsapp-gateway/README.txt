@@ -23,8 +23,21 @@ COMPUTER RESTART KE BAAD APNE AAP CHALU
 - Windows key + R -> shell:startup -> Enter. Is folder ki start.bat ka shortcut
   wahan paste kar dein.
 
-LINUX / SERVER
-- Node 20+ install karein, folder mein: sh start.sh  (ya pm2 / systemd se chalayein)
+CLOUD SERVER (pakka hal, 24 ghante, apne aap chalu)
+- Ubuntu server par ye zip upload karein, phir:
+    sudo apt-get install -y unzip
+    unzip science-academy-whatsapp.zip
+    cd science-academy-whatsapp
+    sudo sh install-server.sh
+- QR app mein dikhega: More -> WhatsApp. Server restart ho ya program ruk jaye,
+  apne aap dobara chalu ho jata hai.
+- Log dekhna:  sudo journalctl -u science-academy-whatsapp -f
+
+JAGAH BADALNI HO (laptop -> server, ya ek server -> doosra)
+- Ek waqt par SIRF EK jagah chalayein. Pehle purani jagah band karein
+  (laptop par window band + startup shortcut delete).
+- Nayi jagah chalu karke app mein naya QR scan karein. Phone mein
+  Linked devices se purana "Science Academy" device hata dein.
 
 SETTINGS (config.json)
 - dailyLimit: ek din mein zyada se zyada kitne messages (default 250)

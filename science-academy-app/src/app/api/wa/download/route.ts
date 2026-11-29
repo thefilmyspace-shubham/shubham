@@ -6,7 +6,7 @@ import { can, staffForApi } from "@/lib/auth";
 import { gatewayKey } from "@/lib/wa";
 import { logActivity } from "@/lib/activity";
 
-const FILES = ["index.mjs", "package.json", "start.bat", "start.sh", "README.txt"];
+const FILES = ["index.mjs", "package.json", "start.bat", "start.sh", "install-server.sh", "README.txt"];
 
 /** Admin: the WhatsApp gateway as one zip, with this app's address and key already filled in. */
 export async function GET(req: NextRequest) {
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   if (!viewer || !can(viewer, "admin.access")) return NextResponse.json({ error: "Admin only" }, { status: 403 });
   const zip = new JSZip();
   const dir = path.join(process.cwd(), "whatsapp-gateway");
-  for (const f of FILES) zip.file(`science-academy-whatsapp/${f}`, await readFile(path.join(dir, f)), f === "start.sh" ? { unixPermissions: 0o755 } : {});
+  for (const f of FILES) zip.file(`science-academy-whatsapp/${f}`, await readFile(path.join(dir, f)), f.endsWith(".sh") ? { unixPermissions: 0o755 } : {});
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
   const config = {
     appUrl,
