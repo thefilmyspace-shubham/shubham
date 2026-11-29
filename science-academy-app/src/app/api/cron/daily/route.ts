@@ -3,6 +3,7 @@ import { ensureLedgerForMonth } from "@/lib/fees-data";
 import { runDailyReminders } from "@/lib/reminders";
 import { runDailyBackup } from "@/lib/backup";
 import { runFeeAutomation } from "@/lib/fee-automation";
+import { runExamReminders } from "@/lib/exam-reminders";
 import { monthStart } from "@/lib/format";
 import { logActivity } from "@/lib/activity";
 
@@ -30,6 +31,11 @@ export async function GET(req: NextRequest) {
     result.feeAutomation = await runFeeAutomation(now);
   } catch (err) {
     result.feeAutomationError = String(err);
+  }
+  try {
+    result.examReminders = await runExamReminders(now);
+  } catch (err) {
+    result.examRemindersError = String(err);
   }
   try {
     result.reminders = await runDailyReminders(now);

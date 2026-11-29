@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   DatabaseBackup,
+  MessageCircle,
   GraduationCap,
   House,
   IndianRupee,
@@ -41,6 +42,7 @@ export const ICONS: Record<NavIcon, LucideIcon> = {
   activity: Activity,
   promotion: GraduationCap,
   backup: DatabaseBackup,
+  whatsapp: MessageCircle,
   bell: Bell,
   more: Menu,
 };

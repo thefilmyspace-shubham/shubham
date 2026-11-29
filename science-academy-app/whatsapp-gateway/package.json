@@ -1,0 +1,13 @@
+{
+  "name": "science-academy-whatsapp",
+  "private": true,
+  "type": "module",
+  "description": "Sends the Science Academy app's WhatsApp messages from the academy's own WhatsApp number.",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node index.mjs" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

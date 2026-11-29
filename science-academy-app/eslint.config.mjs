@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // Third-party files served as they are (the map's worker).
     "public/vendor/**",
+    // The WhatsApp gateway: a separate small program run on the academy's computer.
+    "whatsapp-gateway/**",
   ]),
 ]);
 

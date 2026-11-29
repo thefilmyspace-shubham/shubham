@@ -5,8 +5,9 @@ import { z } from "zod";
 import { can, canSeeBatch, staffForApi } from "@/lib/auth";
 import { adminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
-import { notify, parentUserOf } from "@/lib/notify";
-import { todayIst } from "@/lib/format";
+import { notify, parentUserOf, type NewNotification } from "@/lib/notify";
+import { dateLabel, todayIst } from "@/lib/format";
+import { cancelWhatsApp, queueWhatsApp, waText, type WaItem } from "@/lib/wa";
 import { canChangeRow, isIsoDate } from "@/lib/attendance";
 import { getT } from "@/lib/i18n/server";
 import { all, type Params } from "@/lib/i18n";
@@ -53,7 +54,7 @@ export async function saveAttendance(_prev: SaveState, form: FormData): Promise<
 
   const now = new Date();
   const inserts: Record<string, unknown>[] = [];
-  const updates: { id: string; status: AttendanceStatus }[] = [];
+  const updates: { id: string; status: AttendanceStatus; studentId: string }[] = [];
   const corrections: { student: string; code: string | null; from: AttendanceStatus; to: AttendanceStatus }[] = [];
   let refused = 0;
   for (const id of ids) {
@@ -67,7 +68,7 @@ export async function saveAttendance(_prev: SaveState, form: FormData): Promise<
     if (!row) {
       inserts.push({ student_id: id, batch_id: batchId, date, status, marked_by: viewer.user.id });
     } else {
-      updates.push({ id: row.id, status });
+      updates.push({ id: row.id, status, studentId: id });
       if (Date.parse(row.locked_at) <= now.getTime()) {
         const s = inBatch.get(id)!;
         corrections.push({ student: s.name, code: s.code, from: row.status, to: status });
@@ -99,6 +100,16 @@ export async function saveAttendance(_prev: SaveState, form: FormData): Promise<
   }
   if (corrections.length) {
     await logActivity(viewer, "attendance.correct", { type: "batch", id: batchId }, { date, changes: corrections });
+  }
+
+  // Today's absent / late: the parent hears about it (app + WhatsApp, after 10 minutes
+  // so a quick correction can take it back). Corrected to present: taken back.
+  if (date === todayIst()) {
+    const changed = [
+      ...inserts.map((r) => ({ studentId: String(r.student_id), status: r.status as AttendanceStatus })),
+      ...updates.map((u) => ({ studentId: u.studentId, status: u.status })),
+    ];
+    await parentAttendanceAlerts(changed, inBatch, date);
   }
 
   revalidatePath("/attendance");
@@ -148,4 +159,51 @@ export async function sendAttendanceAlert(_prev: SaveState, form: FormData): Pro
   ]);
   await logActivity(viewer, "attendance.alert", { type: "student", id: s.id }, {});
   return { ok: true, message: t("academics.att.sentToParent") };
+}
+
+/** Absent / late today → the parent's login (bell, phone) and WhatsApp; anything else takes those back. */
+async function parentAttendanceAlerts(
+  changed: { studentId: string; status: AttendanceStatus }[],
+  students: Map<string, Pick<Student, "id" | "name" | "code">>,
+  date: string,
+): Promise<void> {
+  if (!changed.length) return;
+  const db = adminClient();
+  const when = dateLabel(date);
+  const items: NewNotification[] = [];
+  const wa: WaItem[] = [];
+  const takeBack: string[] = [];
+  for (const c of changed) {
+    const s = students.get(c.studentId);
+    if (!s) continue;
+    const keys = (["A", "L"] as const).map((st) => `att-${s.id}-${date}-${st}`);
+    // Whatever it was before is no longer true.
+    takeBack.push(...keys.filter((k) => !k.endsWith(`-${c.status}`)));
+    if (c.status !== "A" && c.status !== "L") continue;
+    const parent = await parentUserOf(s.id);
+    if (!parent) continue;
+    const key = `att-${s.id}-${date}-${c.status}`;
+    items.push({
+      userId: parent.id,
+      kind: "attendance",
+      title: all(c.status === "A" ? "core.att.notifAbsent" : "core.att.notifLate", { name: s.name }),
+      body: when,
+      link: "/parent/notifications",
+      dedupeKey: key,
+    });
+    wa.push({
+      kind: c.status === "A" ? "absent" : "late",
+      mobile: parent.mobile,
+      text: waText(parent.language, c.status === "A" ? "core.wa.absent" : "core.wa.late", { name: s.name, date: when }),
+      dedupeKey: key,
+      studentId: s.id,
+      delayMinutes: 10,
+    });
+  }
+  if (takeBack.length) {
+    await cancelWhatsApp(takeBack);
+    await db.from("notifications").delete().in("dedupe_key", takeBack);
+  }
+  await notify(items);
+  await queueWhatsApp(wa);
 }

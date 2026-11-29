@@ -23,21 +23,20 @@ Make one new Gmail for the academy (for example `scienceacademy.ratlam@gmail.com
 | MSG91 (later, optional) | SMS OTP instead of email | Not needed to start. Needs **DLT registration** (Jio / Airtel / Vi DLT portal): register the academy as entity, a 6-letter sender ID (e.g. `SCIACD`), and an OTP template such as `Your Science Academy login code is ##otp##. It is valid for 10 minutes. Do not share it.` Put the approved template into MSG91 Flow and copy the template ID. |
 | Anthropic Console | Claude API key | For the AI marksheet check and the AI assistant. Add a small monthly spend limit. |
 
-## WhatsApp fee reminders (optional)
+## WhatsApp (free, from the academy's own number)
 
-Every day (about 9 AM) the app:
-1. **A day before a due date** sends the parent a WhatsApp message (and an in-app reminder).
-2. **On the due date** tells Reception who is due today, to call tomorrow if unpaid.
-3. **The day after**, if still unpaid, makes a **call task** at the top of Reception's Call log. Logging the call closes it.
+The app sends these to parents on WhatsApp (Admin → **WhatsApp** turns each on or off):
+- **Absent / late today**: 10 minutes after attendance is saved (correcting to present within that time takes it back).
+- **Test tomorrow**: every morning (daily job, about 9 AM) for each test the next day.
+- **Batch group posts**: notices, timetable and test posts.
+- **Fee due tomorrow**: from the fee reminder automation (Reception's call tasks work as before).
+- **Results** (off by default): marks when they are saved.
 
-Steps 2 and 3 and the in-app reminder work without WhatsApp. For the WhatsApp message:
-1. business.facebook.com (with the academy Gmail) → **WhatsApp Manager** → add a phone number for the academy (a number not already used on the WhatsApp app).
-2. **Message templates → Create**: category **Utility**, name `fee_due_tomorrow`, language English, body for example:
-   `Dear Parent, the fee of {{1}} of {{2}} is due on {{3}}. Please pay on time. – Science Academy, Ratlam`
-3. When it is approved: **Business settings → System users** → make a permanent token with `whatsapp_business_messaging`.
-4. In Vercel add `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (from WhatsApp Manager → API setup), `WHATSAPP_FEE_TEMPLATE=fee_due_tomorrow`, then Redeploy.
+Each message is also in the parent's app (bell and phone notification) and in the parent's language.
 
-Meta charges a small fee per message. Every message sent (or failed) is recorded in the `whatsapp_messages` table, and a fee row never gets the same message twice.
+How it works: the app only puts messages in an outbox. A small program, **whatsapp-gateway** (in this repo), runs on an always-on computer, is logged in to the academy's WhatsApp number like WhatsApp Web (scan a QR once), picks up the messages and sends them slowly (10–25 s apart, at most 250 a day). Admin → WhatsApp shows if it is connected, shows the QR, the queue and the last messages, and has **Download WhatsApp program** (a zip with this app's address and key already in `config.json`).
+
+This is not Meta's official API: it is free, but WhatsApp may block a number that sends too much. Use a **separate SIM**, not the academy's main number, and ask parents to save the number. Messages older than 20 hours are not sent (e.g. after the computer was off).
 
 ## Phone notifications
 
@@ -46,7 +45,7 @@ On Home (staff and parents) a popup asks to turn on phone notifications; More (s
 ## 2. Set up the database (Supabase)
 
 1. Supabase → SQL Editor → New query. Paste and **Run** the files in `supabase/migrations/` **in name order**:
-   `20261201000000_init.sql`, then `20261201000100_seed.sql`, then any later files (`20261201000300_fee_plans.sql`, `20261201000400_language.sql`, `20261201000500_fee_automation.sql`, `20261201000600_parent_queries.sql`, `20261201000700_push.sql`, `20261201000800_test_duty.sql`, `20261201000900_test_late.sql`, `20261201001000_delete_student.sql` ...). Later files are safe to run again.
+   `20261201000000_init.sql`, then `20261201000100_seed.sql`, then any later files (`20261201000300_fee_plans.sql`, `20261201000400_language.sql`, `20261201000500_fee_automation.sql`, `20261201000600_parent_queries.sql`, `20261201000700_push.sql`, `20261201000800_test_duty.sql`, `20261201000900_test_late.sql`, `20261201001000_delete_student.sql`, `20261201001100_whatsapp_outbox.sql` ...). Later files are safe to run again.
    (Or with the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.)
 2. Put the owner's real name and mobile on the first Admin login (AD-01):
    ```sql

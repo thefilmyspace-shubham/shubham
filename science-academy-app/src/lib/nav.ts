@@ -22,6 +22,7 @@ export type NavIcon =
   | "activity"
   | "promotion"
   | "backup"
+  | "whatsapp"
   | "bell"
   | "more";
 
@@ -53,6 +54,7 @@ export const NAV: NavItem[] = [
   { href: "/admin/activity", label: "core.nav.activity", icon: "activity", anyOf: ["admin.activity"], section: "admin" },
   { href: "/admin/promotion", label: "core.nav.promotion", icon: "promotion", anyOf: ["admin.promotion"], section: "admin" },
   { href: "/admin/backup", label: "core.nav.backup", icon: "backup", anyOf: ["admin.backup"], section: "admin" },
+  { href: "/admin/whatsapp", label: "core.nav.whatsapp", icon: "whatsapp", anyOf: ["admin.access"], section: "admin" },
 ];
 
 const BOTTOM: Record<Exclude<Role, "parent">, string[]> = {

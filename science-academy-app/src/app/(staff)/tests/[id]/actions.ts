@@ -9,6 +9,7 @@ import { notify, parentUserOf, type NewNotification } from "@/lib/notify";
 import { getTest, marksOf, studentsForTest } from "@/lib/academics";
 import { getT } from "@/lib/i18n/server";
 import { all } from "@/lib/i18n";
+import { queueWhatsApp, waText, type WaItem } from "@/lib/wa";
 
 export type MarksState = { ok: boolean; message: string } | null;
 
@@ -84,6 +85,23 @@ export async function saveMarks(_prev: MarksState, form: FormData): Promise<Mark
     });
   }
   await notify(items);
+  // WhatsApp too (off unless Admin turns "Results" on).
+  const wa: WaItem[] = [];
+  for (const u of upserts) {
+    const s = byId.get(u.student_id);
+    const parent = s ? await parentUserOf(s.id) : null;
+    if (!s || !parent) continue;
+    wa.push({
+      kind: "result",
+      mobile: parent.mobile,
+      text: u.absent
+        ? waText(parent.language, "core.wa.resultAbsent", { name: s.name, test: test.name })
+        : waText(parent.language, "core.wa.result", { name: s.name, test: test.name, score: `${u.score}${max !== null ? ` / ${max}` : ""}` }),
+      dedupeKey: `result-${test.id}-${s.id}`,
+      studentId: s.id,
+    });
+  }
+  await queueWhatsApp(wa);
 
   revalidatePath(`/tests/${test.id}`);
   revalidatePath("/ranks");

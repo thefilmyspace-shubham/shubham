@@ -11,6 +11,7 @@ import type { Batch, Test } from "@/lib/types";
 import { all } from "@/lib/i18n";
 import { clockLabel, dayLabel } from "@/lib/format";
 import { testAccess } from "@/lib/test-duty";
+import { groupPostText, queueToParents } from "@/lib/wa";
 import { bulkResult, cleanIds, noAccess } from "@/lib/bulk";
 import type { BulkResult } from "@/components/BulkBar";
 
@@ -312,6 +313,7 @@ export async function postToGroups(form: FormData) {
       });
     }
     await notify(items);
+    await queueToParents(items.map((i) => i.userId), "notice", `post-${msg.id}`, (lang) => groupPostText(lang, g.name, body, false));
   }
   revalidatePath("/timetable");
   revalidatePath("/groups", "layout");

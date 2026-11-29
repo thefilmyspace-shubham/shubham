@@ -2,8 +2,8 @@ import "server-only";
 import { adminClient } from "./supabase/admin";
 import { activeUsersWithRole, notify, parentUserOf, type NewNotification } from "./notify";
 import { addDays, dateLabel, rupees, todayIst } from "./format";
-import { sendFeeTemplate } from "./whatsapp";
-import { all, localize, type TFn } from "./i18n";
+import { queueWhatsApp, waText } from "./wa";
+import { all, asLang, localize, translator, type TFn } from "./i18n";
 
 type Due = { id: string; student_id: string; month: string; amount: number; paid: number; due_date: string; label: string | null };
 type StudentLite = { id: string; name: string; code: string | null; status: string };
@@ -43,7 +43,7 @@ export async function runFeeAutomation(now: Date = new Date()): Promise<Record<s
   const yesterday = addDays(today, -1);
   const db = adminClient();
   const remindedRows: { student_id: string; month: string }[] = [];
-  const counts = { whatsapp_sent: 0, whatsapp_failed: 0, whatsapp_skipped: 0, parent_reminders: 0, due_today: 0, call_tasks: 0 };
+  const counts = { whatsapp_queued: 0, parent_reminders: 0, due_today: 0, call_tasks: 0 };
   const items: NewNotification[] = [];
 
   // 1. One day before: parents.
@@ -62,22 +62,25 @@ export async function runFeeAutomation(now: Date = new Date()): Promise<Record<s
     });
     counts.parent_reminders++;
     remindedRows.push({ student_id: student.id, month: row.month });
-    // WhatsApp once per fee row (a unique index stops a second "sent").
-    const { data: already } = await db.from("whatsapp_messages").select("id").eq("ledger_id", row.id).eq("kind", "fee_due_tomorrow").eq("status", "sent").maybeSingle();
-    if (already) continue;
-    const res = await sendFeeTemplate(parent.mobile, [student.name, amount.replace("₹", "Rs. "), when]);
-    await db.from("whatsapp_messages").insert({
-      ledger_id: row.id,
-      student_id: student.id,
-      kind: "fee_due_tomorrow",
-      to_mobile: parent.mobile,
-      status: res.ok ? "sent" : res.skipped ? "skipped" : "failed",
-      error: res.ok ? null : res.error,
-      provider_id: res.ok ? res.id : null,
-    });
-    if (res.ok) counts.whatsapp_sent++;
-    else if (res.skipped) counts.whatsapp_skipped++;
-    else counts.whatsapp_failed++;
+    // WhatsApp (from the academy's own number, through the gateway): once per fee row.
+    const queued = await queueWhatsApp([
+      {
+        kind: "fees",
+        mobile: parent.mobile,
+        text: waText(parent.language, "core.wa.fees", {
+          text: translator(asLang(parent.language))("core.rem.feeDueTomorrowBody", {
+            student: student.name,
+            what: row.label ?? translator(asLang(parent.language))("core.rem.feeWord"),
+            amount,
+            date: when,
+          }),
+        }),
+        dedupeKey: `fee-due-tomorrow-${row.id}`,
+        studentId: student.id,
+        ledgerId: row.id,
+      },
+    ]);
+    if (queued) counts.whatsapp_queued++;
   }
   if (remindedRows.length) {
     // Part of the reminder chain on the dashboard (once a day per student).

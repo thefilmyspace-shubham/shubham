@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ["exceljs", "jspdf", "web-push"],
+  // The WhatsApp gateway's files are zipped for Admin to download (Admin → WhatsApp).
+  outputFileTracingIncludes: { "/api/wa/download": ["./whatsapp-gateway/**/*"] },
   async headers() {
     return [
       {

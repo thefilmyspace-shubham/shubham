@@ -11,6 +11,7 @@ import type { BulkResult } from "@/components/BulkBar";
 import { saveFile } from "@/lib/storage";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity";
+import { groupPostText, queueToParents } from "@/lib/wa";
 import type { MessageType } from "@/lib/types";
 
 const MAX_FILE = 20 * 1024 * 1024;
@@ -84,6 +85,7 @@ export async function sendMessage(groupId: string, formData: FormData): Promise<
         dedupeKey: `post-${msg.id}`,
       })),
     );
+    await queueToParents(parents, "notice", `post-${msg.id}`, (lang) => groupPostText(lang, group.name, body, Boolean(file)));
     await logActivity(viewer, "group.post", { type: "message", id: msg.id }, { group: group.name, type, parents: parents.length });
   }
   return { ok: true };
