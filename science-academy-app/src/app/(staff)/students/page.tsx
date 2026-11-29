@@ -5,14 +5,14 @@ import { batchShort, batchesFor } from "@/lib/batches";
 import { adminClient } from "@/lib/supabase/admin";
 import { boardName, type Board } from "@/lib/ids";
 import type { Batch, Student } from "@/lib/types";
-import { Card, Chip, Empty, FilterChips, Page, PageHeader } from "@/components/ui";
+import { Banner, Card, Chip, Empty, FilterChips, Page, PageHeader } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
 import { BulkBar, BulkCheck } from "@/components/BulkBar";
 import { deleteDrafts } from "./actions";
 
 export const metadata = { title: "Students" };
 
-type Search = { board?: string; class?: string; batch?: string; status?: string };
+type Search = { board?: string; class?: string; batch?: string; status?: string; deleted?: string };
 
 const STATUS = [
   { key: "active", label: "students.status.active" },
@@ -83,6 +83,11 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         }
       />
       <Page wide>
+        {sp.deleted && (
+          <div className="mb-3">
+            <Banner tone="ok">{t("students.del.done")}</Banner>
+          </div>
+        )}
         <div className="space-y-2">
           <FilterChips
             items={[

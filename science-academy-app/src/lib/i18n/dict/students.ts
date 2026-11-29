@@ -242,6 +242,17 @@ export const en = {
   "students.status.passed_out": "Passed out",
   "students.title": "Students",
   "students.form.mobileSaved": "Saved ({masked}) · type to change",
+  "students.del.question": "Entered by mistake? Admin can delete the student completely.",
+  "students.del.button": "Delete student",
+  "students.del.warning": "{name} and all their data (fees rows, marks, attendance, calls, parents' numbers, marksheets) will be deleted for good. This cannot be undone.",
+  "students.del.typeLabel": "Type DELETE in capital letters to confirm",
+  "students.del.confirm": "Delete for good",
+  "students.del.typeDelete": "Type DELETE (capital letters) to confirm.",
+  "students.del.onlyAdmin": "Only Admin can delete a student.",
+  "students.del.failed": "Could not delete. Please try again.",
+  "students.del.done": "Student deleted.",
+  "students.del.billsToo": "Their {n} bill(s) will be deleted too, and the money on them comes off the collection totals.",
+  "students.del.needsSql": "This student has bills. Run the latest database update (SQL delete_student) first, then try again.",
 } satisfies Record<string, string>;
 
 export const hi: Record<keyof typeof en, string> = {
@@ -484,6 +495,17 @@ export const hi: Record<keyof typeof en, string> = {
   "students.status.passed_out": "पास आउट",
   "students.title": "छात्र",
   "students.form.mobileSaved": "सेव है ({masked}) · बदलने के लिए लिखें",
+  "students.del.question": "गलती से जुड़ गया? एडमिन विद्यार्थी को पूरी तरह हटा सकते हैं।",
+  "students.del.button": "विद्यार्थी हटाएँ",
+  "students.del.warning": "{name} और उनका सारा डेटा (फीस, नंबर, हाज़िरी, कॉल, अभिभावकों के नंबर, मार्कशीट) हमेशा के लिए हट जाएगा। ये वापस नहीं होगा।",
+  "students.del.typeLabel": "पक्का करने के लिए DELETE बड़े अक्षरों में लिखें",
+  "students.del.confirm": "हमेशा के लिए हटाएँ",
+  "students.del.typeDelete": "पक्का करने के लिए DELETE (बड़े अक्षरों में) लिखें।",
+  "students.del.onlyAdmin": "सिर्फ एडमिन विद्यार्थी को हटा सकते हैं।",
+  "students.del.failed": "हटाया नहीं जा सका। फिर से कोशिश करें।",
+  "students.del.done": "विद्यार्थी हटा दिया गया।",
+  "students.del.billsToo": "उनके {n} बिल भी हट जाएँगे, और उनकी रकम कलेक्शन से कम हो जाएगी।",
+  "students.del.needsSql": "इस विद्यार्थी के बिल हैं। पहले नया डेटाबेस अपडेट (SQL delete_student) चलाएँ, फिर कोशिश करें।",
 };
 
 export const hinglish: Record<keyof typeof en, string> = {
@@ -726,4 +748,15 @@ export const hinglish: Record<keyof typeof en, string> = {
   "students.status.passed_out": "Passed out",
   "students.title": "Students",
   "students.form.mobileSaved": "Saved hai ({masked}) · badalne ke liye likho",
+  "students.del.question": "Galti se add ho gaya? Admin student ko poori tarah delete kar sakte hain.",
+  "students.del.button": "Student delete karo",
+  "students.del.warning": "{name} aur unka saara data (fees, marks, attendance, calls, parents ke number, marksheet) hamesha ke liye delete ho jayega. Ye wapas nahi hoga.",
+  "students.del.typeLabel": "Pakka karne ke liye DELETE capital letters mein likho",
+  "students.del.confirm": "Hamesha ke liye delete",
+  "students.del.typeDelete": "Pakka karne ke liye DELETE (capital letters mein) likho.",
+  "students.del.onlyAdmin": "Sirf Admin student delete kar sakte hain.",
+  "students.del.failed": "Delete nahi hua. Dobara try karo.",
+  "students.del.done": "Student delete ho gaya.",
+  "students.del.billsToo": "Unke {n} bill bhi delete ho jayenge, aur unki rakam collection se kam ho jayegi.",
+  "students.del.needsSql": "Is student ke bill hain. Pehle naya database update (SQL delete_student) chalao, phir try karo.",
 };

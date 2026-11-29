@@ -347,3 +347,51 @@ export async function deleteDrafts(ids: string[]): Promise<BulkResult> {
   revalidatePath("/students");
   return bulkResult(goneIds.size, list.length - goneIds.size);
 }
+
+export type DeleteStudentState = { ok: false; message: string } | null;
+
+/**
+ * Admin only: deletes a student and everything about them, bills included
+ * (fees rows, marks, attendance, calls, guardians, marksheets). The admin must
+ * type DELETE. What was removed (with every bill's number and amount) is kept
+ * in the activity log. The roll number is never given to anyone else.
+ */
+export async function deleteStudent(_prev: DeleteStudentState, form: FormData): Promise<DeleteStudentState> {
+  const viewer = await requireStaff();
+  const { t } = await getT();
+  if (viewer.user.role !== "admin") return { ok: false, message: t("students.del.onlyAdmin") };
+  const student = await getStudent(String(form.get("student_id") ?? ""));
+  if (!student) return { ok: false, message: t("students.msg.notFound") };
+  if (String(form.get("confirm") ?? "").trim() !== "DELETE") return { ok: false, message: t("students.del.typeDelete") };
+  const db = adminClient();
+  const [{ data: files }, { data: guardians }, { data: bills }] = await Promise.all([
+    db.from("marksheets").select("file_path").eq("student_id", student.id),
+    db.from("guardians").select("relation, name, mobile").eq("student_id", student.id),
+    db.from("invoices").select("number, month, received, status, created_at").eq("student_id", student.id),
+  ]);
+  const { error } = await db.rpc("delete_student_completely", { p_student: student.id });
+  if (error) {
+    console.error("deleteStudent failed", error);
+    // Database update not run yet: a student without bills can still go.
+    const missing = /delete_student_completely|schema cache|PGRST202|42883/i.test(`${error.code} ${error.message}`);
+    if (!missing) return { ok: false, message: t("students.del.failed") };
+    if ((bills ?? []).length) return { ok: false, message: t("students.del.needsSql") };
+    const { error: e2 } = await db.from("students").delete().eq("id", student.id);
+    if (e2) return { ok: false, message: t("students.del.failed") };
+  }
+  const paths = ((files ?? []) as { file_path: string | null }[]).map((f) => f.file_path).filter((p): p is string => Boolean(p));
+  if (paths.length) await db.storage.from("marksheets").remove(paths).catch(() => null);
+  await logActivity(viewer, "student.delete", { type: "student", id: student.id }, {
+    code: student.code,
+    name: student.name,
+    board: student.board,
+    class: student.current_class,
+    status: student.status,
+    guardians: guardians ?? [],
+    bills_deleted: bills ?? [],
+  });
+  revalidatePath("/students");
+  revalidatePath("/billing");
+  revalidatePath("/fees");
+  redirect("/students?deleted=1");
+}

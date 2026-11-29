@@ -1,6 +1,7 @@
 import { SubmitButton } from "@/components/SubmitButton";
 import { notFound } from "next/navigation";
 import { can, requirePermission } from "@/lib/auth";
+import { adminClient } from "@/lib/supabase/admin";
 import { sessionYearFor } from "@/lib/ids";
 import { getStudent, nextRollPreview } from "@/lib/students";
 import { getT } from "@/lib/i18n/server";
@@ -8,8 +9,14 @@ import { Banner, Page, PageHeader } from "@/components/ui";
 import { StudentForm } from "../../StudentForm";
 import { batchOptions, formInitial } from "../../form-data";
 import { markActive, markLeft } from "../../actions";
+import { DeleteStudent } from "./DeleteStudent";
 
 export const metadata = { title: "Edit student" };
+
+async function billCount(studentId: string): Promise<number> {
+  const { count } = await adminClient().from("invoices").select("id", { count: "exact", head: true }).eq("student_id", studentId);
+  return count ?? 0;
+}
 
 export default async function EditStudentPage({
   params,
@@ -60,6 +67,7 @@ export default async function EditStudentPage({
             <SubmitButton className="btn btn-soft shrink-0">{t("students.edit.markActive")}</SubmitButton>
           </form>
         )}
+        {viewer.user.role === "admin" && <DeleteStudent studentId={student.id} name={student.name} bills={await billCount(student.id)} />}
       </Page>
     </>
   );
