@@ -80,6 +80,7 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
 | Single talking-head setup carried by about 55% cutaways + punch-ins + rack-focus returns | Retention without changing location | Studio / home-setup creators | YES | DISCOVERED | Asma ref (contrast: Brand Buddies changes location instead) |
 | Minimal top captions (2–3 words, thin); big type only inside graphics | A clean frame lets the graphics carry emphasis | Story-led, longer reels | YES | DISCOVERED | Asma ref (watch the top safe zone) |
 | Open-loop ending ("deserves its own video") instead of a CTA | Drives follows; builds a series | Series content, collabs | n/a (script) | DISCOVERED | Asma ref |
+| Paper cut-out scrapbook system (textured paper per chapter, torn labels on threads/tape, die-cut product sticker, flat icon metaphors) | Zero-shoot product/feature/offer reels that still feel handmade | Dealer promos (Bajaj, Chetak), feature explainers, offers | PARTIAL (labels/stickers yes; thread swing + torn edges easier in code/AE) | TESTING (Central Bajaj N160 SS reel, 2026-12-02) | Sethi Hero ref |
 
 ---
 
@@ -97,6 +98,8 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
 
 No client-specific editing feedback recorded yet. Add per client: pace, energy, text style, transitions, music, disliked patterns, winning formats.
 
+- **Central Bajaj (Ratlam):** first edit 2026-12-02, Pulsar N160 SS feature reel in the Sethi Hero paper cut-out style (Shubham chose the reference). Feedback pending. Assets: Bajaj's official product renders + gallery stills are usable for dealer promos.
+
 ---
 
 ## 5. Reference Log
@@ -109,6 +112,7 @@ No client-specific editing feedback recorded yet. Add per client: pace, energy, 
 | 2026-10 | Hyper Visuals reel (IG DZxV_EEqKAj) | Brand reel, paper/cut-out explainer | Text must lead the VO; big layouts; depth via texture, shadow and 3D | — |
 | 2026-10-17 | Brand Buddies Studio (IG DejZPQ1zkxE) | Presenter + kinetic type + motion graphics | Keep the shot long, change the layer; text behind subject; one outfit with many locations | [breakdown](references/2026-10-17_brandbuddies_DejZPQ1zkxE.md) |
 | 2026-10-17 | Asma × Changan Pakistan (IG Deje_IEhM8c) | Creator-led brand story / collab, 130 s | Brand story as a personal story; chapters marked by music drops; one reusable graphic system + callbacks; B&W memes and receipts; open-loop ending | [breakdown](references/2026-10-17_asma_changan_Deje_IEhM8c.md) |
+| 2026-12-02 | Sethi Hero Vida promo (IG DfB1Zl_s54t) | Dealer promo, 100% paper cut-out motion graphics, 87 s | One paper colour per chapter; torn-paper labels pop on the spoken word; product as a die-cut sticker on a thread; icons as metaphors; receipt-style white cards for numbers; signboard + map pin CTA | [breakdown](references/2026-12-02_sethi_hero_DfB1Zl_s54t.md) |
 
 ---
 
