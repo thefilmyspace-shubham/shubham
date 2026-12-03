@@ -1,0 +1,47 @@
+name: Build Day Planner APK
+
+on:
+  push:
+    paths:
+      - "day-planner-app/**"
+      - ".github/workflows/day-planner-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: day-planner-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: day-planner-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Build web layer and copy into Android
+        run: npm run sync
+
+      - name: Build debug APK
+        working-directory: day-planner-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../DayPlanner.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DayPlanner-apk
+          path: day-planner-app/DayPlanner.apk
+          retention-days: 30

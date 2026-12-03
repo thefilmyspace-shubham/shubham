@@ -1,0 +1,8 @@
+{
+  "appId": "com.shubham.dayplanner",
+  "appName": "Day Planner",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": { "iconColor": "#0E7C86" }
+  }
+}

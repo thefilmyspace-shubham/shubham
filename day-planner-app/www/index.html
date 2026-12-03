@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shubham Day Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout idea: command bar on top, tabbed views, two-column (timeline + side panel) that stacks on phones */
+  --bg:#f3f5f6;
+  --surface:#ffffff;
+  --surface-2:#e9eef0;
+  --ink:#152126;
+  --ink-2:#536069;
+  --line:#d5dde1;
+  --accent:#0e7c86;
+  --accent-ink:#ffffff;
+  --accent-soft:#d8eef0;
+  --now:#f0b429;
+  --now-soft:#fdf1cf;
+  --good:#2e9e5b;
+  --warn:#d08a1a;
+  --bad:#c94f3d;
+  --font-display:"Bricolage Grotesque","Manrope",system-ui,sans-serif;
+  --font-body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --radius:12px;
+  --shadow:0 1px 2px rgba(21,33,38,.06),0 8px 24px -16px rgba(21,33,38,.25);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#101619;--surface:#171f23;--surface-2:#1f292e;--ink:#e8edef;--ink-2:#9aa8b0;--line:#2b373d;
+    --accent:#3bb3bd;--accent-ink:#0b1b1e;--accent-soft:#163a3e;--now:#f0b429;--now-soft:#3a2f12;
+    --good:#4fc47d;--warn:#e6a23c;--bad:#e0705f;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#101619;--surface:#171f23;--surface-2:#1f292e;--ink:#e8edef;--ink-2:#9aa8b0;--line:#2b373d;
+  --accent:#3bb3bd;--accent-ink:#0b1b1e;--accent-soft:#163a3e;--now:#f0b429;--now-soft:#3a2f12;
+  --good:#4fc47d;--warn:#e6a23c;--bad:#e0705f;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(22px,3vw,30px);font-weight:700}
+h2{font-size:17px;font-weight:700}
+h3{font-size:14px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.wrap{max-width:1120px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(64px + env(safe-area-inset-bottom))}
+.hidden{display:none!important}
+.muted{color:var(--ink-2)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px}
+.clock{font-family:var(--font-display);font-size:clamp(28px,5vw,44px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.date{color:var(--ink-2)}
+.save-state{font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.save-state .dot{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.save-state.pending .dot{background:var(--warn)}
+.save-state.local .dot{background:var(--ink-2)}
+
+/* command bar */
+.cmd{display:flex;gap:8px;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--shadow)}
+.cmd input{flex:1;min-width:0;border:0;background:transparent;padding:10px 12px;font-size:16px;outline:none}
+.cmd input:focus{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{padding:5px 10px;font-size:13px;border-radius:8px}
+.btn.danger{color:var(--bad)}
+.btn.mic.listening{background:var(--bad);color:#fff;border-color:var(--bad);animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(201,79,61,.5)}50%{box-shadow:0 0 0 8px rgba(201,79,61,0)}}
+@media (prefers-reduced-motion: reduce){.btn.mic.listening{animation:none}}
+.cmd-reply{margin:8px 4px 0;font-size:14px;color:var(--ink-2);min-height:20px}
+.cmd-reply strong{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer;color:var(--ink-2)}
+.chip:hover{border-color:var(--accent);color:var(--ink)}
+
+/* tabs */
+.tabs{display:flex;gap:4px;margin:18px 0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs a{text-decoration:none;color:var(--ink-2);padding:10px 14px;border-bottom:2px solid transparent;font-weight:600;white-space:nowrap}
+.tabs a.active{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* cards & grids */
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.card + .card{margin-top:16px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+
+/* score tiles */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media (max-width:620px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.tile .lbl{font-size:12px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.tile .val{font-family:var(--font-display);font-size:26px;font-weight:700;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .sub{font-size:12px;color:var(--ink-2)}
+.bar{height:6px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .3s}
+.bar i.warn{background:var(--warn)}.bar i.bad{background:var(--bad)}.bar i.good{background:var(--good)}
+
+/* timeline */
+.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.blk{display:grid;grid-template-columns:78px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.blk .t{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink-2);white-space:nowrap}
+.blk .ttl{font-weight:600}
+.blk .meta{font-size:12px;color:var(--ink-2)}
+.blk.now{border-color:var(--now);background:var(--now-soft)}
+.blk.now .t{color:var(--ink)}
+.blk.done .ttl{text-decoration:line-through;color:var(--ink-2)}
+.blk.past:not(.done){opacity:.75}
+.blk.event{border-left:4px solid var(--accent)}
+.cat{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);margin-left:6px;vertical-align:middle}
+.check{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.check.on{background:var(--good);border-color:var(--good);color:#fff}
+.check:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* tasks */
+.task{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.task.done .ttl{text-decoration:line-through;color:var(--ink-2)}
+.pri{width:4px;height:28px;border-radius:2px;background:var(--line)}
+.pri.high{background:var(--bad)}.pri.med{background:var(--warn)}.pri.low{background:var(--accent)}
+.task .meta{font-size:12px;color:var(--ink-2)}
+.task .meta.overdue{color:var(--bad);font-weight:600}
+
+/* forms */
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-2);font-weight:600}
+input[type=text],input[type=time],input[type=date],input[type=number],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink);min-width:0;width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.form .full{grid-column:1/-1}
+.counter{display:flex;align-items:center;gap:10px}
+.counter .big{font-family:var(--font-display);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;min-width:44px;text-align:center}
+
+/* habits */
+.habit{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.week{display:flex;gap:3px}
+.week i{width:14px;height:14px;border-radius:3px;background:var(--surface-2);display:block}
+.week i.on{background:var(--good)}
+.week i.today{outline:2px solid var(--now);outline-offset:1px}
+.streak{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+/* settings */
+.sect{margin-bottom:18px}
+.sect h3{margin-bottom:10px}
+.toggle{display:flex;align-items:center;gap:8px;flex-direction:row;font-size:14px;color:var(--ink);font-weight:500}
+.toggle input{width:auto}
+
+.empty{padding:18px;text-align:center;color:var(--ink-2);border:1px dashed var(--line);border-radius:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.show{opacity:1}
+.help{font-size:13px;color:var(--ink-2);line-height:1.6}
+.help code{background:var(--surface-2);padding:1px 6px;border-radius:5px;font-size:12px}
+.ai-out{white-space:pre-wrap;font-size:14px;background:var(--surface-2);border-radius:10px;padding:12px;max-height:320px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="clock num" id="clock">--:--</div>
+      <div class="date" id="dateLine">Loading your day…</div>
+    </div>
+    <div style="text-align:right">
+      <h1 id="greet">Day Planner</h1>
+      <div class="save-state local" id="saveState"><span class="dot"></span><span id="saveText">Loading</span></div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn sm hidden" id="remindBtn" type="button">🔔 Turn on reminders</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="cmd" aria-label="Command bar">
+    <input id="cmdInput" type="text" placeholder="Type or speak: “add task call Rahul high priority”, “meeting with Vishal at 3 pm”, “plan my day”" aria-label="Command" autocomplete="off">
+    <button class="btn mic hidden" id="micBtn" type="button" title="Speak a command" aria-label="Speak a command">🎙 Bolo</button>
+    <button class="btn primary" id="cmdGo" type="button">Go</button>
+  </section>
+  <div class="cmd-reply" id="cmdReply">Ready. Try a command, or tap a suggestion below.</div>
+  <div class="chips" id="chips">
+    <button class="chip" type="button" data-cmd="plan my day">✨ Plan my day</button>
+    <button class="chip" type="button" data-cmd="what's next">What's next?</button>
+    <button class="chip" type="button" data-cmd="drink water">+1 water</button>
+    <button class="chip" type="button" data-cmd="screen time 30 minutes">+30 min screen</button>
+    <button class="chip" type="button" data-cmd="show tasks">Show tasks</button>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <a href="#today" data-view="today">Today</a>
+    <a href="#routine" data-view="routine">Routine</a>
+    <a href="#tasks" data-view="tasks">Tasks</a>
+    <a href="#meetings" data-view="meetings">Meetings</a>
+    <a href="#habits" data-view="habits">Habits</a>
+    <a href="#setup" data-view="setup">Settings</a>
+  </nav>
+
+  <!-- TODAY -->
+  <section id="view-today" class="view">
+    <div class="tiles" id="tiles"></div>
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Timeline</h2>
+            <div class="row">
+              <span class="small muted" id="planSource"></span>
+              <button class="btn sm" id="aiPlanBtn" type="button">✨ AI plan today</button>
+            </div>
+          </div>
+          <ul class="tl" id="timeline"></ul>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Top tasks</h2><a class="btn sm ghost" href="#tasks">All →</a></div>
+          <div class="stack" id="topTasks"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Screen time</h2><span class="small muted" id="screenLimitLbl"></span></div>
+          <div class="counter">
+            <button class="btn sm" type="button" data-screen="-15">−15</button>
+            <div class="big num" id="screenVal">0m</div>
+            <button class="btn sm" type="button" data-screen="15">+15</button>
+            <button class="btn sm" type="button" data-screen="30">+30</button>
+            <button class="btn sm" type="button" data-screen="60">+60</button>
+          </div>
+          <div class="bar"><i id="screenBar" style="width:0%"></i></div>
+          <div class="small muted" id="screenNote" style="margin-top:6px"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Water</h2><span class="small muted" id="waterGoalLbl"></span></div>
+          <div class="counter">
+            <button class="btn sm" type="button" data-water="-1">−</button>
+            <div class="big num" id="waterVal">0</div>
+            <button class="btn sm" type="button" data-water="1">+ glass</button>
+          </div>
+          <div class="bar"><i id="waterBar" style="width:0%"></i></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Habits today</h2><a class="btn sm ghost" href="#habits">Edit →</a></div>
+          <div class="stack" id="habitsToday"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Notes for today</h2></div>
+          <textarea id="dayNotes" rows="3" placeholder="Anything on your mind…"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ROUTINE -->
+  <section id="view-routine" class="view hidden">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Daily routine template</h2>
+            <div class="row">
+              <button class="btn sm" id="regenRoutine" type="button">Rebuild from settings</button>
+            </div>
+          </div>
+          <p class="small muted" style="margin:0 0 10px">This is your default day. Today's view follows it unless you make an AI plan for the day.</p>
+          <ul class="tl" id="routineList"></ul>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Add a block</h2></div>
+          <form id="blockForm" class="form">
+            <label>Time<input type="time" id="bTime" required></label>
+            <label>Minutes<input type="number" id="bDur" min="5" step="5" value="30" required></label>
+            <label class="full">Title<input type="text" id="bTitle" placeholder="e.g. Deep work: client edits" required></label>
+            <label>Category
+              <select id="bCat">
+                <option value="health">Health</option>
+                <option value="food">Food</option>
+                <option value="work">Work</option>
+                <option value="focus">Focus</option>
+                <option value="break">Break</option>
+                <option value="personal">Personal</option>
+                <option value="learning">Learning</option>
+                <option value="sleep">Sleep</option>
+              </select>
+            </label>
+            <div class="full"><button class="btn primary" type="submit">Add block</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Day summary</h2></div>
+          <div class="stack small" id="routineSummary"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TASKS -->
+  <section id="view-tasks" class="view hidden">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>To-do</h2>
+            <div class="row">
+              <select id="taskFilter" aria-label="Filter tasks">
+                <option value="open">Open</option>
+                <option value="today">Due today</option>
+                <option value="done">Done</option>
+                <option value="all">All</option>
+              </select>
+              <button class="btn sm" id="clearDone" type="button">Clear done</button>
+            </div>
+          </div>
+          <div class="stack" id="taskList"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>New task</h2></div>
+          <form id="taskForm" class="form">
+            <label class="full">Task<input type="text" id="tTitle" placeholder="What needs doing?" required></label>
+            <label>Priority
+              <select id="tPri"><option value="high">High</option><option value="med" selected>Medium</option><option value="low">Low</option></select>
+            </label>
+            <label>Due<input type="date" id="tDue"></label>
+            <div class="full"><button class="btn primary" type="submit">Add task</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MEETINGS -->
+  <section id="view-meetings" class="view hidden">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Upcoming meetings & events</h2><button class="btn sm" id="showPastEvents" type="button">Show past</button></div>
+          <div class="stack" id="eventList"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Schedule</h2></div>
+          <form id="eventForm" class="form">
+            <label class="full">Title<input type="text" id="eTitle" placeholder="Meeting with…" required></label>
+            <label>Date<input type="date" id="eDate" required></label>
+            <label>Time<input type="time" id="eTime" required></label>
+            <label>Minutes<input type="number" id="eDur" min="5" step="5" value="30"></label>
+            <label>Where / link<input type="text" id="eWhere" placeholder="Office, Google Meet…"></label>
+            <label class="full">Notes<textarea id="eNotes" rows="2"></textarea></label>
+            <div class="full"><button class="btn primary" type="submit">Add to calendar</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HABITS -->
+  <section id="view-habits" class="view hidden">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Habits</h2><span class="small muted">Last 7 days</span></div>
+          <div class="stack" id="habitList"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>New habit</h2></div>
+          <form id="habitForm" class="form">
+            <label class="full">Habit<input type="text" id="hName" placeholder="e.g. 20 min reading" required></label>
+            <label>Icon<input type="text" id="hIcon" value="✅" maxlength="2"></label>
+            <div class="full"><button class="btn primary" type="submit">Add habit</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-setup" class="view hidden">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Your day, your rules</h2><button class="btn sm primary" id="applyRoutine" type="button">Save & rebuild routine</button></div>
+          <form id="settingsForm">
+            <div class="sect"><h3>You</h3>
+              <div class="form">
+                <label>Name<input type="text" id="sName" placeholder="Shubham"></label>
+                <label class="toggle"><input type="checkbox" id="sVoice"> Speak replies aloud</label>
+                <label>Voice language
+                  <select id="sLang"><option value="en-IN">English (India) / Hinglish</option><option value="hi-IN">Hindi</option></select>
+                </label>
+                <label class="toggle"><input type="checkbox" id="sRemind"> Reminders for every block and meeting</label>
+              </div>
+            </div>
+            <div class="sect"><h3>Sleep & mornings</h3>
+              <div class="form">
+                <label>Wake up<input type="time" id="sWake"></label>
+                <label>Sleep<input type="time" id="sSleep"></label>
+                <label>Morning routine (min)<input type="number" id="sMorningMin" min="0" step="5"></label>
+                <label>Wind-down, no screens (min)<input type="number" id="sWindDown" min="0" step="5"></label>
+              </div>
+            </div>
+            <div class="sect"><h3>Meals</h3>
+              <div class="form">
+                <label>Breakfast<input type="time" id="sBreakfast"></label>
+                <label>Lunch<input type="time" id="sLunch"></label>
+                <label>Snack / tea<input type="time" id="sSnack"></label>
+                <label>Dinner<input type="time" id="sDinner"></label>
+                <label>Meal length (min)<input type="number" id="sMealMin" min="10" step="5"></label>
+                <label>Water goal (glasses)<input type="number" id="sWater" min="1"></label>
+              </div>
+            </div>
+            <div class="sect"><h3>Body</h3>
+              <div class="form">
+                <label>Workout time<input type="time" id="sWorkout"></label>
+                <label>Workout (min)<input type="number" id="sWorkoutMin" min="0" step="5"></label>
+                <label>Workout days
+                  <select id="sWorkoutDays">
+                    <option value="all">Every day</option>
+                    <option value="weekdays">Weekdays</option>
+                    <option value="mwf">Mon / Wed / Fri</option>
+                    <option value="none">Off</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="sect"><h3>Work & focus</h3>
+              <div class="form">
+                <label>Work starts<input type="time" id="sWorkStart"></label>
+                <label>Work ends<input type="time" id="sWorkEnd"></label>
+                <label>Focus block (min)<input type="number" id="sFocusMin" min="15" step="5"></label>
+                <label>Break between blocks (min)<input type="number" id="sBreakMin" min="0" step="5"></label>
+                <label class="full">Main work focus<input type="text" id="sWorkFocus" placeholder="e.g. client edits, shoots, Instagram posting"></label>
+              </div>
+            </div>
+            <div class="sect"><h3>Screen & phone</h3>
+              <div class="form">
+                <label>Daily screen limit (min, outside work)<input type="number" id="sScreenLimit" min="0" step="15"></label>
+                <label>Phone-free time from<input type="time" id="sPhoneFreeFrom"></label>
+                <label>Phone-free until<input type="time" id="sPhoneFreeTo"></label>
+              </div>
+            </div>
+            <div class="sect"><h3>Personal time</h3>
+              <div class="form">
+                <label>Learning / reading (min)<input type="number" id="sLearnMin" min="0" step="5"></label>
+                <label>Family / friends (min)<input type="number" id="sFamilyMin" min="0" step="5"></label>
+                <label>Planning tomorrow (min)<input type="number" id="sReviewMin" min="0" step="5"></label>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Claude AI (optional)</h2></div>
+          <p class="small muted" style="margin:0 0 10px">Simple commands work offline. For “plan my day” and free Hinglish commands, paste your own Claude API key from console.anthropic.com. It stays on this phone and each use is billed to your Anthropic account.</p>
+          <label>Claude API key<input type="password" id="sApiKey" placeholder="sk-ant-…" autocomplete="off"></label>
+          <div class="row" style="margin-top:8px"><button class="btn sm" id="saveKey" type="button">Save key</button><button class="btn sm ghost danger" id="clearKey" type="button">Remove key</button><span class="small muted" id="keyState"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Voice & commands</h2></div>
+          <div class="help" id="voiceHelp">
+            <p style="margin:0 0 8px"><strong>Mic status:</strong> <span id="micStatus">checking…</span></p>
+            <p style="margin:0 0 8px">Tap <strong>Bolo</strong>, say a command, and Google's voice box writes it down. Examples:</p>
+            <code>add task edit Jalsara teaser high priority</code><br>
+            <code>meeting with Vishal tomorrow at 4 pm</code><br>
+            <code>kal 11 baje client call</code><br>
+            <code>done Jalsara teaser</code><br>
+            <code>set breakfast to 8:30</code><br>
+            <code>screen time 45 minutes</code><br>
+            <code>plan my day</code> · <code>what's next</code> · <code>show habits</code>
+            <p style="margin:10px 0 0">For hands-free opening say “Hey Google, open Day Planner”.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Reminders</h2></div>
+          <p class="small muted" style="margin:0 0 10px" id="remindState">Checking…</p>
+          <div class="row"><button class="btn sm" id="exactBtn" type="button">Allow on-time alarms</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Data</h2></div>
+          <p class="small muted" style="margin:0 0 10px">Everything is saved on this phone. Use Copy backup now and then to keep a copy. <span id="dataWhere"></span></p>
+          <div class="row">
+            <button class="btn sm" id="copyData" type="button">Copy backup (JSON)</button>
+            <button class="btn sm danger" id="resetData" type="button">Reset everything</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="bridge.js"></script>
+<script>
+(function(){
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const pad = n => String(n).padStart(2,'0');
+const todayKey = (d=new Date()) => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const toMin = t => { if(!t) return 0; const [h,m]=t.split(':').map(Number); return h*60+(m||0); };
+const toHM = m => { m=((m%1440)+1440)%1440; return pad(Math.floor(m/60))+':'+pad(m%60); };
+const fmt12 = t => { if(!t) return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'pm':'am'; h=h%12||12; return h+':'+pad(m)+' '+ap; };
+const addDays = (key, n) => { const d=new Date(key+'T00:00:00'); d.setDate(d.getDate()+n); return todayKey(d); };
+const dayName = key => new Date(key+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long', day:'numeric', month:'long'});
+const nowMin = () => { const d=new Date(); return d.getHours()*60+d.getMinutes(); };
+let toastTimer; const toast = msg => { const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2400); };
+
+/* ---------- state ---------- */
+const DEFAULT_SETTINGS = {
+  name:'', voice:true, lang:'en-IN', remind:true,
+  wake:'06:30', sleep:'23:00', morningMin:30, windDown:30,
+  breakfast:'08:30', lunch:'13:30', snack:'17:00', dinner:'20:30', mealMin:30, water:8,
+  workout:'07:00', workoutMin:45, workoutDays:'all',
+  workStart:'10:00', workEnd:'19:00', focusMin:50, breakMin:10, workFocus:'',
+  screenLimit:120, phoneFreeFrom:'22:00', phoneFreeTo:'08:00',
+  learnMin:30, familyMin:60, reviewMin:15
+};
+const DEFAULT_HABITS = [
+  {id:'h1', name:'Morning sunlight / walk', icon:'🌤'},
+  {id:'h2', name:'Workout done', icon:'💪'},
+  {id:'h3', name:'No phone in bed', icon:'📵'},
+  {id:'h4', name:'Read or learn 20 min', icon:'📚'},
+  {id:'h5', name:'Plan tomorrow', icon:'🗓'}
+];
+let state = { v:1, updatedAt:0, settings:{...DEFAULT_SETTINGS}, routine:[], tasks:[], events:[], habits:DEFAULT_HABITS.map(h=>({...h})), days:{} };
+
+function buildRoutine(s){
+  const r=[]; const add=(time,title,dur,cat)=>r.push({id:uid(),time,title,dur,cat});
+  const wake=toMin(s.wake), sleep=toMin(s.sleep);
+  add(s.wake,'Wake up, water, stretch',15,'health');
+  if(s.morningMin>0) add(toHM(wake+15),'Morning routine',s.morningMin,'personal');
+  if(s.workoutMin>0 && s.workoutDays!=='none') add(s.workout,'Workout',s.workoutMin,'health');
+  add(s.breakfast,'Breakfast',s.mealMin,'food');
+  // work blocks
+  const ws=toMin(s.workStart), we=toMin(s.workEnd), lunch=toMin(s.lunch), snack=toMin(s.snack);
+  let t=ws, n=1;
+  const focusLabel = s.workFocus ? 'Focus: '+s.workFocus : 'Deep work';
+  while(t + 15 <= we){
+    if(lunch>=t && lunch < t+s.focusMin){ add(s.lunch,'Lunch',s.mealMin,'food'); t=lunch+s.mealMin; continue; }
+    if(snack>=t && snack < t+s.focusMin && snack!==lunch){ add(s.snack,'Tea / snack break',15,'break'); t=snack+15; continue; }
+    const len=Math.min(s.focusMin, we-t);
+    if(len<15) break;
+    add(toHM(t), focusLabel+' '+n, len, n%2? 'focus':'work'); n++; t+=len;
+    if(t+s.breakMin<we && s.breakMin>0){ add(toHM(t),'Break: move, water, eyes off screen',s.breakMin,'break'); t+=s.breakMin; }
+  }
+  if(lunch>=we) add(s.lunch,'Lunch',s.mealMin,'food');
+  add(s.dinner,'Dinner',s.mealMin,'food');
+  let evening = Math.max(we, toMin(s.dinner)+s.mealMin);
+  if(s.familyMin>0){ add(toHM(evening),'Family / friends / free time',s.familyMin,'personal'); evening+=s.familyMin; }
+  if(s.learnMin>0){ add(toHM(evening),'Learning / reading',s.learnMin,'learning'); evening+=s.learnMin; }
+  if(s.reviewMin>0) add(toHM(sleep - s.windDown - s.reviewMin),'Review today, plan tomorrow',s.reviewMin,'personal');
+  if(s.windDown>0) add(toHM(sleep - s.windDown),'Wind down, phone away',s.windDown,'sleep');
+  add(s.sleep,'Sleep',0,'sleep');
+  return r.sort((a,b)=>toMin(a.time)-toMin(b.time));
+}
+
+function day(key=todayKey()){
+  if(!state.days[key]) state.days[key]={blocksDone:{}, habits:{}, water:0, screenMin:0, notes:'', plan:null};
+  return state.days[key];
+}
+
+/* ---------- persistence ---------- */
+const LS_KEY='shubham-day-planner-v1';
+let db=null, userId=null, saveTimer=null, dirty=false;
+function setSaveState(cls, text){ const el=$('#saveState'); el.className='save-state '+cls; $('#saveText').textContent=text; }
+function loadLocal(){ try{ const raw=localStorage.getItem(LS_KEY); if(raw){ const o=JSON.parse(raw); if(o && o.settings) return o; } }catch(e){} return null; }
+function saveLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
+function save(){
+  state.updatedAt=Date.now(); saveLocal(); render();
+  setSaveState('','Saved on this phone');
+  queueReminders();
+}
+
+/* ---------- init state ---------- */
+(function init(){
+  const local=loadLocal();
+  if(local){ state=local; state.settings={...DEFAULT_SETTINGS, ...state.settings}; }
+  if(!state.routine || !state.routine.length) state.routine=buildRoutine(state.settings);
+  if(!state.habits) state.habits=DEFAULT_HABITS.map(h=>({...h}));
+  if(!state.days) state.days={};
+})();
+
+/* ---------- views ---------- */
+const VIEWS=['today','routine','tasks','meetings','habits','setup'];
+function currentView(){ const h=location.hash.replace('#',''); return VIEWS.includes(h)?h:'today'; }
+function showView(){
+  const v=currentView();
+  VIEWS.forEach(x=>$('#view-'+x).classList.toggle('hidden', x!==v));
+  $$('#tabs a').forEach(a=>a.classList.toggle('active', a.dataset.view===v));
+  if(v==='setup') fillSettings();
+}
+window.addEventListener('hashchange', showView);
+
+/* ---------- today's blocks ---------- */
+function workoutToday(key){
+  const s=state.settings; const d=new Date(key+'T00:00:00').getDay();
+  if(s.workoutDays==='none') return false; if(s.workoutDays==='weekdays') return d>=1&&d<=5; if(s.workoutDays==='mwf') return d===1||d===3||d===5; return true;
+}
+function blocksFor(key){
+  const dy=day(key);
+  let blocks = (dy.plan && dy.plan.length) ? dy.plan.map(b=>({...b, src:'plan'})) : state.routine.filter(b=>!(b.title==='Workout' && !workoutToday(key))).map(b=>({...b, src:'routine'}));
+  const evs = state.events.filter(e=>e.date===key).map(e=>({id:'ev-'+e.id, time:e.time, title:e.title, dur:e.dur||30, cat:'meeting', src:'event', where:e.where}));
+  return blocks.concat(evs).sort((a,b)=>toMin(a.time)-toMin(b.time));
+}
+function currentBlock(blocks){
+  const n=nowMin();
+  let cur=null;
+  for(const b of blocks){ const s=toMin(b.time); if(s<=n && (n < s+(b.dur||0) || (b.dur===0 && n-s<30))) cur=b; }
+  return cur;
+}
+function nextBlock(blocks){ const n=nowMin(); return blocks.find(b=>toMin(b.time)>n)||null; }
+
+/* ---------- render ---------- */
+function render(){
+  const key=todayKey(), dy=day(key), s=state.settings, blocks=blocksFor(key);
+  const cur=currentBlock(blocks);
+  $('#greet').textContent = (s.name? (greeting()+', '+s.name) : 'Day Planner');
+  $('#dateLine').textContent = dayName(key);
+  // tiles
+  const openTasks=state.tasks.filter(t=>!t.done), doneTasks=state.tasks.filter(t=>t.done && t.doneAt && t.doneAt.slice(0,10)===key);
+  const dueToday=state.tasks.filter(t=>!t.done && t.due && t.due<=key);
+  const blocksDone=blocks.filter(b=>dy.blocksDone[b.id]).length;
+  const habDone=state.habits.filter(h=>dy.habits[h.id]).length;
+  const pctBlocks = blocks.length? Math.round(blocksDone/blocks.length*100):0;
+  const pctHab = state.habits.length? Math.round(habDone/state.habits.length*100):0;
+  const totalToday = doneTasks.length + dueToday.length;
+  const pctTasks = totalToday? Math.round(doneTasks.length/totalToday*100): (openTasks.length?0:100);
+  const score=Math.round((pctBlocks+pctHab+pctTasks)/3);
+  const screenPct = s.screenLimit? Math.min(100, Math.round(dy.screenMin/s.screenLimit*100)) : 0;
+  $('#tiles').innerHTML = `
+    <div class="tile"><div class="lbl">Day score</div><div class="val">${score}%</div><div class="sub">${blocksDone}/${blocks.length} blocks · ${habDone}/${state.habits.length} habits</div><div class="bar"><i class="${score>=70?'good':score>=40?'':'warn'}" style="width:${score}%"></i></div></div>
+    <div class="tile"><div class="lbl">Now</div><div class="val" style="font-size:18px">${cur?esc(cur.title):'Free time'}</div><div class="sub">${cur? 'until '+fmt12(toHM(toMin(cur.time)+(cur.dur||0))) : (nextBlock(blocks)? 'next: '+esc(nextBlock(blocks).title)+' at '+fmt12(nextBlock(blocks).time):'nothing scheduled')}</div></div>
+    <div class="tile"><div class="lbl">Tasks</div><div class="val">${dueToday.length}</div><div class="sub">due today · ${openTasks.length} open · ${doneTasks.length} done today</div></div>
+    <div class="tile"><div class="lbl">Screen time</div><div class="val">${fmtMin(dy.screenMin)}</div><div class="sub">limit ${fmtMin(s.screenLimit)}</div><div class="bar"><i class="${screenPct>=100?'bad':screenPct>=75?'warn':''}" style="width:${screenPct}%"></i></div></div>`;
+  $('#planSource').textContent = dy.plan && dy.plan.length ? 'AI plan for today' : 'From your routine';
+  // timeline
+  const n=nowMin();
+  $('#timeline').innerHTML = blocks.length? blocks.map(b=>{
+    const isNow = cur && cur.id===b.id; const past = toMin(b.time)+(b.dur||0) < n && !isNow;
+    const done=!!dy.blocksDone[b.id];
+    return `<li class="blk ${isNow?'now':''} ${past?'past':''} ${done?'done':''} ${b.src==='event'?'event':''}">
+      <span class="t">${esc(fmt12(b.time))}</span>
+      <span><span class="ttl">${esc(b.title)}</span><span class="cat">${esc(b.cat)}</span><div class="meta">${b.dur?b.dur+' min':''}${b.where?' · '+esc(b.where):''}${isNow?' · now':''}</div></span>
+      <button class="check ${done?'on':''}" type="button" data-block="${esc(b.id)}" aria-label="Mark ${esc(b.title)} done">${done?'✓':''}</button>
+    </li>`;}).join('') : '<li class="empty">No blocks yet. Set your times in Settings and rebuild the routine.</li>';
+  // top tasks
+  const order={high:0,med:1,low:2};
+  const top=openTasks.slice().sort((a,b)=> (a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1: order[a.priority]-order[b.priority]).slice(0,5);
+  $('#topTasks').innerHTML = top.length? top.map(taskHTML).join('') : '<div class="empty">All clear. Add a task above or say “add task …”.</div>';
+  // screen & water
+  $('#screenVal').textContent=fmtMin(dy.screenMin); $('#screenLimitLbl').textContent='limit '+fmtMin(s.screenLimit);
+  const sb=$('#screenBar'); sb.style.width=screenPct+'%'; sb.className= screenPct>=100?'bad':screenPct>=75?'warn':'';
+  $('#screenNote').textContent = dy.screenMin>=s.screenLimit ? 'Limit crossed. Phone down for the rest of the day.' : fmtMin(s.screenLimit-dy.screenMin)+' left today · phone-free '+fmt12(s.phoneFreeFrom)+' to '+fmt12(s.phoneFreeTo);
+  $('#waterVal').textContent=dy.water; $('#waterGoalLbl').textContent='goal '+s.water+' glasses';
+  const wb=$('#waterBar'); wb.style.width=Math.min(100,Math.round(dy.water/s.water*100))+'%'; wb.className= dy.water>=s.water?'good':'';
+  // habits today
+  $('#habitsToday').innerHTML = state.habits.length? state.habits.map(h=>`<div class="row spread"><span>${esc(h.icon)} ${esc(h.name)}</span><button class="check ${dy.habits[h.id]?'on':''}" type="button" data-habit="${esc(h.id)}" aria-label="Mark ${esc(h.name)}">${dy.habits[h.id]?'✓':''}</button></div>`).join('') : '<div class="empty">No habits yet.</div>';
+  if(document.activeElement!==$('#dayNotes')) $('#dayNotes').value=dy.notes||'';
+  renderRoutine(); renderTasks(); renderEvents(); renderHabits();
+}
+function greeting(){ const h=new Date().getHours(); return h<12?'Good morning':h<17?'Good afternoon':'Good evening'; }
+function fmtMin(m){ m=Math.max(0,Math.round(m)); return m>=60? Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':'') : m+'m'; }
+function taskHTML(t){
+  const key=todayKey(); const overdue=t.due && t.due<key && !t.done;
+  return `<div class="task ${t.done?'done':''}">
+    <span class="pri ${esc(t.priority)}"></span>
+    <span><div class="ttl">${esc(t.title)}</div><div class="meta ${overdue?'overdue':''}">${esc(t.priority)} priority${t.due? ' · due '+(t.due===key?'today':t.due===addDays(key,1)?'tomorrow':t.due):''}${overdue?' · overdue':''}</div></span>
+    <span class="row"><button class="check ${t.done?'on':''}" type="button" data-task="${esc(t.id)}" aria-label="Mark done">${t.done?'✓':''}</button><button class="btn sm ghost danger" type="button" data-del-task="${esc(t.id)}" aria-label="Delete">✕</button></span>
+  </div>`;
+}
+function renderRoutine(){
+  const r=state.routine.slice().sort((a,b)=>toMin(a.time)-toMin(b.time));
+  $('#routineList').innerHTML = r.length? r.map(b=>`<li class="blk"><span class="t">${esc(fmt12(b.time))}</span><span><span class="ttl">${esc(b.title)}</span><span class="cat">${esc(b.cat)}</span><div class="meta">${b.dur} min</div></span><button class="btn sm ghost danger" type="button" data-del-block="${esc(b.id)}" aria-label="Remove">✕</button></li>`).join('') : '<li class="empty">Empty routine.</li>';
+  const sum={}; r.forEach(b=>sum[b.cat]=(sum[b.cat]||0)+(b.dur||0));
+  const s=state.settings; const awake = (toMin(s.sleep)-toMin(s.wake)+1440)%1440;
+  const planned=Object.values(sum).reduce((a,b)=>a+b,0);
+  $('#routineSummary').innerHTML = `<div class="row spread"><span>Awake</span><strong class="num">${fmtMin(awake)}</strong></div>` +
+    Object.entries(sum).sort((a,b)=>b[1]-a[1]).map(([c,m])=>`<div class="row spread"><span>${esc(c)}</span><span class="num">${fmtMin(m)}</span></div>`).join('') +
+    `<div class="row spread"><span>Unplanned</span><span class="num">${fmtMin(Math.max(0,awake-planned))}</span></div>`;
+}
+function renderTasks(){
+  const f=$('#taskFilter').value, key=todayKey();
+  let list=state.tasks.slice();
+  if(f==='open') list=list.filter(t=>!t.done); else if(f==='done') list=list.filter(t=>t.done); else if(f==='today') list=list.filter(t=>!t.done && t.due && t.due<=key);
+  const order={high:0,med:1,low:2};
+  list.sort((a,b)=> (a.done!==b.done)? (a.done?1:-1) : ((a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1: order[a.priority]-order[b.priority]));
+  $('#taskList').innerHTML = list.length? list.map(taskHTML).join('') : '<div class="empty">Nothing here.</div>';
+}
+let showPast=false;
+function renderEvents(){
+  const key=todayKey();
+  let list=state.events.slice().sort((a,b)=> (a.date+a.time).localeCompare(b.date+b.time));
+  if(!showPast) list=list.filter(e=>e.date>=key);
+  $('#eventList').innerHTML = list.length? list.map(e=>`<div class="task"><span class="pri" style="background:var(--accent)"></span><span><div class="ttl">${esc(e.title)}</div><div class="meta">${e.date===key?'Today':e.date===addDays(key,1)?'Tomorrow':dayName(e.date)} · ${esc(fmt12(e.time))} · ${e.dur||30} min${e.where?' · '+esc(e.where):''}${e.notes?'<br>'+esc(e.notes):''}</div></span><button class="btn sm ghost danger" type="button" data-del-event="${esc(e.id)}" aria-label="Delete">✕</button></div>`).join('') : '<div class="empty">No upcoming meetings. Say “meeting with … at …”.</div>';
+}
+function renderHabits(){
+  const key=todayKey();
+  const days=[]; for(let i=6;i>=0;i--) days.push(addDays(key,-i));
+  $('#habitList').innerHTML = state.habits.length? state.habits.map(h=>{
+    let streak=0; for(let i=0;i<365;i++){ const k=addDays(key,-i); if(state.days[k] && state.days[k].habits[h.id]) streak++; else if(i>0) break; }
+    return `<div class="habit"><span>${esc(h.icon)}</span><span><div class="ttl">${esc(h.name)}</div><div class="streak">${streak} day streak</div></span>
+      <span class="week">${days.map(k=>`<i class="${state.days[k]&&state.days[k].habits[h.id]?'on':''} ${k===key?'today':''}" title="${k}"></i>`).join('')}</span>
+      <span class="row"><button class="check ${day(key).habits[h.id]?'on':''}" type="button" data-habit="${esc(h.id)}" aria-label="Mark today">${day(key).habits[h.id]?'✓':''}</button><button class="btn sm ghost danger" type="button" data-del-habit="${esc(h.id)}" aria-label="Delete">✕</button></span></div>`;
+  }).join('') : '<div class="empty">No habits yet.</div>';
+}
+function fillSettings(){
+  const s=state.settings; const map={sName:'name',sWake:'wake',sSleep:'sleep',sMorningMin:'morningMin',sWindDown:'windDown',sBreakfast:'breakfast',sLunch:'lunch',sSnack:'snack',sDinner:'dinner',sMealMin:'mealMin',sWater:'water',sWorkout:'workout',sWorkoutMin:'workoutMin',sWorkoutDays:'workoutDays',sWorkStart:'workStart',sWorkEnd:'workEnd',sFocusMin:'focusMin',sBreakMin:'breakMin',sWorkFocus:'workFocus',sScreenLimit:'screenLimit',sPhoneFreeFrom:'phoneFreeFrom',sPhoneFreeTo:'phoneFreeTo',sLearnMin:'learnMin',sFamilyMin:'familyMin',sReviewMin:'reviewMin'};
+  for(const [id,k] of Object.entries(map)){ const el=$('#'+id); if(el) el.value=s[k]; }
+  $('#sVoice').checked=!!s.voice; $('#sLang').value=s.lang||'en-IN'; $('#sRemind').checked=s.remind!==false;
+}
+function readSettings(){
+  const s=state.settings; const map={sName:'name',sWake:'wake',sSleep:'sleep',sMorningMin:'morningMin',sWindDown:'windDown',sBreakfast:'breakfast',sLunch:'lunch',sSnack:'snack',sDinner:'dinner',sMealMin:'mealMin',sWater:'water',sWorkout:'workout',sWorkoutMin:'workoutMin',sWorkoutDays:'workoutDays',sWorkStart:'workStart',sWorkEnd:'workEnd',sFocusMin:'focusMin',sBreakMin:'breakMin',sWorkFocus:'workFocus',sScreenLimit:'screenLimit',sPhoneFreeFrom:'phoneFreeFrom',sPhoneFreeTo:'phoneFreeTo',sLearnMin:'learnMin',sFamilyMin:'familyMin',sReviewMin:'reviewMin'};
+  for(const [id,k] of Object.entries(map)){ const el=$('#'+id); if(!el) continue; s[k] = el.type==='number'? Number(el.value||0) : el.value; }
+  s.voice=$('#sVoice').checked; s.lang=$('#sLang').value; s.remind=$('#sRemind').checked;
+}
+
+/* ---------- actions ---------- */
+function addTask(title, priority='med', due=null){ const t={id:uid(), title:title.trim(), priority, due:due||null, done:false, created:Date.now()}; state.tasks.unshift(t); save(); return t; }
+function addEvent(title, date, time, dur=30, where='', notes=''){ const e={id:uid(), title:title.trim(), date, time, dur:Number(dur)||30, where, notes}; state.events.push(e); save(); return e; }
+function completeTask(query){
+  const q=query.toLowerCase().trim(); const open=state.tasks.filter(t=>!t.done);
+  let t = open.find(x=>x.title.toLowerCase()===q) || open.find(x=>x.title.toLowerCase().includes(q)) || open.find(x=>q.includes(x.title.toLowerCase()));
+  if(!t){ const words=q.split(/\s+/).filter(w=>w.length>2); t=open.find(x=>words.some(w=>x.title.toLowerCase().includes(w))); }
+  if(t){ t.done=true; t.doneAt=new Date().toISOString(); save(); }
+  return t;
+}
+function addWater(n){ const d=day(); d.water=Math.max(0,(d.water||0)+n); save(); return d.water; }
+function addScreen(n){ const d=day(); d.screenMin=Math.max(0,(d.screenMin||0)+n); save(); return d.screenMin; }
+
+/* ---------- command parsing ---------- */
+const SETTING_ALIASES = {
+  'wake':'wake','wake up':'wake','wakeup':'wake','uthna':'wake','subah':'wake',
+  'sleep':'sleep','bed':'sleep','bedtime':'sleep','sona':'sleep','neend':'sleep',
+  'breakfast':'breakfast','nashta':'breakfast','lunch':'lunch','dinner':'dinner','snack':'snack','tea':'snack','chai':'snack',
+  'workout':'workout','gym':'workout','exercise':'workout',
+  'work start':'workStart','work starts':'workStart','start work':'workStart','office':'workStart','work end':'workEnd','work ends':'workEnd','end work':'workEnd',
+  'screen limit':'screenLimit','screen time limit':'screenLimit','phone limit':'screenLimit','water goal':'water'
+};
+function parseTime(str){
+  if(!str) return null;
+  let m = str.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|baje|bje)?/i);
+  if(!m) return null;
+  let h=Number(m[1]), mi=Number(m[2]||0); const ap=(m[3]||'').toLowerCase();
+  if(h>23||mi>59) return null;
+  if(ap.startsWith('p') && h<12) h+=12; else if(ap.startsWith('a') && h===12) h=0;
+  else if(!ap.startsWith('a') && !ap.startsWith('p') && !m[2] && h>=1 && h<=6 && /baje|bje/.test(ap)) h+=12; // "3 baje" => 15:00 (afternoon guess)
+  else if(!ap && h>=1 && h<=6 && /\b(pm|evening|shaam|sham|afternoon|dopahar)\b/i.test(str)) h+=12;
+  return pad(h)+':'+pad(mi);
+}
+function parseDate(str){
+  const key=todayKey(); const s=str.toLowerCase();
+  if(/\b(tomorrow|kal)\b/.test(s)) return addDays(key,1);
+  if(/\b(day after|parso)\b/.test(s)) return addDays(key,2);
+  const m=s.match(/\b(\d{4}-\d{2}-\d{2})\b/); if(m) return m[1];
+  const dn=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+  for(let i=0;i<7;i++){ if(new RegExp('\\b'+dn[i]+'\\b').test(s)){ const today=new Date().getDay(); let diff=(i-today+7)%7; if(diff===0) diff=7; return addDays(key,diff);} }
+  return key;
+}
+function cleanTitle(t){ return t.replace(/\b(at|on|ko|pe|par|baje|bje|tomorrow|kal|today|aaj|pm|am|\d{1,2}([:.]\d{2})?)\b/gi,' ').replace(/\s{2,}/g,' ').replace(/^(with|ke saath|ke sath)\s+/i,'with ').trim(); }
+
+function localParse(raw){
+  const text=raw.trim(); const low=text.toLowerCase();
+  if(!text) return null;
+  let m;
+  if(/^(plan|planning)\b.*\b(day|din)\b|^(aaj|today).*plan|^plan my day/.test(low)) return [{type:'plan_day'}];
+  if(/what'?s next|next kya|agla|aage kya|now what|abhi kya/.test(low)) return [{type:'whats_next'}];
+  if(/^(show|open|go to|dikhao|kholo)\s+(today|routine|tasks?|todo|meetings?|calendar|habits?|settings?|setup)/.test(low)){ const v=low.match(/(today|routine|task|todo|meeting|calendar|habit|setting|setup)/)[1]; const map={task:'tasks',todo:'tasks',meeting:'meetings',calendar:'meetings',habit:'habits',setting:'setup',setup:'setup'}; return [{type:'show', view: map[v]||v}]; }
+  if(/\b(water|paani|pani)\b/.test(low) && !/goal/.test(low)){ const n=(low.match(/(\d+)\s*(glass|glasses|gilas)?/)||[])[1]; return [{type:'water', n: n?Number(n):1}]; }
+  if(/screen\s*time|phone time|screen/.test(low) && !/limit/.test(low)){ m=low.match(/(\d+)\s*(min|minutes|minute|m)\b/) || low.match(/(\d+)\s*(h|hr|hour|hours|ghante|ghanta)/); let n=m? Number(m[1]) : 30; if(m && /h|ghan/.test(m[2])) n*=60; return [{type:'screen', min:n}]; }
+  m=low.match(/^(?:set|change|update|rakho|karo)\s+(.+?)\s+(?:to|at|ko|=)\s+(.+)$/) || low.match(/^(.+?)\s+(?:time\s+)?(?:set|rakho|karo)\s+(?:to\s+)?(.+)$/);
+  if(m){ const k=Object.keys(SETTING_ALIASES).sort((a,b)=>b.length-a.length).find(a=>m[1].includes(a)); if(k){ const key=SETTING_ALIASES[k]; if(key==='screenLimit'||key==='water'){ const n=(m[2].match(/\d+/)||[])[0]; if(n) return [{type:'set_setting', key, value:Number(n)*(key==='screenLimit'&&/h|ghan/.test(m[2])?60:1)}]; } else { const t=parseTime(m[2]); if(t) return [{type:'set_setting', key, value:t}]; } } }
+  m=low.match(/^(?:done|complete|completed|finish|finished|finished with|mark|tick|ho gaya|hogaya|kar diya)\s+(?:task\s+)?(.+?)(?:\s+(?:done|complete|as done|ho gaya|hogaya))?$/) || low.match(/^(.+?)\s+(?:ho gaya|hogaya|done|complete|finished)$/);
+  if(m && !/^(meeting|schedule|add)/.test(low)) return [{type:'complete_task', query:m[1].trim()}];
+  if(/\b(meeting|meet|call|appointment|event|milna|baat)\b/.test(low) || /^schedule\b/.test(low)){
+    const time=parseTime(low.replace(/\b(\d+)\s*(min|minutes)\b/,'')); const date=parseDate(low);
+    const durM=low.match(/(\d+)\s*(min|minutes|hour|hr|ghante)/); let dur=30; if(durM){ dur=Number(durM[1]); if(/h|ghan/.test(durM[2])) dur*=60; }
+    let title=text.replace(/^(schedule|add|set|create|book|rakho|lagao)\s+(a\s+|an\s+)?/i,'').replace(/\b(for|ka|ki)\s+\d+\s*(min|minutes|hour|hr|ghante)\b/i,'').replace(/\b(tomorrow|kal|today|aaj|day after|parso|on\s+\w+day|\w+day)\b/gi,'').replace(/\b(at|ko|pe|par)?\s*\d{1,2}([:.]\d{2})?\s*(am|pm|baje|bje)?\b/gi,'').replace(/\s{2,}/g,' ').replace(/\s+(at|ko|pe|with)$/i,'').trim();
+    if(!title) title='Meeting';
+    if(!time) return [{type:'ask', text:'What time is "'+title+'"? Say e.g. "'+title+' at 4 pm".'}];
+    return [{type:'add_event', title:title.charAt(0).toUpperCase()+title.slice(1), date, time, dur}];
+  }
+  m=text.match(/^(?:add|new|create|naya|nayi|add a)\s+(?:task|todo|to-do|kaam|kam)\s*[:\-]?\s*(.+)$/i) || text.match(/^(?:task|todo|kaam)\s*[:\-]?\s*(.+)$/i) || text.match(/^(?:remind me to|yaad dilana|mujhe karna hai)\s+(.+)$/i);
+  if(m){ let t=m[1]; let pri='med'; if(/\b(high|urgent|important|zaroori|jaruri)\b/i.test(t)) pri='high'; else if(/\b(low|later|baad mein|kabhi)\b/i.test(t)) pri='low';
+    t=t.replace(/\b(high|low|medium|urgent|important|zaroori|jaruri)\s*(priority)?\b/gi,'').replace(/\bpriority\b/gi,'');
+    let due=null; if(/\b(today|aaj)\b/i.test(t)) due=todayKey(); else if(/\b(tomorrow|kal)\b/i.test(t)) due=addDays(todayKey(),1); else { const d=parseDate(t); if(d!==todayKey()) due=d; }
+    t=t.replace(/\b(today|aaj|tomorrow|kal|by|due|tak)\b/gi,'').replace(/\s{2,}/g,' ').trim();
+    if(!t) return [{type:'ask', text:'Add a task called what?'}];
+    return [{type:'add_task', title:t.charAt(0).toUpperCase()+t.slice(1), priority:pri, due}]; }
+  return null;
+}
+
+async function aiParse(raw){
+  if(!sample) return null;
+  const key=todayKey();
+  const prompt = `You convert a personal-planner voice command into JSON. The user speaks English, Hindi or Hinglish. Today is ${key} (${dayName(key)}); current time ${toHM(nowMin())}.
+Return ONLY a JSON object: {"actions":[...], "reply":"short confirmation in the user's language"}.
+Action types:
+{"type":"add_task","title":string,"priority":"high"|"med"|"low","due":"YYYY-MM-DD"|null}
+{"type":"add_event","title":string,"date":"YYYY-MM-DD","time":"HH:MM","dur":minutes}
+{"type":"complete_task","query":string}
+{"type":"water","n":number}
+{"type":"screen","min":number}
+{"type":"set_setting","key":one of ${JSON.stringify(Object.keys(DEFAULT_SETTINGS))},"value":"HH:MM" for time keys or number for minute/count keys}
+{"type":"show","view":"today"|"routine"|"tasks"|"meetings"|"habits"|"setup"}
+{"type":"plan_day"}
+{"type":"whats_next"}
+{"type":"say","text":string}  (use when the command is a question about the day; answer briefly from the data)
+Open tasks: ${JSON.stringify(state.tasks.filter(t=>!t.done).map(t=>t.title).slice(0,30))}
+Today's blocks: ${JSON.stringify(blocksFor(key).map(b=>b.time+' '+b.title))}
+Command: ${JSON.stringify(raw)}`;
+  try{ const v = await sample.json(prompt, {modelTier:'quick'}); if(v && Array.isArray(v.actions)) return v; }catch(e){ return {actions:[{type:'say', text: window.Native? Native.describeError(e) : 'AI failed.'}]}; }
+  return null;
+}
+
+async function runCommand(raw){
+  raw=raw.trim(); if(!raw) return;
+  setReply('Working on it…');
+  let actions = localParse(raw), reply=null;
+  if(!actions){ const ai = await aiParse(raw); if(ai){ actions=ai.actions; reply=ai.reply; } }
+  if(!actions || !actions.length){ setReply(sample? 'I did not understand that. Try "add task …", "meeting with … at …", or "plan my day".' : 'I did not understand that. Try "add task …", "meeting with … at …", or "plan my day". Add a Claude API key in Settings for free-form commands.'); return; }
+  const said=[];
+  for(const a of actions){
+    switch(a.type){
+      case 'add_task': { const t=addTask(a.title, a.priority||'med', a.due||null); said.push('Added task "'+t.title+'"'+(t.priority==='high'?' (high priority)':'')+(t.due?' due '+(t.due===todayKey()?'today':t.due):'')); break; }
+      case 'add_event': { const e=addEvent(a.title, a.date||todayKey(), a.time, a.dur||30); said.push('Scheduled "'+e.title+'" '+(e.date===todayKey()?'today':e.date===addDays(todayKey(),1)?'tomorrow':e.date)+' at '+fmt12(e.time)); location.hash='#today'; break; }
+      case 'complete_task': { const t=completeTask(a.query); said.push(t? 'Done: "'+t.title+'"' : 'No open task matches "'+a.query+'"'); break; }
+      case 'water': { const w=addWater(a.n||1); said.push('Water: '+w+' of '+state.settings.water+' glasses'); break; }
+      case 'screen': { const m=addScreen(a.min||30); said.push('Screen time today: '+fmtMin(m)+' of '+fmtMin(state.settings.screenLimit)); break; }
+      case 'set_setting': { if(a.key in DEFAULT_SETTINGS){ state.settings[a.key]=a.value; state.routine=buildRoutine(state.settings); save(); said.push('Set '+a.key+' to '+(typeof a.value==='string'&&a.value.includes(':')?fmt12(a.value):a.value)+' and rebuilt your routine'); } break; }
+      case 'show': { if(VIEWS.includes(a.view)) { location.hash='#'+a.view; said.push('Showing '+a.view); } break; }
+      case 'plan_day': { await aiPlanDay(); break; }
+      case 'whats_next': { const blocks=blocksFor(todayKey()); const cur=currentBlock(blocks), nx=nextBlock(blocks); said.push((cur? 'Now: '+cur.title+' until '+fmt12(toHM(toMin(cur.time)+(cur.dur||0)))+'. ':'')+(nx? 'Next: '+nx.title+' at '+fmt12(nx.time)+'.' : 'Nothing more scheduled today.')); break; }
+      case 'ask': case 'say': { said.push(a.text); break; }
+    }
+  }
+  const out = reply || said.join(' · ');
+  if(out){ setReply(out); speak(out); }
+}
+function setReply(t){ $('#cmdReply').textContent=t; }
+
+/* ---------- AI plan ---------- */
+async function aiPlanDay(){
+  if(!sample){ setReply('AI planning needs your Claude API key in Settings. Your routine is still active below.'); return; }
+  const key=todayKey(), s=state.settings;
+  setReply('Planning your day…'); $('#aiPlanBtn').disabled=true;
+  const prompt = `You are a personal day planner. Build a realistic, fully timed plan for TODAY (${key}, ${dayName(key)}). Current time: ${toHM(nowMin())}. Keep blocks already in the past as they are in the routine (do not re-plan the past), plan from now until sleep.
+Hard rules from the user's settings: ${JSON.stringify(s)}.
+Fixed events today (keep exact times): ${JSON.stringify(state.events.filter(e=>e.date===key))}.
+Open tasks (put the important ones into focus blocks by name, high priority first, due today first): ${JSON.stringify(state.tasks.filter(t=>!t.done).map(t=>({title:t.title,priority:t.priority,due:t.due})))}.
+Default routine for reference: ${JSON.stringify(state.routine.map(b=>({time:b.time,title:b.title,dur:b.dur,cat:b.cat})))}.
+Rules: meals at the set times; workout at the set time; work only between workStart and workEnd; focus blocks of focusMin with breakMin breaks; a wind-down block of windDown minutes before sleep with no screens; do not exceed screenLimit of leisure screen time; include short walks/water breaks; no overlaps; every block has a start time "HH:MM" (24h), a title under 45 chars, dur in minutes, and cat in ["health","food","work","focus","break","personal","learning","sleep"].
+Return ONLY a JSON array of blocks sorted by time covering wake to sleep.`;
+  try{
+    const v = await sample.json(prompt, {modelTier:'default'});
+    if(Array.isArray(v) && v.length){
+      const plan=v.filter(b=>b && /^\d{2}:\d{2}$/.test(b.time) && b.title).map(b=>({id:uid(), time:b.time, title:String(b.title).slice(0,60), dur:Number(b.dur)||0, cat:String(b.cat||'personal')}));
+      day(key).plan=plan; save();
+      const msg='Planned '+plan.length+' blocks for today around your meetings and top tasks.'; setReply(msg); speak(msg); location.hash='#today';
+    } else setReply('Could not build a plan. Try again in a moment.');
+  }catch(e){ setReply(window.Native? Native.describeError(e) : 'Could not build a plan right now.'); }
+  $('#aiPlanBtn').disabled=false;
+}
+
+/* ---------- native: Claude key, mic, voice ---------- */
+const KEY_LS='planner-claude-key';
+let sample=null, listening=false;
+function getKey(){ try{ return localStorage.getItem(KEY_LS)||''; }catch(e){ return ''; } }
+function refreshAI(){
+  const k=getKey();
+  sample = (k && window.Native) ? { json:(prompt, opts)=>Native.askClaude(k, prompt, (opts&&opts.modelTier)==='quick'?'low':'medium') } : null;
+  $('#keyState').textContent = k ? 'Key saved on this phone' : 'No key: offline commands only';
+}
+function initNative(){
+  refreshAI();
+  const N=window.Native;
+  if(!N || !N.isNative){ $('#micStatus').textContent='Voice works in the Android app.'; $('#remindState').textContent='Reminders work in the Android app.'; return; }
+  $('#micBtn').classList.remove('hidden'); $('#micStatus').textContent='Ready. Tap Bolo in the command bar.';
+  $('#micBtn').addEventListener('click', async ()=>{
+    if(listening) return;
+    listening=true; $('#micBtn').classList.add('listening');
+    try{ const heard=await N.listen(state.settings.lang||'en-IN'); if(heard){ $('#cmdInput').value=''; setReply('You said: “'+heard+'”'); await runCommand(heard); } }
+    catch(e){ setReply(e && e.message ? e.message : 'Could not hear you. Try again.'); }
+    listening=false; $('#micBtn').classList.remove('listening');
+  });
+  refreshRemindUI();
+  queueReminders();
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ render(); queueReminders(); refreshRemindUI(); } });
+}
+function speak(text){ if(!state.settings.voice || !text || !window.Native) return; Native.speak(text, state.settings.lang||'en-IN'); }
+
+/* ---------- reminders ---------- */
+let remindTimer=null;
+function hashId(str){ let h=0; for(let i=0;i<str.length;i++){ h=((h<<5)-h+str.charCodeAt(i))|0; } return Math.abs(h)%2000000000+1; }
+function reminderItems(){
+  const out=[];
+  for(const key of [todayKey(), addDays(todayKey(),1)]){
+    const base=new Date(key+'T00:00:00');
+    for(const b of blocksFor(key)){
+      const at=new Date(base.getTime()+toMin(b.time)*60000);
+      if(b.src==='event'){
+        out.push({id:hashId(key+b.id+'pre'), title:'In 10 min: '+b.title, body:fmt12(b.time)+(b.where?' · '+b.where:''), at:new Date(at.getTime()-10*60000)});
+        out.push({id:hashId(key+b.id), title:'Now: '+b.title, body:(b.dur||30)+' min'+(b.where?' · '+b.where:''), at});
+      } else {
+        out.push({id:hashId(key+b.title+b.time), title:b.title, body:fmt12(b.time)+(b.dur?' · '+b.dur+' min':''), at});
+      }
+    }
+  }
+  return out.sort((a,b)=>a.at-b.at);
+}
+function queueReminders(){
+  if(!window.Native || !Native.isNative) return;
+  clearTimeout(remindTimer);
+  remindTimer=setTimeout(async()=>{
+    try{
+      const items = state.settings.remind===false ? [] : reminderItems();
+      const r=await Native.scheduleReminders(items);
+      if(r.allowed) $('#remindState').textContent = state.settings.remind===false ? 'Reminders are switched off.' : r.scheduled+' reminders set for today and tomorrow.';
+    }catch(e){ $('#remindState').textContent='Could not set reminders: '+(e&&e.message||e); }
+  }, 1200);
+}
+async function refreshRemindUI(){
+  if(!window.Native || !Native.isNative) return;
+  const ok=await Native.notificationsAllowed(false);
+  const rb=$('#remindBtn'); rb.classList.toggle('hidden', ok);
+  if(!ok) $('#remindState').textContent='Notifications are off. Tap “Turn on reminders” at the top.';
+  const ex=await Native.exactAlarmStatus();
+  $('#exactBtn').classList.toggle('hidden', ex!=='denied' && ex!=='prompt');
+}
+$('#remindBtn').addEventListener('click', async()=>{ if(!window.Native) return; const ok=await Native.notificationsAllowed(true); if(!ok) toast('Allow notifications for Day Planner in Android settings'); refreshRemindUI(); queueReminders(); });
+$('#exactBtn').addEventListener('click', async()=>{ if(window.Native){ await Native.openExactAlarmSetting(); refreshRemindUI(); } });
+$('#saveKey').addEventListener('click', ()=>{ const v=$('#sApiKey').value.trim(); if(!v){ toast('Paste a key first'); return; } try{ localStorage.setItem(KEY_LS, v); }catch(e){} $('#sApiKey').value=''; refreshAI(); toast('Claude key saved'); });
+$('#clearKey').addEventListener('click', ()=>{ try{ localStorage.removeItem(KEY_LS); }catch(e){} refreshAI(); toast('Key removed'); });
+
+/* ---------- events ---------- */
+$('#cmdGo').addEventListener('click', ()=>{ const v=$('#cmdInput').value; $('#cmdInput').value=''; runCommand(v); });
+$('#cmdInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#cmdGo').click(); } });
+$('#chips').addEventListener('click', e=>{ const b=e.target.closest('[data-cmd]'); if(b) runCommand(b.dataset.cmd); });
+$('#aiPlanBtn').addEventListener('click', aiPlanDay);
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.block!==undefined){ const d=day(); d.blocksDone[t.dataset.block]=!d.blocksDone[t.dataset.block]; save(); }
+  else if(t.dataset.habit!==undefined){ const d=day(); d.habits[t.dataset.habit]=!d.habits[t.dataset.habit]; save(); }
+  else if(t.dataset.task!==undefined){ const x=state.tasks.find(k=>k.id===t.dataset.task); if(x){ x.done=!x.done; x.doneAt=x.done?new Date().toISOString():null; save(); } }
+  else if(t.dataset.delTask!==undefined){ state.tasks=state.tasks.filter(k=>k.id!==t.dataset.delTask); save(); }
+  else if(t.dataset.delEvent!==undefined){ state.events=state.events.filter(k=>k.id!==t.dataset.delEvent); save(); }
+  else if(t.dataset.delBlock!==undefined){ state.routine=state.routine.filter(k=>k.id!==t.dataset.delBlock); save(); }
+  else if(t.dataset.delHabit!==undefined){ state.habits=state.habits.filter(k=>k.id!==t.dataset.delHabit); save(); }
+  else if(t.dataset.water!==undefined){ addWater(Number(t.dataset.water)); }
+  else if(t.dataset.screen!==undefined){ addScreen(Number(t.dataset.screen)); }
+});
+$('#dayNotes').addEventListener('input', e=>{ day().notes=e.target.value; state.updatedAt=Date.now(); saveLocal(); setSaveState('','Saved on this phone'); });
+$('#taskFilter').addEventListener('change', renderTasks);
+$('#clearDone').addEventListener('click', ()=>{ state.tasks=state.tasks.filter(t=>!t.done); save(); toast('Cleared done tasks'); });
+$('#showPastEvents').addEventListener('click', e=>{ showPast=!showPast; e.target.textContent=showPast?'Hide past':'Show past'; renderEvents(); });
+$('#taskForm').addEventListener('submit', e=>{ e.preventDefault(); addTask($('#tTitle').value, $('#tPri').value, $('#tDue').value||null); $('#tTitle').value=''; $('#tDue').value=''; toast('Task added'); });
+$('#eventForm').addEventListener('submit', e=>{ e.preventDefault(); addEvent($('#eTitle').value, $('#eDate').value, $('#eTime').value, $('#eDur').value, $('#eWhere').value, $('#eNotes').value); $('#eTitle').value=''; $('#eWhere').value=''; $('#eNotes').value=''; toast('Added to calendar'); });
+$('#blockForm').addEventListener('submit', e=>{ e.preventDefault(); state.routine.push({id:uid(), time:$('#bTime').value, title:$('#bTitle').value.trim(), dur:Number($('#bDur').value)||30, cat:$('#bCat').value}); save(); $('#bTitle').value=''; toast('Block added'); });
+$('#habitForm').addEventListener('submit', e=>{ e.preventDefault(); state.habits.push({id:uid(), name:$('#hName').value.trim(), icon:$('#hIcon').value||'✅'}); save(); $('#hName').value=''; toast('Habit added'); });
+$('#regenRoutine').addEventListener('click', ()=>{ state.routine=buildRoutine(state.settings); save(); toast('Routine rebuilt from your settings'); });
+$('#applyRoutine').addEventListener('click', ()=>{ readSettings(); state.routine=buildRoutine(state.settings); save(); toast('Settings saved, routine rebuilt'); location.hash='#routine'; });
+$('#settingsForm').addEventListener('change', ()=>{ readSettings(); save(); });
+$('#copyData').addEventListener('click', async e=>{ try{ await navigator.clipboard.writeText(JSON.stringify(state,null,2)); toast('Backup copied'); }catch(err){ toast('Copy blocked by browser'); } });
+let resetArmed=false;
+$('#resetData').addEventListener('click', e=>{ if(!resetArmed){ resetArmed=true; e.target.textContent='Tap again to confirm reset'; setTimeout(()=>{resetArmed=false; e.target.textContent='Reset everything';},4000); return; } state={v:1, updatedAt:Date.now(), settings:{...DEFAULT_SETTINGS}, routine:[], tasks:[], events:[], habits:DEFAULT_HABITS.map(h=>({...h})), days:{}}; state.routine=buildRoutine(state.settings); save(); resetArmed=false; e.target.textContent='Reset everything'; toast('Everything reset'); });
+
+/* ---------- clock ---------- */
+function tick(){ const d=new Date(); $('#clock').textContent=pad(d.getHours())+':'+pad(d.getMinutes()); }
+tick(); setInterval(()=>{ tick(); if(new Date().getSeconds()<2) render(); }, 1000);
+
+/* defaults for date inputs */
+$('#eDate').value=todayKey(); $('#tDue').value='';
+
+
+setSaveState('','Saved on this phone');
+showView(); render(); initNative();
+})();
+</script>
+</body>
+</html>
