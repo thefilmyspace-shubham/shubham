@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shubham Day Planner</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["notifications"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -181,6 +182,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
     <div style="text-align:right">
       <h1 id="greet">Day Planner</h1>
       <div class="save-state local" id="saveState"><span class="dot"></span><span id="saveText">Loading</span></div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn sm hidden" id="installBtn" type="button">⬇ Install as app</button>
+        <button class="btn sm hidden" id="remindBtn" type="button">🔔 Turn on reminders</button>
+      </div>
     </div>
   </header>
 
@@ -571,7 +576,7 @@ function setSaveState(cls, text){ const el=$('#saveState'); el.className='save-s
 function loadLocal(){ try{ const raw=localStorage.getItem(LS_KEY); if(raw){ const o=JSON.parse(raw); if(o && o.settings) return o; } }catch(e){} return null; }
 function saveLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
 function save(){
-  state.updatedAt=Date.now(); dirty=true; saveLocal(); render();
+  state.updatedAt=Date.now(); dirty=true; saveLocal(); render(); if(typeof updateBadge==='function') updateBadge();
   setSaveState('pending','Saving…');
   clearTimeout(saveTimer);
   saveTimer=setTimeout(flush, 700);
@@ -960,7 +965,60 @@ tick(); setInterval(()=>{ tick(); if(new Date().getSeconds()<2) render(); }, 100
 /* defaults for date inputs */
 $('#eDate').value=todayKey(); $('#tDue').value='';
 
-showView(); render(); initDb(); initCaps();
+
+/* ---------- desktop app: install, icon, reminders ---------- */
+let desktop=null; const notified=new Set();
+function drawIcon(){
+  const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
+  g.fillStyle='#0e7c86'; g.beginPath(); g.roundRect ? g.roundRect(8,8,240,240,56) : g.rect(8,8,240,240); g.fill();
+  g.fillStyle='#ffffff'; g.fillRect(56,70,144,130); g.fillStyle='#0b5f67'; g.fillRect(56,70,144,34);
+  g.fillStyle='#ffffff'; g.fillRect(84,52,16,36); g.fillRect(156,52,16,36);
+  g.strokeStyle='#f0b429'; g.lineWidth=16; g.lineCap='round'; g.lineJoin='round';
+  g.beginPath(); g.moveTo(92,152); g.lineTo(118,176); g.lineTo(166,126); g.stroke();
+  return c.toDataURL('image/png');
+}
+async function notify(body){ if(!desktop || !desktop.notification) return; try{ await desktop.notification.show({body:String(body).slice(0,300)}); }catch(e){} }
+function checkReminders(){
+  if(!desktop || !desktop.notification) return;
+  const key=todayKey(), n=nowMin();
+  for(const b of blocksFor(key)){
+    const s=toMin(b.time);
+    if(b.src==='event' && s-n===10 && !notified.has(key+b.id+'pre')){ notified.add(key+b.id+'pre'); notify('In 10 min: '+b.title+' at '+fmt12(b.time)+(b.where?' · '+b.where:'')); }
+    if(s===n && !notified.has(key+b.id)){ notified.add(key+b.id); notify('Now: '+b.title+(b.dur?' ('+b.dur+' min)':'')); }
+  }
+  const d=day(key), s=state.settings;
+  if(s.screenLimit && d.screenMin>=s.screenLimit && !notified.has(key+'screen')){ notified.add(key+'screen'); notify('Screen limit reached for today. Phone down.'); }
+}
+async function updateBadge(){ if(desktop && desktop.app){ const c=state.tasks.filter(t=>!t.done).length; desktop.app.dock.setBadge(c?String(c):'').catch(()=>{}); } }
+async function initDesktop(){
+  if(!window.claude || !claude.use) return;
+  let d=null; try{ d=await claude.use('desktop'); }catch(e){}
+  if(!d) return;
+  if(!d.window){
+    // browser or Claude desktop main window: offer install / open
+    const btn=$('#installBtn');
+    const offer=st=>{
+      if(st==='opened'||st==='cancelled') return;
+      const open = st==='installed' && d.install.open;
+      if(open || st==='available'){ btn.classList.remove('hidden'); btn.textContent= open? '↗ Open app' : '⬇ Install as app'; btn.onclick=()=>d.install[open?'open':'request']().then(offer).catch(()=>{}); }
+      else btn.classList.add('hidden');
+    };
+    try{ offer(await d.install.state()); }catch(e){}
+    return;
+  }
+  // inside the installed app
+  desktop=d;
+  d.app.dock.setIcon(drawIcon()).catch(()=>{});
+  d.window.setOptions({width:1180,height:860,minWidth:420,minHeight:500}).catch(()=>{});
+  updateBadge();
+  const rb=$('#remindBtn');
+  const refresh=async()=>{ try{ const st=await d.permissions.state('notifications'); rb.classList.toggle('hidden', st==='granted'||st==='unavailable'); rb.textContent= st==='denied'? '🔔 Reminders are off: fix' : '🔔 Turn on reminders'; rb.dataset.st=st; }catch(e){} };
+  rb.addEventListener('click', async()=>{ try{ if(rb.dataset.st==='denied') await d.permissions.manage(); else await d.permissions.request(['notifications']); }catch(e){} refresh(); });
+  refresh();
+  setInterval(checkReminders, 20000); checkReminders();
+}
+
+showView(); render(); initDb(); initCaps(); initDesktop();
 })();
 </script>
 </body>
