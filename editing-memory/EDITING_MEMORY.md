@@ -43,6 +43,14 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
     - "Daydream" (Günter Kallmann Choir) as the music, to be added via Instagram's library, not ripped
     - motion graphics around the footage are welcome
 
+- **Jalsara 2.0 relaunch reel (2026-12-03):** Shubham supplied the script and the takes, and asked for *"thoda sa fast pace"*. With no B-roll available, he asked for animated text instead (*"B-roll mein kuch hai nahi to animated text le lena"*). The build:
+  - full-screen kinetic text cards in place of B-roll
+  - jump-cut punch-ins, with every pause cut
+  - FLIP captions
+  - no shake or beat-pulse zooms
+
+  **Awaiting feedback.**
+
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.
 - Brand reel v2: "not getting the feel". Causes found: text arriving late versus the VO, layouts too small, no texture/depth, no 3D assets. These were fixed in v3, which is **awaiting feedback**.
@@ -76,6 +84,8 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
 | Hook first, self-intro second (with silence under the intro) | The curiosity gap is set before "Hi, I'm…" | Creator / host-led series | YES | DISCOVERED | Asma ref (intro at 18 s) |
 | B&W meme inserts + B&W self-asides | Humour stays on-brand; B&W = "aside mode" | Creator-led stories, explainers | YES (desaturate) | DISCOVERED | Asma ref. Avoid copyrighted film clips in client work |
 | Document "receipts" (screenshot blur-in + highlighted line) | Credibility; feels researched | Explainers, brand facts, launches | YES | DISCOVERED | Asma ref |
+| Animated-text cards as B-roll (full-screen kinetic card per noun/claim, VO continues underneath: red carpet, invites, calendar filling with BOOKED, checklist) | Fast pace when there's no B-roll; every claim is visualised | Talking-head announcements, launches | PARTIAL (CapCut text + shapes; the calendar and checklist work better from templates) | TESTING | Jalsara 2.0 reel 2026-12-03 |
+| Stamp slam on the turn line ("WE CAN'T DO IT.", "SOLD OUT") | Punctuates the twist in a story | Announcements, offers | YES | TESTING | Jalsara 2.0 reel 2026-12-03 |
 | Reusable graphic components + callbacks (product tag card, road "stage", selector reused at the end) | Continuity and a premium system feel; the story closes | Multi-product brands, series | YES (templates) | DISCOVERED | Asma ref |
 | Single talking-head setup carried by about 55% cutaways + punch-ins + rack-focus returns | Retention without changing location | Studio / home-setup creators | YES | DISCOVERED | Asma ref (contrast: Brand Buddies changes location instead) |
 | Minimal top captions (2–3 words, thin); big type only inside graphics | A clean frame lets the graphics carry emphasis | Story-led, longer reels | YES | DISCOVERED | Asma ref (watch the top safe zone) |
