@@ -65,3 +65,27 @@ ffmpeg -i v.mp4 -i mix.wav -vf scale=2160:3840:flags=lanczos ... Jalsara20_Relau
 You need `pip install pillow numpy`. Fonts come from `tfs-promo/fonts` and `tfs-promo/film/fonts`.
 
 **Known limit:** clips 01–06 are 320×568 in the album, so those face shots are soft even after upscaling and sharpening. Send the original phone files (Drive / AirDrop) and the same scripts will re-render them sharp.
+
+## v2 (Shubham: better-fitting music, fix the unstable clips, 4K60)
+**Files:** `Jalsara20_Relaunch_v2_4K60.mp4` and `Jalsara20_Relaunch_v2_4K60_noMusic.mp4`.
+
+**Stability**
+- The talking-head takes measure tripod-steady (vid.stab motion ≈ 0). The shake came from three places:
+  - the hand-held flashback montage, which plays at 2x
+  - the "ALL-NEW MENU" background (clip05 5–10 s is a hand-held pan)
+  - the "UPGRADED COMFORT" background (clip06 after 9.3 s is the camera being picked up)
+- Fixes:
+  - `stabilize.sh` stabilises clip09 shot by shot with vid.stab (smoothing 18, static optzoom). Residual jitter dropped from about 0.4 px to about 0.1 px.
+  - The checklist backgrounds now use only static stretches.
+  - Clips 01–06 get `hqdn3d` before upscaling, which calms the compression shimmer of the 320p files.
+
+**Music:** Mixkit "Gimme that Groove!" (funk, 112 BPM), from https://assets.mixkit.co/music/872/872.mp3 under the Mixkit license.
+- The flashback plays a later, busier part of the track, muffled with a tape-stop.
+- The track's first downbeat (1.11 s) lands on the first present-day cut, with an impact.
+- The music is ducked under the voice and fades out over the end card.
+- Build with `python3 audio.py --src DIR --music m872.mp3 --out mix2.wav`.
+
+**4K export:**
+- the 1080p60 render, lanczos-upscaled to 2160x3840 with a light unsharp
+- x264 slow, CRF 15, 60 fps
+- AAC at 320 kbps

@@ -49,7 +49,20 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
   - FLIP captions
   - no shake or beat-pulse zooms
 
-  **Awaiting feedback.**
+  **Feedback on v1:**
+  - he wanted music that goes with the video (the generic bed didn't fit)
+  - some clips felt unstable: the hand-held montage at 2x and moving-camera backgrounds
+  - he wants 4K 60 fps
+
+  **v2:**
+  - funk track, with its downbeat cut on the first present-day cut
+  - the montage stabilised shot by shot
+  - only static footage behind text cards
+  - denoised low-res clips
+
+  **Lessons:**
+  - Check every background clip for camera moves (`vidstabdetect`) before using it.
+  - Never speed up hand-held footage without stabilising it first.
 
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.

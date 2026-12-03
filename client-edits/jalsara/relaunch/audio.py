@@ -35,6 +35,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', required=True); ap.add_argument('--music', required=True)
     ap.add_argument('--out', default='mix.wav'); ap.add_argument('--no-music', action='store_true')
+    ap.add_argument('--downbeat', type=float, default=1.11); ap.add_argument('--flash-from', type=float, default=52.55)
+    ap.add_argument('--music-db', type=float, default=-15.5)
     a = ap.parse_args()
     N = int((E.END + 0.2) * SR)
     voice = np.zeros(N, np.float32)
@@ -77,22 +79,34 @@ def main():
 
     bus = voice + sfx
     if not a.no_music:
-        m = load(a.music, 0.0, E.END + 0.3)
-        m = np.pad(m, (0, max(0, N - len(m))))[:N]
-        # flashback: muffled music, opens on the first cut
+        # Music: Mixkit 872 "Gimme that Groove!" (112 BPM funk).
+        # Flashback = a later, busier part of the track, muffled like a memory; then a hard cut so the
+        # track's first downbeat (1.11 s) lands exactly on the first present-day cut.
         cut = E.po('A2')
-        tmp = a.out + '.m.f32'; m[:int(cut * SR)].tofile(tmp)
-        lp = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', tmp,
-                                           '-af', 'lowpass=f=700,lowpass=f=700', '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32)
+        DOWN = a.downbeat
+        m = load(a.music)
+        head = m[int((a.flash_from) * SR): int((a.flash_from + cut) * SR)].copy()
+        tmp = a.out + '.m.f32'; head.tofile(tmp)
+        head = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', tmp,
+                                             '-af', 'lowpass=f=650,lowpass=f=650,aecho=0.8:0.6:60:0.25', '-f', 'f32le', '-'],
+                                            capture_output=True, check=True).stdout, np.float32)[:int(cut * SR)].copy()
         os.remove(tmp)
-        m[:len(lp)] = lp[:int(cut * SR)] * 1.6
+        head *= np.linspace(0.35, 1.0, len(head)) * 1.5
+        # tape-stop into the cut
+        ts = int(0.30 * SR); seg = head[-ts:]
+        idx = np.cumsum(np.linspace(1.0, 0.15, ts)); idx = np.clip(idx - idx[0], 0, ts - 1).astype(int)
+        head[-ts:] = seg[idx] * np.linspace(1, 0.2, ts)
+        body = m[int((DOWN - 0.004) * SR):]
+        mm = np.zeros(N, np.float32)
+        mm[:len(head)] = head
+        j = int(cut * SR); mm[j:j + len(body)] = body[:N - j]
         env = np.ones(N, np.float32)
-        fo0 = int((E.END - 1.3) * SR); env[fo0:] = np.linspace(1, 0, N - fo0) ** 1.5
-        # duck under speech (smoothed voice envelope)
+        fo0 = int((E.END - 1.6) * SR); env[fo0:] = np.linspace(1, 0, N - fo0) ** 1.6
         ve = np.abs(voice); k = int(0.15 * SR)
         ve = np.convolve(ve, np.ones(k) / k, 'same')
-        duck = 1 - 0.45 * np.clip(ve / 0.04, 0, 1)
-        bus += m * env * duck * db(-17)
+        duck = 1 - 0.42 * np.clip(ve / 0.04, 0, 1)
+        bus += mm * env * duck * db(a.music_db)
+        add(bus, imp, cut, db(-10))                                   # drop hit on the first cut
     pk = np.max(np.abs(bus)); bus *= 0.95 / pk if pk > 0.95 else 1.0
     tmp = a.out + '.f32'; bus.astype(np.float32).tofile(tmp)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', tmp,

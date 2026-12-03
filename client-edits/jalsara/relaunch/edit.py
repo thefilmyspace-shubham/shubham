@@ -109,9 +109,10 @@ SHOTS = [
 SHOTS = [(s[0], (SHOTS[i + 1][0] if i + 1 < len(SHOTS) else END), s[2], s[3]) for i, s in enumerate(SHOTS)]
 
 # checklist items: (label, out time) and their background footage (clip, src)
-LIST = [('BRAND NEW INTERIORS', ot('F1', 1.80), ('01', 0.10)),
-        ('ALL-NEW MENU', ot('F1', 3.18), ('05', 5.30)),
-        ('UPGRADED COMFORT', ot('F1', 4.30), ('06', 9.40)),
+# (only tripod-steady stretches: clip05 5-10 s is a hand-held pan, clip06 after 9.3 s is the camera being picked up)
+LIST = [('BRAND NEW INTERIORS', ot('F1', 1.80), ('01', 1.60)),
+        ('ALL-NEW MENU', ot('F1', 3.18), ('05', 3.00)),
+        ('UPGRADED COMFORT', ot('F1', 4.30), ('06', 0.05)),
         ('A WHOLE NEW EXPERIENCE', ot('F2', 6.06), ('03', 0.30))]
 
 # captions on face shots: per piece, chunks of (word, src time, keep-highlight)
@@ -236,10 +237,14 @@ def bg(name, t): return BGS[name][int(t * 12) % 4].copy()
 class Reader:
     def __init__(self, clip, src, speed=1.0, w=W, h=H, scale=1.0, focus=None, ty=0.40, tx=0.5, extra='', sharpen=True):
         path = os.path.join(SRC, f'clip{clip}.mp4')
+        if clip == '09' and os.path.exists(os.path.join(SRC, 'clip09s.mp4')):
+            path = os.path.join(SRC, 'clip09s.mp4')                      # shot-by-shot stabilised montage
         sw, shh = int(round(w * scale / 2) * 2), int(round(h * scale / 2) * 2)
         fx, fy = focus or (0.5, 0.5)
         ox = clamp(tx * w - fx * sw, w - sw, 0); oy = clamp(ty * h - fy * shh, h - shh, 0)
-        vf = [f'setpts=(PTS-STARTPTS)/{speed:.5f}', f'fps={FPS}', f'scale={sw}:{shh}:flags=lanczos']
+        vf = [f'setpts=(PTS-STARTPTS)/{speed:.5f}']
+        if clip <= '06': vf.append('hqdn3d=1.5:1.5:6:6')                  # calm the 320p compression crawl before upscaling
+        vf += [f'fps={FPS}', f'scale={sw}:{shh}:flags=lanczos']
         if sw != w or shh != h: vf.append(f'crop={w}:{h}:{int(-ox)}:{int(-oy)}')
         if sharpen and clip <= '06': vf.append('unsharp=5:5:0.7:3:3:0')
         vf.append('eq=contrast=1.05:saturation=1.08:gamma=0.98,colorbalance=rs=0.02:bs=-0.03')
