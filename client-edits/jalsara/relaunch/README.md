@@ -89,3 +89,18 @@ You need `pip install pillow numpy`. Fonts come from `tfs-promo/fonts` and `tfs-
 - the 1080p60 render, lanczos-upscaled to 2160x3840 with a light unsharp
 - x264 slow, CRF 15, 60 fps
 - AAC at 320 kbps
+
+## v3: fast music (Shubham: "music nhi hai, fast paced feel de")
+**Problem:** in v2 the funk bed sat about 11 dB under the voice, so on a phone it read as no music at all.
+
+**Change:** the music is now Mixkit "House Fest" (EDM, 123 BPM), from https://assets.mixkit.co/music/113/113.mp3 under the Mixkit license. It is stereo and plays as one continuous piece:
+- **Flashback:** it rides the build before the track's drop, with a low-pass sweep from 300 Hz to 9 kHz and a half-beat gap.
+- **Drop:** the drop at 15.30 s lands exactly on the first present-day cut, with an impact.
+- **Level:** about 5 dB under the voice (music −12 dB, duck 30%), at −14 LUFS.
+
+The video is the same as v2.
+
+**Output:** `Jalsara20_Relaunch_v3_4K60_FastMusic.mp4`. Build the mix with:
+```sh
+python3 audio.py --src DIR --music m113.mp3 --out mix3.wav
+```

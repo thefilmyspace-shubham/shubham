@@ -63,6 +63,9 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
   **Lessons:**
   - Check every background clip for camera moves (`vidstabdetect`) before using it.
   - Never speed up hand-held footage without stabilising it first.
+  - **v2 → v3:** "music nhi hai, music add kro jo fast paced feel de". At −11 dB under the voice, the bed is inaudible on a phone.
+    - For fast-paced reels, Shubham wants the music clearly present: about −5 dB under the voice, with an EDM/house energy track (120–130 BPM) and a drop on the first cut.
+    - Measure the music-to-voice level before delivering.
 
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.
