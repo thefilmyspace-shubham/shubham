@@ -69,6 +69,7 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
   - **v3 → v4:** "why frame mai nhi ara chota kro". The WHY? card was 1300 px wide on a 1080 canvas.
     - Fixes: every headline is now kept under about 820 px, slam entrances start at ≤1.3x (was 1.7x), and track-in text starts at a narrower tracking.
     - **Rule:** measure every big word against the safe width (60–960 px) at its largest point in the animation, not just at rest.
+  - **v5:** Shubham supplied the HQ originals on Drive, so all the blurry face shots were replaced. Lesson: ask for the original files (Drive) up front whenever a Google Photos album serves 320p copies.
 
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.

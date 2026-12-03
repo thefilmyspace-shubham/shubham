@@ -114,3 +114,18 @@ python3 audio.py --src DIR --music m113.mp3 --out mix3.wav
 - **Invite cards:** pulled in from ±230 to ±190.
 
 **Output:** `Jalsara20_Relaunch_v4_4K60.mp4`, with the v3 music.
+
+## v5: HQ footage from Drive (folder "Relaunch")
+**Source:** Shubham shared the original phone files on Drive (https://drive.google.com/drive/folders/1chEbfaYBeE3_DOoNIqtKdIxsuImKQqA9). These are 1080x1920, mostly 60 fps.
+
+**Matching to the album copies** (by duration + audio cross-correlation):
+- **Exact matches (corr 1.00):** 01=721D3715, 02=53C468DD, 03=6286CD62, 05=69B9FC40, 06=39F4CBFD, 07=4985ED16, 08=88FD6B17. All swap in with identical timing.
+- **2EE13084 (`clip04h`)** is a different take of the red-jali setup ("…serving our customers comes always first").
+  - Its "And honestly, we wouldn't want it any other way" is used as D1/D2 (HQ video + audio).
+  - The script line "because serving our guests… throwing a party for ourselves" only exists in the 320p album take, so its audio is kept. The face shot for "throwing a party for ourselves" is replaced by the guests card, now extended with THROWING A PARTY / FOR OURSELVES, struck through in red.
+
+**Result:** no low-res face shots remain. `LOWRES = {'04'}` now applies denoise/sharpen only to the album clip04, which appears only blurred, behind the guests card.
+
+**Build:** use `--src` pointing to a dir with `clip01..08.mp4` (HQ), `clip04.mp4` (album), `clip04h.mp4` (HQ take) and `clip09.mp4`/`clip09s.mp4`.
+
+**Output:** `Jalsara20_Relaunch_v5_HQ_4K60.mp4`.

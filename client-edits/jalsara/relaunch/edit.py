@@ -19,6 +19,7 @@ FONTS = {'anton': os.path.join(FD1, 'Anton.ttf'), 'play': os.path.join(FD1, 'Pla
 W, H, FPS = 1080, 1920, 60
 CREAM, GOLD, TERRA, DEEP, RED, INK = '#F6EBDD', '#E9C48E', '#C8643B', '#1C0E09', '#E0342B', '#120806'
 SRC = None
+LOWRES = {'04'}                 # clips that only exist at 320x568 (album copy)
 
 def rgb(h, a=255):
     h = h.lstrip('#'); return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
@@ -48,8 +49,8 @@ PIECES = [
     ('B4', '02', 6.27, 8.20, 0.0),   # bookings of rooms and events.
     ('C1', '03', 8.58, 12.16, 0.0),  # Before we could block a date for our relaunch party,
     ('C2', '03', 12.58, 13.70, 0.08),# you guys booked us out.
-    ('D1', '04', 0.78, 1.58, 0.0),   # And honestly,
-    ('D2', '04', 1.84, 3.47, 0.0),   # we wouldn't want it any other way
+    ('D1', '04h', 0.22, 1.00, 0.0),  # And honestly,            (HQ Drive take)
+    ('D2', '04h', 1.24, 2.86, 0.06), # we wouldn't want it any other way
     ('D3', '04', 3.82, 6.38, 0.0),   # because serving our guests will always come before
     ('D4', '04', 6.84, 8.52, 0.10),  # throwing a party for ourselves.
     ('E1', '05', 12.86, 16.22, 0.0), # So consider this official, Jalsara Project B is live.
@@ -69,7 +70,7 @@ def ot(k, s): c, a, b, o = P[k]; return o + (s - a)
 def po(k): return P[k][3]
 
 # face focus point (normalised x, y of the face in the source) per clip
-FOCUS = {'01': (0.49, 0.31), '02': (0.50, 0.42), '03': (0.44, 0.41), '04': (0.52, 0.41), '05': (0.50, 0.68),
+FOCUS = {'01': (0.49, 0.31), '02': (0.50, 0.42), '03': (0.44, 0.41), '04': (0.52, 0.41), '04h': (0.55, 0.43), '05': (0.50, 0.68),
          '06': (0.58, 0.38), '07': (0.55, 0.39), '08': (0.50, 0.36), '09': (0.5, 0.5)}
 
 # shots: (t0, t1, kind, opts)
@@ -97,7 +98,6 @@ SHOTS = [
     face('D1', 1.0),
     face('D2', 1.20),
     (po('D3'), None, 'card', dict(name='guests', bg=('blur', '04', 3.82))),
-    face('D4', 1.32),
     face('E1', 1.45, ty=0.47),
     (ot('E1', 14.42), None, 'card', dict(name='live', bg='deep')),
     (po('F1'), None, 'card', dict(name='checklist', bg='list')),
@@ -123,9 +123,8 @@ CAPS = [
     ('B2', [[('BECAUSE', 1.12), ('THE', 1.40), ('EXACT', 1.60), ('DAY', 2.04, 1), ('OUR', 2.30)]]),
     ('B3', [[('WE', 3.92), ('WERE', 4.08), ('ALREADY', 4.24)], [('PACKED', 4.64, 1), ('WITH', 4.94)]]),
     ('C1', [[('BEFORE', 8.62), ('WE', 8.94), ('COULD', 9.16)], [('BLOCK', 9.40, 1), ('A', 9.76), ('DATE', 9.98, 1), ('FOR', 10.20)]]),
-    ('D1', [[('AND', 0.81), ('HONESTLY,', 0.94, 1)]]),
-    ('D2', [[('WE', 1.86), ("WOULDN'T", 1.96), ('WANT', 2.30), ('IT', 2.58)], [('ANY', 2.74, 1), ('OTHER', 2.96, 1), ('WAY', 3.18, 1)]]),
-    ('D4', [[('THROWING', 6.86), ('A', 7.0), ('PARTY', 7.18, 1)], [('FOR', 7.46), ('OURSELVES.', 7.70, 1)]]),
+    ('D1', [[('AND', 0.24), ('HONESTLY,', 0.40, 1)]]),
+    ('D2', [[('WE', 1.26), ("WOULDN'T", 1.38), ('WANT', 1.72), ('IT', 1.94)], [('ANY', 2.14, 1), ('OTHER', 2.36, 1), ('WAY', 2.62, 1)]]),
     ('E1', [[('SO', 12.92), ('CONSIDER', 13.14)], [('THIS', 13.52), ('OFFICIAL.', 13.80, 1)]]),
     ('F3', [[('ALL', 0.66), ('OPEN', 0.82, 1), ('AND', 1.14), ('RUNNING', 1.30, 1)], [('RIGHT', 1.50), ('NOW.', 1.76, 1)]]),
     ('G1', [[('NO', 0.90), ('GRAND', 1.12), ('PARTY', 1.38, 1), ('NEEDED', 1.68)], [('WHEN', 1.96), ('YOU', 2.24), ('ALREADY', 2.44), ('HAVE', 2.80)]]),
@@ -243,10 +242,10 @@ class Reader:
         fx, fy = focus or (0.5, 0.5)
         ox = clamp(tx * w - fx * sw, w - sw, 0); oy = clamp(ty * h - fy * shh, h - shh, 0)
         vf = [f'setpts=(PTS-STARTPTS)/{speed:.5f}']
-        if clip <= '06': vf.append('hqdn3d=1.5:1.5:6:6')                  # calm the 320p compression crawl before upscaling
+        if clip in LOWRES: vf.append('hqdn3d=1.5:1.5:6:6')                  # calm the 320p compression crawl before upscaling
         vf += [f'fps={FPS}', f'scale={sw}:{shh}:flags=lanczos']
         if sw != w or shh != h: vf.append(f'crop={w}:{h}:{int(-ox)}:{int(-oy)}')
-        if sharpen and clip <= '06': vf.append('unsharp=5:5:0.7:3:3:0')
+        if sharpen and clip in LOWRES: vf.append('unsharp=5:5:0.7:3:3:0')
         vf.append('eq=contrast=1.05:saturation=1.08:gamma=0.98,colorbalance=rs=0.02:bs=-0.03')
         if extra: vf.append(extra)
         cmd = ['ffmpeg', '-v', 'error', '-ss', f'{max(0, src):.3f}', '-i', path, '-an', '-vf', ','.join(vf),
@@ -533,14 +532,22 @@ def card(fr, name, t, t0, t1):
             u = prog(t, ot('C2', 13.30), ot('C2', 13.42))
             paste(fr, st, W / 2 + 180, 1380, clamp(u * 3), lerp(1.4, 1, eo3(u)), rot=-10)
     elif name == 'guests':
-        words_in(fr, [('because', ot('D3', 3.84)), ('serving', ot('D3', 4.06))], 'play', 80, CREAM, 560, t)
-        letters_rise(fr, 'OUR GUESTS', 'anton', 190, CREAM, 760, t, ot('D3', 4.46), per=0.022)
+        words_in(fr, [('because', ot('D3', 3.84)), ('serving', ot('D3', 4.06))], 'play', 80, CREAM, 470, t)
+        letters_rise(fr, 'OUR GUESTS', 'anton', 190, CREAM, 665, t, ot('D3', 4.46), per=0.022)
         ta = ot('D3', 5.24)
-        slam(fr, 'always.', 'play', 220, GOLD, W / 2, 970, t, ta, s0=1.2)
+        slam(fr, 'always.', 'play', 220, GOLD, W / 2, 875, t, ta, s0=1.2)
         if t > ta + 0.1:
             d = ImageDraw.Draw(fr, 'RGBA'); u = eo3(prog(t, ta + 0.1, ta + 0.4))
-            d.line([(W / 2 - 330, 1085), (W / 2 - 330 + 660 * u, 1078)], fill=rgb(GOLD), width=8)
-        words_in(fr, [('come', ot('D3', 5.62)), ('before…', ot('D3', 5.90))], 'play', 80, CREAM, 1220, t)
+            d.line([(W / 2 - 330, 990), (W / 2 - 330 + 660 * u, 983)], fill=rgb(GOLD), width=8)
+        words_in(fr, [('come', ot('D3', 5.62)), ('before', ot('D3', 5.90))], 'play', 80, CREAM, 1105, t)
+        # D4 (no HQ footage for this line): the party for ourselves comes second, struck through
+        words_in(fr, [('THROWING', ot('D4', 6.86)), ('A', ot('D4', 7.0)), ('PARTY', ot('D4', 7.18))], 'anton', 104, '#E6D8C6', 1240, t)
+        words_in(fr, [('FOR', ot('D4', 7.46)), ('OURSELVES', ot('D4', 7.70))], 'anton', 104, '#E6D8C6', 1360, t)
+        ts_ = ot('D4', 8.05)
+        if t > ts_:
+            d = ImageDraw.Draw(fr, 'RGBA'); u = eo3(prog(t, ts_, ts_ + 0.18))
+            for yy, hw in [(1240, 280), (1360, 270)]:
+                d.line([(W / 2 - hw, yy + 6), (W / 2 - hw + 2 * hw * u, yy - 4)], fill=rgb(RED), width=12)
     elif name == 'live':
         text(fr, 'JALSARA', 'cinzel', 120, CREAM, W / 2, 560, alpha=eo3(prog(k, 0, 0.2)), track=lerp(60, 14, eo5(prog(k, 0, 0.6))), sh=0.4)
         slam(fr, 'Project B', 'play', 170, GOLD, W / 2, 760, t, ot('E1', 14.80), s0=1.2)
