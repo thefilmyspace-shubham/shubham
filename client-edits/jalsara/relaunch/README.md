@@ -104,3 +104,13 @@ The video is the same as v2.
 ```sh
 python3 audio.py --src DIR --music m113.mp3 --out mix3.wav
 ```
+
+## v4: text fits the frame (Shubham: "why frame mai nhi ara chota kro")
+**Problem:** WHY? measured about 1300 px on the 1080 canvas. SHOW., WE'VE BEEN HYPING UP, the end-card JALSARA and the flashback "Project B" also ran past the 60–960 px safe width.
+
+**Changes:**
+- **Smaller sizes:** WHY? 430→255, SHOW. 270→225, HYPING UP 108→94, JALSARA 190→150, Project B 200→170, RED CARPET 190→170.
+- **Gentler entrances:** slam entrances start at ≤1.3x (was 1.7x), stamps at 1.4x, and the end-card track-in at 28 (was 70).
+- **Invite cards:** pulled in from ±230 to ±190.
+
+**Output:** `Jalsara20_Relaunch_v4_4K60.mp4`, with the v3 music.

@@ -66,6 +66,9 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
   - **v2 → v3:** "music nhi hai, music add kro jo fast paced feel de". At −11 dB under the voice, the bed is inaudible on a phone.
     - For fast-paced reels, Shubham wants the music clearly present: about −5 dB under the voice, with an EDM/house energy track (120–130 BPM) and a drop on the first cut.
     - Measure the music-to-voice level before delivering.
+  - **v3 → v4:** "why frame mai nhi ara chota kro". The WHY? card was 1300 px wide on a 1080 canvas.
+    - Fixes: every headline is now kept under about 820 px, slam entrances start at ≤1.3x (was 1.7x), and track-in text starts at a narrower tracking.
+    - **Rule:** measure every big word against the safe width (60–960 px) at its largest point in the animation, not just at rest.
 
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.

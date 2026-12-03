@@ -318,7 +318,7 @@ def draw_caps(fr, t, cy=1335):
 def ov_stamp(fr, t):
     t0 = po('A8') + 0.03
     if t < t0: return
-    u = prog(t, t0, t0 + 0.13); s = lerp(1.9, 1.0, eo3(u)); a = clamp(u * 3)
+    u = prog(t, t0, t0 + 0.13); s = lerp(1.4, 1.0, eo3(u)); a = clamp(u * 3)
     st = stamp_tile("WE CAN'T DO IT.", RED, 128)
     paste(fr, st, W / 2, 1270, a, s, rot=5)
 
@@ -392,7 +392,7 @@ def ov_love(fr, t):
     d.rounded_rectangle((120, 1170, 960, 1500), 40, fill=rgb(INK, int(150 * max(u1, 0))))
     text(fr, 'the love of', 'play', 78, CREAM, W / 2, 1250 + (1 - u1) * 20, alpha=u1, sh=0.4)
     if u2 > 0:
-        text(fr, 'RATLAM', 'anton', 190, GOLD, W / 2 - 40, 1385, alpha=clamp(u2 * 3), scale=lerp(1.6, 1, eo3(u2)), sh=0.6)
+        text(fr, 'RATLAM', 'anton', 190, GOLD, W / 2 - 40, 1385, alpha=clamp(u2 * 3), scale=lerp(1.3, 1, eo3(u2)), sh=0.6)
         v = eback(prog(t, tr + 0.08, tr + 0.38))
         if v > 0: heart(d, W / 2 + 290, 1372, 3.4 * v, rgb(RED))
 
@@ -409,7 +409,7 @@ def letters_rise(fr, s, fk, size, col, cy, t, t0, per=0.025, dur=0.22, cx=W / 2,
                 text(fr, ch, fk, size, col, x + cw / 2, cy + (1 - e) * size * 0.5, alpha=clamp(u * 2.5), scale=lerp(0.6, 1, min(e, 1.08)), sh=sh)
         x += cw + track
 
-def slam(fr, s, fk, size, col, cx, cy, t, t0, dur=0.14, s0=1.7, sh=0.55, rot=0.0, stroke=0, scol=None):
+def slam(fr, s, fk, size, col, cx, cy, t, t0, dur=0.14, s0=1.3, sh=0.55, rot=0.0, stroke=0, scol=None):
     if t < t0: return
     u = prog(t, t0, t0 + dur)
     text(fr, s, fk, size, col, cx, cy, alpha=clamp(u * 3), scale=lerp(s0, 1.0, eo3(u)), rot=rot, sh=sh, stroke=stroke, scol=scol)
@@ -462,10 +462,10 @@ def card(fr, name, t, t0, t1):
                 x = W / 2 + side * (lerp(bw, tw_, (H - yy) / (H - 620)) / 2 + 60 * sc)
                 d.rectangle((x - 7 * sc, yy - 210 * sc * v, x + 7 * sc, yy), fill=rgb(GOLD))
                 d.ellipse((x - 18 * sc, yy - 210 * sc * v - 18 * sc, x + 18 * sc, yy - 210 * sc * v + 18 * sc), fill=rgb(GOLD))
-        slam(fr, 'RED CARPET', 'anton', 190, CREAM, W / 2, 480, t, t0 + 0.06)
+        slam(fr, 'RED CARPET', 'anton', 170, CREAM, W / 2, 480, t, t0 + 0.06, s0=1.15)
     elif name == 'invites':
-        text(fr, 'BIG INVITES', 'anton', 175, DEEP, W / 2, 430, alpha=eo3(prog(k, 0, 0.1)), scale=lerp(1.4, 1, eo3(prog(k, 0, 0.14))), sh=0.15)
-        for i, (rot, dx) in enumerate([(14, -230), (-12, 230), (0, 0)]):
+        text(fr, 'BIG INVITES', 'anton', 175, DEEP, W / 2, 430, alpha=eo3(prog(k, 0, 0.1)), scale=lerp(1.15, 1, eo3(prog(k, 0, 0.14))), sh=0.15)
+        for i, (rot, dx) in enumerate([(12, -190), (-10, 190), (0, 0)]):
             u = prog(k, 0.05 + i * 0.07, 0.30 + i * 0.07)
             if u <= 0: continue
             e = eback(u, 1.4)
@@ -481,14 +481,14 @@ def card(fr, name, t, t0, t1):
             d.polygon([(ox, oy), (ex - 330, 1500), (ex + 330, 1500)], fill=rgb('#FFE7C2', 38))
             d.ellipse((ex - 330, 1440, ex + 330, 1560), fill=rgb('#FFE7C2', 30))
         text(fr, 'THE WHOLE', 'anton', 130, CREAM, W / 2, 760, alpha=eo3(prog(k, 0, 0.1)), scale=lerp(1.3, 1, eo3(prog(k, 0, 0.14))))
-        slam(fr, 'SHOW.', 'play', 270, GOLD, W / 2, 960, t, t0 + 0.14)
+        slam(fr, 'SHOW.', 'play', 225, GOLD, W / 2, 960, t, t0 + 0.14)
         sparkle(fr, t, t0 + 0.2)
     elif name == 'why':
         u = prog(k, 0, 0.12)
-        text(fr, 'WHY?', 'play', 430, DEEP, W / 2, 900, alpha=clamp(u * 3), scale=lerp(1.5, 1, eo3(u)) + 0.04 * k, rot=-4, sh=0.2)
+        text(fr, 'WHY?', 'play', 255, DEEP, W / 2, 900, alpha=clamp(u * 3), scale=lerp(1.2, 1, eo3(u)) + 0.03 * k, rot=-4, sh=0.2)
     elif name == 'calendar':
-        slam(fr, 'BACK-TO-BACK', 'anton', 150, DEEP, W / 2, 360, t, t0, s0=1.4, sh=0.12)
-        slam(fr, 'BOOKINGS', 'anton', 150, TERRA, W / 2, 520, t, po('B4') + 0.01, s0=1.4, sh=0.12)
+        slam(fr, 'BACK-TO-BACK', 'anton', 150, DEEP, W / 2, 360, t, t0, s0=1.2, sh=0.12)
+        slam(fr, 'BOOKINGS', 'anton', 150, TERRA, W / 2, 520, t, po('B4') + 0.01, s0=1.2, sh=0.12)
         d = ImageDraw.Draw(fr, 'RGBA')
         gx0, gy0, cw, ch, gap = 105, 690, 112, 96, 14
         days = 'MTWTFSS'
@@ -515,7 +515,7 @@ def card(fr, name, t, t0, t1):
     elif name == 'party':
         text(fr, 'our', 'play', 110, GOLD, W / 2, 640, alpha=eo3(prog(k, 0, 0.12)), sh=0.4)
         letters_rise(fr, 'RELAUNCH', 'anton', 200, CREAM, 820, t, ot('C1', 10.80), per=0.02)
-        slam(fr, 'PARTY', 'anton', 260, TERRA, W / 2, 1065, t, ot('C1', 11.68), s0=1.5)
+        slam(fr, 'PARTY', 'anton', 260, TERRA, W / 2, 1065, t, ot('C1', 11.68), s0=1.2)
         confetti(fr, t, ot('C1', 11.70), W / 2, 1040)
         # date picker: tries to book a date
         u = eo3(prog(k, 0.2, 0.4))
@@ -531,19 +531,19 @@ def card(fr, name, t, t0, t1):
         if t > ot('C2', 13.22):
             st = stamp_tile('SOLD OUT', CREAM, 90)
             u = prog(t, ot('C2', 13.30), ot('C2', 13.42))
-            paste(fr, st, W / 2 + 180, 1380, clamp(u * 3), lerp(1.8, 1, eo3(u)), rot=-10)
+            paste(fr, st, W / 2 + 180, 1380, clamp(u * 3), lerp(1.4, 1, eo3(u)), rot=-10)
     elif name == 'guests':
         words_in(fr, [('because', ot('D3', 3.84)), ('serving', ot('D3', 4.06))], 'play', 80, CREAM, 560, t)
         letters_rise(fr, 'OUR GUESTS', 'anton', 190, CREAM, 760, t, ot('D3', 4.46), per=0.022)
         ta = ot('D3', 5.24)
-        slam(fr, 'always.', 'play', 220, GOLD, W / 2, 970, t, ta, s0=1.5)
+        slam(fr, 'always.', 'play', 220, GOLD, W / 2, 970, t, ta, s0=1.2)
         if t > ta + 0.1:
             d = ImageDraw.Draw(fr, 'RGBA'); u = eo3(prog(t, ta + 0.1, ta + 0.4))
             d.line([(W / 2 - 330, 1085), (W / 2 - 330 + 660 * u, 1078)], fill=rgb(GOLD), width=8)
         words_in(fr, [('come', ot('D3', 5.62)), ('before…', ot('D3', 5.90))], 'play', 80, CREAM, 1220, t)
     elif name == 'live':
         text(fr, 'JALSARA', 'cinzel', 120, CREAM, W / 2, 560, alpha=eo3(prog(k, 0, 0.2)), track=lerp(60, 14, eo5(prog(k, 0, 0.6))), sh=0.4)
-        slam(fr, 'Project B', 'play', 170, GOLD, W / 2, 760, t, ot('E1', 14.80), s0=1.4)
+        slam(fr, 'Project B', 'play', 170, GOLD, W / 2, 760, t, ot('E1', 14.80), s0=1.2)
         tl = ot('E1', 15.36)
         slam(fr, 'IS LIVE', 'anton', 280, CREAM, W / 2 + 60, 1010, t, tl)
         if t > tl:
@@ -584,8 +584,8 @@ def card(fr, name, t, t0, t1):
             text(fr, lab, 'anton', size, CREAM if cur else '#E6D8C6', x0 + 95 + tw(lab, 'anton', size) / 2, y - 4, alpha=u, sh=0.3)
     elif name == 'end':
         words_in(fr, [('the', t0 + 0.0), ('new', ot('G2', 5.86))], 'play', 110, GOLD, 640, t)
-        text(fr, 'JALSARA', 'cinzel', 190, CREAM, W / 2, 840, alpha=eo3(prog(t, ot('G2', 5.98), ot('G2', 6.2))),
-             track=lerp(70, 10, eo5(prog(t, ot('G2', 5.98), ot('G2', 6.8)))), sh=0.5)
+        text(fr, 'JALSARA', 'cinzel', 150, CREAM, W / 2, 840, alpha=eo3(prog(t, ot('G2', 5.98), ot('G2', 6.2))),
+             track=lerp(28, 8, eo5(prog(t, ot('G2', 5.98), ot('G2', 6.8)))), sh=0.5)
         d = ImageDraw.Draw(fr, 'RGBA'); u = eo3(prog(t, ot('G2', 6.2), ot('G2', 6.6)))
         d.rectangle((W / 2 - 330 * u, 975, W / 2 + 330 * u, 979), fill=rgb(GOLD))
         text(fr, 'HOTEL  &  RESTO   ·   RATLAM', 'interm', 40, CREAM, W / 2, 1040, alpha=u, sh=0, track=4)
@@ -639,8 +639,8 @@ def flash(fr, t, win):
     a = po('A1')
     words_in(fr, [('FOR', ot('A1', 3.28)), ('THE', ot('A1', 3.64)), ('PAST', ot('A1', 3.76)), ('FEW', ot('A1', 4.06)), ('MONTHS', ot('A1', 4.28))],
              'inter', 54, CREAM, 300, t, sh=0.5)
-    letters_rise(fr, "WE'VE BEEN HYPING UP", 'anton', 108, GOLD, 425, t, ot('A1', 4.46), per=0.016, dur=0.2)
-    slam(fr, 'Project B', 'play', 200, CREAM, W / 2, 640, t, ot('A1', 5.74), s0=1.6, sh=0.9, rot=-4)
+    letters_rise(fr, "WE'VE BEEN HYPING UP", 'anton', 94, GOLD, 425, t, ot('A1', 4.46), per=0.016, dur=0.2)
+    slam(fr, 'Project B', 'play', 170, CREAM, W / 2, 640, t, ot('A1', 5.74), s0=1.3, sh=0.9, rot=-4)
 
 # ---------------------------------------------------------------- frame loop
 def shot_at(t):
