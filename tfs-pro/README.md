@@ -46,7 +46,7 @@ Saari shortcuts `src/lib/keymap.ts` mein ek map mein rakhi hain. Premiere aur Da
 
 **Option 2: Apne laptop pe build**
 1. Ye install karo: [Node.js 22](https://nodejs.org), [Rust](https://rustup.rs), aur Visual Studio Build Tools ("Desktop development with C++").
-2. FFmpeg 7.1 (win64 GPL build) download karo. `ffmpeg.exe` aur `ffprobe.exe` ko `src-tauri/bin/` mein rakho.
+2. FFmpeg ka Windows build (gyan.dev "release full") download karo. `ffmpeg.exe` aur `ffprobe.exe` ko `src-tauri/bin/` mein rakho.
 3. In commands se build karo:
    ```
    cd tfs-pro
