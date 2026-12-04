@@ -1,0 +1,65 @@
+# Builds the TFS Pro Windows installer (.exe and .msi) with FFmpeg bundled.
+# Download it from the run's "Artifacts" section on GitHub.
+name: TFS Pro Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tfs-pro/**'
+      - '.github/workflows/tfs-pro-windows.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tfs-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tfs-pro/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tfs-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tfs-pro/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tfs-pro/src-tauri
+      - run: npm ci
+      - name: Bundle FFmpeg 7.1 (GPL build with NVENC, x264, x265, HarfBuzz)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-7.1.zip"
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dl
+          $bin = Get-ChildItem ffmpeg-dl -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $bin.FullName src-tauri/bin/
+          Copy-Item (Join-Path $bin.DirectoryName "ffprobe.exe") src-tauri/bin/
+          src-tauri/bin/ffmpeg.exe -version | Select-Object -First 1
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TFS-Pro-Windows
+          path: |
+            tfs-pro/src-tauri/target/release/bundle/nsis/*.exe
+            tfs-pro/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error

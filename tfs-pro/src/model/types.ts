@@ -1,0 +1,125 @@
+// Core data model for a TFS Pro project. All times are in seconds.
+
+export type MediaKind = 'video' | 'audio' | 'image';
+
+export interface MediaItem {
+  id: string;
+  name: string;
+  kind: MediaKind;
+  /** Absolute file path on disk (desktop app) or empty in the browser preview. */
+  path: string;
+  /** URL the preview can load: asset:// in the desktop app, blob: in the browser. */
+  url: string;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio: boolean;
+  thumb?: string;
+}
+
+export type TrackKind = 'video' | 'audio' | 'text';
+
+export interface Track {
+  id: string;
+  kind: TrackKind;
+  name: string;
+  /** The main track: with Magnet on, its clips always stay packed from 0 with no gaps. */
+  main?: boolean;
+  locked: boolean;
+  hidden: boolean;
+  muted: boolean;
+}
+
+export interface Transform {
+  /** 1 = fit inside the frame. */
+  scale: number;
+  /** Offset from centre, as a fraction of frame width / height. */
+  x: number;
+  y: number;
+  rotation: number;
+  opacity: number;
+}
+
+export interface TextStyle {
+  text: string;
+  font: string;
+  /** Font size as a fraction of frame height. */
+  size: number;
+  color: string;
+  bold: boolean;
+  background: string | null;
+}
+
+export interface Clip {
+  id: string;
+  trackId: string;
+  /** Media for video, image and audio clips; null for text clips. */
+  mediaId: string | null;
+  /** Position on the timeline. */
+  start: number;
+  /** Source in and out points (seconds of the source media). For images and text, 0..length. */
+  in: number;
+  out: number;
+  speed: number;
+  volume: number;
+  transform: Transform;
+  text?: TextStyle;
+  /** Clips that share a link id move, trim and delete together (Linkage). */
+  linkId?: string;
+}
+
+export interface Marker {
+  id: string;
+  time: number;
+  color: string;
+  label: string;
+}
+
+export type Aspect = '9:16' | '16:9' | '1:1' | '4:5';
+
+export interface Project {
+  version: 1;
+  id: string;
+  name: string;
+  aspect: Aspect;
+  fps: number;
+  media: MediaItem[];
+  tracks: Track[];
+  clips: Clip[];
+  markers: Marker[];
+  updatedAt: number;
+}
+
+export const ASPECT_SIZE: Record<Aspect, { w: number; h: number }> = {
+  '9:16': { w: 1080, h: 1920 },
+  '16:9': { w: 1920, h: 1080 },
+  '1:1': { w: 1080, h: 1080 },
+  '4:5': { w: 1080, h: 1350 },
+};
+
+export const defaultTransform = (): Transform => ({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 });
+
+let counter = 0;
+export const uid = (prefix: string) =>
+  `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function newProject(name = 'Untitled project', aspect: Aspect = '9:16'): Project {
+  return {
+    version: 1,
+    id: uid('prj'),
+    name,
+    aspect,
+    fps: 30,
+    media: [],
+    tracks: [
+      { id: 'tr_text', kind: 'text', name: 'Text', locked: false, hidden: false, muted: false },
+      { id: 'tr_overlay', kind: 'video', name: 'Overlay', locked: false, hidden: false, muted: false },
+      { id: 'tr_main', kind: 'video', name: 'Main', main: true, locked: false, hidden: false, muted: false },
+      { id: 'tr_audio', kind: 'audio', name: 'Audio', locked: false, hidden: false, muted: false },
+    ],
+    clips: [],
+    markers: [],
+    updatedAt: Date.now(),
+  };
+}

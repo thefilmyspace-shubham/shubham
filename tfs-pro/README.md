@@ -1,0 +1,99 @@
+# TFS Pro
+
+The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edit workspace**.
+
+- **Desktop app:** Tauri 2 + Rust, Windows first.
+- **UI:** React + TypeScript.
+- **Render aur export:** FFmpeg.
+
+## Is version mein kya chalta hai
+
+| Area | Kya kaam karta hai |
+|---|---|
+| Media | Import (button, Ctrl+I, Explorer se drag-drop). Video, photo aur audio. Thumbnail, duration aur size apne aap aate hain. Phone ki portrait video ka rotation sahi padha jaata hai. |
+| Timeline | Main track **Magnet** (gap nahi rehta, clips reorder hoti hain), **Snapping** (edges, playhead, markers), **Linkage** (video + uski alag audio saath chalti hai). Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap bante hain. Lock, hide, mute. Zoom (slider ya Ctrl+scroll). |
+| Edit | Split (Ctrl+B), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
+| Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
+| Properties | Scale, position, rotation, opacity, speed (0.1× – 10×), volume. Text: content, size, colour, bold, background box, font. |
+| Text | 4 presets (Title, Subtitle, Caption box, Highlight). |
+| Save | Auto-save (har change ke 1.5 sec baad), Save / Open `.tfsproj`, app khulte hi last project wapas. Media copy nahi hota: sirf path save hota hai. |
+| Export | Simple (CapCut jaisa), Advanced (codec, CRF, audio), Zero Loss (ProRes 4444 XQ / FFV1 lossless). 720p se 8K. NVIDIA GPU (NVENC) apne aap detect hota hai. -14 LUFS loudness. Progress bar aur Cancel. |
+| Pre-export check | Pending markers, default text, missing media, safe zone ke bahar text, hidden tracks. Sirf warning deta hai, "Ignore & Export" se export phir bhi hota hai. |
+
+Baaki saare features (color page, tracking, 3D, AI captions, Auto Edit, Telegram, co-editing, Android) plan ke hisaab se agle phases mein aayenge. UI mein unki jagah "Phase N" badge ke saath dikhti hai.
+
+## Shortcuts (CapCut default)
+
+| Key | Kaam | Key | Kaam |
+|---|---|---|---|
+| Space | Play / Pause | Ctrl+B | Split |
+| Delete | Delete | Q / W | Left / right hissa delete |
+| M | Marker | N | Snapping on/off |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / Redo | Ctrl+S | Save |
+| Ctrl+E | Export | Ctrl+I | Import |
+| ← / → | 1 frame | Shift+← / → | 1 second |
+| Ctrl+= / Ctrl+- | Zoom | T | Text add |
+| Ctrl+C / Ctrl+V | Copy / Paste | Ctrl+A / Esc | Sab select / deselect |
+
+Saari shortcuts `src/lib/keymap.ts` mein ek map mein rakhi hain. Premiere aur DaVinci presets aur customise karne wali screen isi map ko padhegi aur likhegi.
+
+## Windows installer kaise milega
+
+**Option 1: GitHub se (koi setup nahi chahiye)**
+1. Repo ke **Actions** tab mein **"TFS Pro Windows build"** kholo.
+2. Har push pe ye apne aap chalta hai, ya "Run workflow" dabao.
+3. Run complete hone ke baad **Artifacts** section se `TFS-Pro-Windows` download karo. Usme `.exe` installer aur `.msi` dono hain, aur FFmpeg pehle se bundled hai.
+
+**Option 2: Apne laptop pe build**
+1. Ye install karo: [Node.js 22](https://nodejs.org), [Rust](https://rustup.rs), aur Visual Studio Build Tools ("Desktop development with C++").
+2. FFmpeg 7.1 (win64 GPL build) download karo. `ffmpeg.exe` aur `ffprobe.exe` ko `src-tauri/bin/` mein rakho.
+3. In commands se build karo:
+   ```
+   cd tfs-pro
+   npm install
+   npx tauri dev      # app chalao (development)
+   npx tauri build    # installer banao: src-tauri/target/release/bundle/
+   ```
+
+FFmpeg in jagahon pe dhoondha jaata hai, isi order mein:
+1. `TFS_FFMPEG` environment variable wala folder
+2. App ke andar `bin/`
+3. `.exe` ke saath wala folder
+4. PATH
+
+## Browser preview
+
+`npm run dev` chala ke http://localhost:1420 kholo. Poora editor browser mein bhi chalta hai, bas teen fark hain:
+- **Export:** sirf desktop app mein hota hai.
+- **Auto-save:** browser ke storage mein hota hai.
+- **Videos:** jo format browser chala sake, wahi chalte hain.
+
+## Tests
+
+```
+npm test             # timeline + export (FFmpeg installed ho to asli video render karke check)
+cd src-tauri && cargo test
+```
+
+## Code ka naksha
+
+```
+src/model/types.ts      project, track, clip, media ka data model
+src/model/timeline.ts   magnet, snapping, split, trim, move, linkage (pure functions, tested)
+src/model/export.ts     project -> FFmpeg filter graph (tested with a real render)
+src/store.ts            state + undo/redo
+src/actions.ts          commands (buttons aur shortcuts dono yahi use karte hain)
+src/components/         Header, LeftPanel, Preview, Properties, Timeline, ExportDialog
+src/lib/platform.ts     desktop (Tauri) vs browser ka fark
+src-tauri/src/ffmpeg.rs probe, GPU encoder detection, export with progress/cancel
+src-tauri/src/files.rs  save/open, auto-save (atomic write)
+```
+
+## Agla kaam (Phase 1 ke baaki hisse)
+
+- Proxy files (4K footage RTX 3050 pe bhi smooth chale)
+- Waveform aur filmstrip thumbnails timeline pe
+- Transitions aur keyframes
+- Client folders aur Home screen
+- Shortcut customisation screen
+- Media relink (file move ho gayi ho to)

@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MediaItem, newProject } from './types';
+import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip } from './timeline';
+import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
+
+const S = { magnet: true, snapping: true, linkage: true };
+const settings: ExportSettings = { width: 540, height: 960, fps: 30, codec: 'h264', quality: 18, audioKbps: 320, loudness: true };
+
+describe('atempo', () => {
+  it('chains for very slow speeds', () => {
+    expect(atempoChain(0.25)).toEqual(['atempo=0.5', 'atempo=0.5']);
+    expect(atempoChain(1)).toEqual([]);
+    expect(atempoChain(2)).toEqual(['atempo=2']);
+  });
+});
+
+describe('wrapText', () => {
+  it('wraps long lines to fit the frame and keeps short ones', () => {
+    expect(wrapText('Hello', 50, 1080)).toBe('Hello');
+    const w = wrapText('Book now: 50% off on every order this Diwali', 96, 1080);
+    expect(w.split('\n').length).toBeGreaterThan(1);
+    for (const line of w.split('\n')) expect(line.length).toBeLessThanOrEqual(Math.floor((1080 * 0.9) / (96 * 0.56)));
+  });
+});
+
+describe('fontFamilies', () => {
+  it('picks a Devanagari font for Hindi text with the default font', () => {
+    expect(fontFamilies('Is Diwali कुछ नया', 'Inter')[0]).toBe('Nirmala UI');
+    expect(fontFamilies('Hello', 'Anton')[0]).toBe('Anton');
+    expect(fontFamilies('नमस्ते', 'Mukta')[0]).toBe('Mukta');
+  });
+});
+
+/** What the desktop app does in Rust: find each font file and copy it in as f<N>.font. */
+function placeFonts(job: FfmpegJob, dir: string) {
+  job.fonts.forEach((req, i) => {
+    for (const fam of req.families) {
+      const r = spawnSync('fc-match', ['-f', '%{file}|%{family}', `${fam}:${req.bold ? 'bold' : 'regular'}`], { encoding: 'utf8' });
+      const [file, family] = r.stdout.split('|');
+      if (file && family.toLowerCase().includes(fam.toLowerCase().split(' ')[0])) return copyFileSync(file, join(dir, `f${i}.font`));
+    }
+    const any = spawnSync('fc-match', ['-f', '%{file}', 'sans'], { encoding: 'utf8' }).stdout;
+    copyFileSync(any, join(dir, `f${i}.font`));
+  });
+}
+
+describe('buildExport', () => {
+  it('rejects an empty timeline', () => {
+    expect(() => buildExport(newProject(), settings)).toThrow();
+  });
+
+  it('layers clips, text and audio', () => {
+    let p = newProject();
+    const v: MediaItem = { id: 'v', name: 'v', kind: 'video', path: '/x/v.mp4', url: '', duration: 5, width: 1920, height: 1080, fps: 30, hasAudio: true };
+    p = { ...p, media: [v] };
+    p = addMedia(p, v, 0, S).project;
+    p = addText(p, 1, 'Hello').project;
+    const job = buildExport(p, settings);
+    expect(job.textFiles).toEqual(['Hello']);
+    expect(job.filter).toContain('overlay=');
+    expect(job.filter).toContain('drawtext=textfile=t0.txt');
+    expect(job.filter).toContain('fontfile=f0.font');
+    expect(job.fonts).toHaveLength(1);
+    expect(job.filter).toContain('amix=inputs=2');
+    expect(job.inputs.filter((x) => x === '-i')).toHaveLength(3);
+    expect(job.duration).toBe(5);
+  });
+});
+
+// End-to-end: render a real file with the FFmpeg on this machine (skipped when it is missing).
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0 && spawnSync('fc-match', ['sans']).status === 0;
+describe.skipIf(!hasFfmpeg)('ffmpeg render', () => {
+  it('renders split, speed, trim, text, image and separated audio', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-'));
+    const clipA = join(dir, 'a.mp4');
+    const clipB = join(dir, 'b.mp4');
+    const img = join(dir, 'logo.png');
+    const song = join(dir, 'song.wav');
+    const gen = (args: string[]) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+    gen(['-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=30:d=4', '-f', 'lavfi', '-i', 'sine=f=440:d=4', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clipA]);
+    gen(['-f', 'lavfi', '-i', 'testsrc=s=1080x1920:r=30:d=3', '-c:v', 'libx264', clipB]);
+    gen(['-f', 'lavfi', '-i', 'color=c=red:s=400x400', '-frames:v', '1', img]);
+    gen(['-f', 'lavfi', '-i', 'sine=f=220:d=10', song]);
+
+    const media: MediaItem[] = [
+      { id: 'a', name: 'a', kind: 'video', path: clipA, url: '', duration: 4, width: 1920, height: 1080, fps: 30, hasAudio: true },
+      { id: 'b', name: 'b', kind: 'video', path: clipB, url: '', duration: 3, width: 1080, height: 1920, fps: 30, hasAudio: false },
+      { id: 'i', name: 'i', kind: 'image', path: img, url: '', duration: 0, width: 400, height: 400, fps: 30, hasAudio: false },
+      { id: 's', name: 's', kind: 'audio', path: song, url: '', duration: 10, width: 0, height: 0, fps: 0, hasAudio: true },
+    ];
+    let p = { ...newProject(), media };
+    const ra = addMedia(p, media[0], 0, S);
+    p = addMedia(ra.project, media[1], 0, S).project;
+    p = splitAt(p, 2, [], S).project;
+    p = setSpeed(p, ra.clipId, 2, S);
+    p = trimClip(p, ra.clipId, 'start', 0.2, S);
+    p = separateAudio(p, ra.clipId);
+    const ri = addMedia(p, media[2], 1, S, 'tr_overlay');
+    p = updateClip(ri.project, ri.clipId, { transform: { scale: 0.3, x: 0.2, y: -0.2, rotation: 15, opacity: 0.8 } }, S);
+    p = addMedia(p, media[3], 0, S).project;
+    const t = addText(p, 0.5, "Diwali offer: 50% off! It's live");
+    p = updateClip(t.project, t.clipId, { text: { text: "Diwali offer: 50% off! It's live", font: 'Sans', size: 0.05, color: '#FFD25E', bold: true, background: '#000000@0.5' } }, S);
+
+    const job = buildExport(p, settings);
+    writeFileSync(join(dir, 'graph.txt'), job.filter);
+    job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
+    placeFonts(job, dir);
+    const out = join(dir, `out.${job.extension}`);
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], { cwd: dir, encoding: 'utf8' });
+    expect(r.stderr.split('\n').filter((l) => l && !/deprecated/i.test(l)).join('\n')).toBe('');
+    expect(existsSync(out)).toBe(true);
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', out], { encoding: 'utf8' }));
+    expect(Math.abs(Number(probe.format.duration) - job.duration)).toBeLessThan(0.1);
+    expect(probe.streams.find((x: { codec_type: string }) => x.codec_type === 'video').height).toBe(960);
+  }, 60000);
+});

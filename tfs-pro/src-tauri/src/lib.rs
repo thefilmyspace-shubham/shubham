@@ -1,0 +1,43 @@
+mod ffmpeg;
+mod files;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(ffmpeg::ExportState::default())
+        .setup(|_app| {
+            // Debug builds only: TFS_SELFTEST_JOB=job.json TFS_SELFTEST_OUT=out.mp4 runs one export
+            // through the real backend, prints progress and quits. Used to test exports without the UI.
+            #[cfg(debug_assertions)]
+            if let (Ok(job), Ok(out)) = (std::env::var("TFS_SELFTEST_JOB"), std::env::var("TFS_SELFTEST_OUT")) {
+                use tauri::{Listener, Manager};
+                let handle = _app.handle().clone();
+                let quit = handle.clone();
+                handle.listen("export-progress", move |e| {
+                    println!("progress {}", e.payload());
+                    if e.payload().contains("\"done\":true") {
+                        quit.exit(if e.payload().contains("\"error\":null") { 0 } else { 1 });
+                    }
+                });
+                let job = serde_json::from_str(&std::fs::read_to_string(job)?)?;
+                if let Err(e) = ffmpeg::export_video(handle.clone(), handle.state(), job, out) {
+                    eprintln!("export failed to start: {e}");
+                    handle.exit(1);
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            ffmpeg::probe_media,
+            ffmpeg::ffmpeg_info,
+            ffmpeg::export_video,
+            ffmpeg::cancel_export,
+            files::write_text,
+            files::read_text,
+            files::autosave,
+            files::latest_autosave,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running TFS Pro");
+}

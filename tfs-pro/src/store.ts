@@ -1,0 +1,147 @@
+// Small global store (no extra library): one state object, subscribe with useStore(selector).
+import { useSyncExternalStore } from 'react';
+import { Project, newProject } from './model/types';
+import { EditSettings, pruneTracks } from './model/timeline';
+
+export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
+export type Layout = 'auto' | 'vertical' | 'classic';
+
+export interface UiSizes {
+  panelW: number;
+  propsW: number;
+  previewW: number;
+  tlH: number;
+}
+
+export interface State {
+  project: Project;
+  past: Project[];
+  future: Project[];
+  selection: string[];
+  playhead: number;
+  playing: boolean;
+  /** Timeline zoom in pixels per second. */
+  zoom: number;
+  settings: EditSettings & { previewAxis: boolean };
+  tab: Tab;
+  layout: Layout;
+  sizes: UiSizes;
+  advanced: boolean;
+  /** Where the project file lives on disk (desktop app). */
+  filePath: string | null;
+  dirty: boolean;
+  lastSaved: number | null;
+  toast: string | null;
+  exportOpen: boolean;
+  /** Media card being dragged towards the timeline. */
+  dragGhost: { name: string; thumb?: string; x: number; y: number } | null;
+}
+
+export const DEFAULT_SIZES: UiSizes = { panelW: 280, propsW: 300, previewW: 460, tlH: 300 };
+const HISTORY = 200;
+
+let state: State = {
+  project: newProject(),
+  past: [],
+  future: [],
+  selection: [],
+  playhead: 0,
+  playing: false,
+  zoom: 60,
+  settings: { magnet: true, snapping: true, linkage: true, previewAxis: false },
+  tab: 'media',
+  layout: 'auto',
+  sizes: loadSizes(),
+  advanced: false,
+  filePath: null,
+  dirty: false,
+  lastSaved: null,
+  toast: null,
+  exportOpen: false,
+  dragGhost: null,
+};
+
+function loadSizes(): UiSizes {
+  try {
+    const raw = localStorage.getItem('tfs.sizes');
+    if (raw) return { ...DEFAULT_SIZES, ...JSON.parse(raw) };
+  } catch {
+    /* first run */
+  }
+  return { ...DEFAULT_SIZES };
+}
+
+const listeners = new Set<() => void>();
+
+export const getState = () => state;
+
+export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const next = typeof patch === 'function' ? patch(state) : patch;
+  state = { ...state, ...next };
+  if (next.sizes) localStorage.setItem('tfs.sizes', JSON.stringify(state.sizes));
+  listeners.forEach((l) => l());
+}
+
+export function useStore<T>(selector: (s: State) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => selector(state),
+  );
+}
+
+/** Apply an edit to the project and record it for undo. */
+export function commit(edit: (p: Project, s: State) => Project, extra: Partial<State> = {}) {
+  const before = state.project;
+  const after = edit(before, state);
+  if (after === before) {
+    if (Object.keys(extra).length) setState(extra);
+    return;
+  }
+  const project = { ...pruneTracks(after), updatedAt: Date.now() };
+  setState({
+    project,
+    past: [...state.past.slice(-HISTORY + 1), before],
+    future: [],
+    dirty: true,
+    ...extra,
+  });
+}
+
+/**
+ * For drags: update live without filling the undo stack, then call `endLive` once
+ * with the project from before the drag started.
+ */
+export function live(project: Project) {
+  setState({ project, dirty: true });
+}
+
+export function endLive(before: Project) {
+  if (before === state.project) return;
+  setState({ past: [...state.past.slice(-HISTORY + 1), before], future: [], project: pruneTracks(state.project) });
+}
+
+export function undo() {
+  const prev = state.past[state.past.length - 1];
+  if (!prev) return;
+  setState({ project: prev, past: state.past.slice(0, -1), future: [state.project, ...state.future], dirty: true, selection: [] });
+}
+
+export function redo() {
+  const next = state.future[0];
+  if (!next) return;
+  setState({ project: next, past: [...state.past, state.project], future: state.future.slice(1), dirty: true, selection: [] });
+}
+
+export function loadProject(project: Project, filePath: string | null) {
+  setState({ project, past: [], future: [], selection: [], playhead: 0, playing: false, filePath, dirty: false, lastSaved: Date.now() });
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(message: string) {
+  clearTimeout(toastTimer);
+  setState({ toast: message });
+  toastTimer = setTimeout(() => setState({ toast: null }), 3500);
+}

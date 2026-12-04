@@ -1,0 +1,125 @@
+import { useEffect } from 'react';
+import { getState, loadProject, setState, useStore } from './store';
+import { Header } from './components/Header';
+import { LeftPanel, ToolRail } from './components/LeftPanel';
+import { Preview } from './components/Preview';
+import { Properties } from './components/Properties';
+import { Timeline } from './components/Timeline';
+import { ExportDialog } from './components/ExportDialog';
+import { Resizer } from './components/Resizer';
+import { actionFor } from './lib/keymap';
+import { addMediaItems, dropOnTimeline, run } from './actions';
+import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop } from './lib/platform';
+
+/** CapCut-style: portrait projects put the preview in a tall right column. */
+function useGrid() {
+  const layout = useStore((s) => s.layout);
+  const aspect = useStore((s) => s.project.aspect);
+  const sizes = useStore((s) => s.sizes);
+  const portrait = aspect === '9:16' || aspect === '4:5';
+  const vertical = layout === 'vertical' || (layout === 'auto' && portrait);
+  const style: React.CSSProperties = vertical
+    ? {
+        gridTemplateColumns: `92px minmax(0, 1fr) ${sizes.propsW}px ${sizes.previewW}px`,
+        gridTemplateRows: `minmax(0, 1fr) ${sizes.tlH}px`,
+        gridTemplateAreas: '"rail panel props preview" "tl tl tl preview"',
+      }
+    : {
+        gridTemplateColumns: `92px ${sizes.panelW}px minmax(0, 1fr) ${sizes.propsW}px`,
+        gridTemplateRows: `minmax(0, 1fr) ${sizes.tlH}px`,
+        gridTemplateAreas: '"rail panel preview props" "tl tl tl tl"',
+      };
+  return { vertical, style, sizes };
+}
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (getState().exportOpen) return;
+      const action = actionFor(e);
+      if (!action) return;
+      e.preventDefault();
+      run(action);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+/** Save 1.5 s after the last change, like CapCut; also reopen the last project on start. */
+function useAutosave() {
+  const project = useStore((s) => s.project);
+  const dirty = useStore((s) => s.dirty);
+  useEffect(() => {
+    loadLatestAutosave().then((p) => {
+      if (p && !getState().project.clips.length && !getState().project.media.length) loadProject(p, null);
+    });
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const t = setTimeout(() => {
+      autosave(project)
+        .then(() => setState({ dirty: false, lastSaved: Date.now() }))
+        .catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [project, dirty]);
+}
+
+function useDesktopDrop() {
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    onDesktopFileDrop((items, x, y) => {
+      addMediaItems(items);
+      dropOnTimeline(items, x, y);
+    }).then((f) => (cancelled ? f() : (off = f)));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
+}
+
+export default function App() {
+  const { vertical, style } = useGrid();
+  const exportOpen = useStore((s) => s.exportOpen);
+  const toast = useStore((s) => s.toast);
+  const ghost = useStore((s) => s.dragGhost);
+  useShortcuts();
+  useAutosave();
+  useDesktopDrop();
+
+  return (
+    <div
+      className="app"
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={async (e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        addMediaItems(await importFiles(Array.from(e.dataTransfer.files)));
+      }}
+    >
+      <Header />
+      <div className="workspace" style={style}>
+        <ToolRail />
+        <div style={{ gridArea: 'panel', position: 'relative', minWidth: 0, minHeight: 0, display: 'flex' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex' }}><LeftPanel /></div>
+          {!vertical && <Resizer size="panelW" axis="x" sign={1} min={200} max={560} label="Resize panel width" style={{ right: -3 }} />}
+        </div>
+        <Preview vertical={vertical} />
+        <Properties />
+        <Timeline />
+      </div>
+      {exportOpen && <ExportDialog />}
+      {toast && <div className="toast" role="status">{toast}</div>}
+      {ghost && (
+        <div className="ghost" style={{ left: ghost.x + 8, top: ghost.y + 8, backgroundImage: ghost.thumb ? `url(${ghost.thumb})` : undefined }}>
+          <span>{ghost.name}</span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,261 @@
+import { useEffect, useRef } from 'react';
+import { commit, getState, setState, useStore } from '../store';
+import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
+import { clipEnd, projectDuration } from '../model/timeline';
+import { wrapText } from '../model/export';
+import { seek, togglePlay } from '../actions';
+import { fmtTime } from '../lib/time';
+import { IconPause, IconPlay } from './Icons';
+import { Resizer } from './Resizer';
+
+/** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
+export function cssColor(c: string): string {
+  const [hex, a] = c.split('@');
+  if (a === undefined || !/^#[0-9a-f]{6}$/i.test(hex)) return c;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/** Drives the playhead from the wall clock while playing. */
+function usePlaybackClock() {
+  const playing = useStore((s) => s.playing);
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const s = getState();
+      const end = projectDuration(s.project);
+      const t = s.playhead + (now - last) / 1000;
+      last = now;
+      if (t >= end) {
+        setState({ playhead: end, playing: false });
+        return;
+      }
+      setState({ playhead: t });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+}
+
+/** Keeps one <video>/<audio> element in step with the timeline. */
+function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: boolean, volume: number) {
+  const active = playhead >= c.start && playhead < clipEnd(c);
+  const want = c.in + Math.max(0, playhead - c.start) * c.speed;
+  el.playbackRate = Math.min(16, Math.max(0.0625, c.speed));
+  el.volume = Math.max(0, Math.min(1, volume));
+  el.muted = volume <= 0;
+  if (!active) {
+    if (!el.paused) el.pause();
+    // Pre-roll: park the upcoming clip on its first frame so the cut is seamless.
+    if (Math.abs(el.currentTime - c.in) > 0.05 && el.readyState > 0) el.currentTime = c.in;
+    return;
+  }
+  const drift = Math.abs(el.currentTime - want);
+  if (!playing) {
+    if (!el.paused) el.pause();
+    if (drift > 0.02) el.currentTime = want;
+    return;
+  }
+  if (drift > 0.25) el.currentTime = want;
+  if (el.paused) el.play().catch(() => undefined);
+}
+
+function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undefined; project: Project; selected: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const playhead = useStore((s) => s.playhead);
+  const playing = useStore((s) => s.playing);
+  const track = project.tracks.find((t) => t.id === c.trackId)!;
+  const active = playhead >= c.start && playhead < clipEnd(c);
+  const { w: W, h: H } = ASPECT_SIZE[project.aspect];
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el) syncElement(el, c, playhead, playing, track.muted ? 0 : c.volume);
+  });
+
+  const t = c.transform;
+  const base = {
+    left: `calc(50% + ${t.x * 100}%)`,
+    top: `calc(50% + ${t.y * 100}%)`,
+    opacity: t.opacity,
+    transform: `translate(-50%, -50%) rotate(${t.rotation}deg)`,
+    visibility: active && !track.hidden ? 'visible' : 'hidden',
+  } as React.CSSProperties;
+
+  if (c.text) {
+    return (
+      <div
+        className={`layer text${selected ? ' selected' : ''}`}
+        data-clip={c.id}
+        style={{
+          ...base,
+          fontSize: `${c.text.size * t.scale * 100}cqh`,
+          color: c.text.color,
+          fontWeight: c.text.bold ? 700 : 400,
+          fontFamily: `${c.text.font}, 'Nirmala UI', var(--font)`,
+          lineHeight: 1.15,
+          background: c.text.background ? cssColor(c.text.background) : undefined,
+          padding: c.text.background ? '0.1em 0.3em' : undefined,
+          textShadow: c.text.background ? undefined : '0 2px 8px rgba(0,0,0,0.5)',
+        }}
+      >
+        {wrapText(c.text.text, c.text.size * t.scale * H, W)}
+      </div>
+    );
+  }
+  if (!m) return null;
+  const mw = m.width || W;
+  const mh = m.height || H;
+  const fit = Math.min(W / mw, H / mh) * t.scale;
+  const size = { width: `${((mw * fit) / W) * 100}%`, height: `${((mh * fit) / H) * 100}%` };
+  return (
+    <div className={`layer${selected ? ' selected' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
+      {!m.url ? (
+        <div className="offline">Media offline: {m.name}</div>
+      ) : m.kind === 'image' ? (
+        <img src={m.url} alt="" draggable={false} />
+      ) : (
+        <video ref={ref} src={m.url} preload="auto" playsInline />
+      )}
+    </div>
+  );
+}
+
+function AudioClip({ c, m, muted }: { c: Clip; m: MediaItem; muted: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const playhead = useStore((s) => s.playhead);
+  const playing = useStore((s) => s.playing);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) syncElement(el, c, playhead, playing, muted ? 0 : c.volume);
+  });
+  return m.url ? <audio ref={ref} src={m.url} preload="auto" /> : null;
+}
+
+/** Only mount media for clips near the playhead so long timelines stay light. */
+const WINDOW_BEFORE = 1;
+const WINDOW_AFTER = 4;
+
+function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
+  const project = useStore((s) => s.project);
+  const playhead = useStore((s) => Math.floor(s.playhead));
+  const selection = useStore((s) => s.selection);
+  const near = (c: Clip) => clipEnd(c) > playhead - WINDOW_BEFORE && c.start < playhead + 1 + WINDOW_AFTER;
+
+  // Bottom track first so the top track draws above it.
+  const visual = project.tracks.filter((t) => t.kind !== 'audio').reverse();
+  const media = (c: Clip) => project.media.find((m) => m.id === c.mediaId);
+  const drag = useRef<{ id: string; x: number; y: number; ox: number; oy: number; before: Project } | null>(null);
+
+  return (
+    <div
+      style={{ position: 'absolute', inset: 0 }}
+      onPointerDown={(e) => {
+        // Drag the selected clip around the frame.
+        const s = getState();
+        const target = (e.target as HTMLElement).closest('[data-clip]') as HTMLElement | null;
+        const id = target?.dataset.clip;
+        if (!id) {
+          setState({ selection: [] });
+          return;
+        }
+        if (!s.selection.includes(id)) setState({ selection: [id] });
+        if (!stage.current) return;
+        const c = s.project.clips.find((x) => x.id === id)!;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { id, x: e.clientX, y: e.clientY, ox: c.transform.x, oy: c.transform.y, before: s.project };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !stage.current) return;
+        const r = stage.current.getBoundingClientRect();
+        let x = d.ox + (e.clientX - d.x) / r.width;
+        let y = d.oy + (e.clientY - d.y) / r.height;
+        if (Math.abs(x) < 0.01) x = 0;
+        if (Math.abs(y) < 0.01) y = 0;
+        const p = getState().project;
+        setState({
+          project: { ...p, clips: p.clips.map((c) => (c.id === d.id ? { ...c, transform: { ...c.transform, x, y } } : c)) },
+        });
+      }}
+      onPointerUp={() => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d) return;
+        const now = getState().project;
+        if (now === d.before) return;
+        setState({ project: d.before });
+        commit(() => now);
+      }}
+    >
+      {visual.flatMap((t) =>
+        project.clips
+          .filter((c) => c.trackId === t.id && near(c))
+          .sort((a, b) => a.start - b.start)
+          .map((c) => (
+            <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} />
+          )),
+      )}
+      {project.tracks
+        .filter((t) => t.kind === 'audio')
+        .flatMap((t) =>
+          project.clips
+            .filter((c) => c.trackId === t.id && near(c))
+            .map((c) => {
+              const m = media(c);
+              return m ? <AudioClip key={c.id} c={c} m={m} muted={t.muted} /> : null;
+            }),
+        )}
+    </div>
+  );
+}
+
+export function Preview({ vertical }: { vertical: boolean }) {
+  usePlaybackClock();
+  const stage = useRef<HTMLDivElement>(null);
+  const aspect = useStore((s) => s.project.aspect);
+  const playing = useStore((s) => s.playing);
+  const playhead = useStore((s) => s.playhead);
+  const duration = useStore((s) => projectDuration(s.project));
+  const fps = useStore((s) => s.project.fps);
+  const axis = useStore((s) => s.settings.previewAxis);
+  const [aw, ah] = aspect.split(':').map(Number);
+
+  return (
+    <main className="preview" aria-label="Preview" style={{ gridArea: 'preview', borderLeft: vertical ? '1px solid var(--line)' : 0 }}>
+      <div className="stage-wrap">
+        <div
+          ref={stage}
+          className="stage"
+          style={{ aspectRatio: `${aw} / ${ah}`, height: aw <= ah ? '100%' : 'auto', width: aw <= ah ? 'auto' : '100%' }}
+        >
+          <Layers stage={stage} />
+          {aspect === '9:16' && <div className="safe" title="Reels safe zone" />}
+          {axis && (
+            <>
+              <div className="guide" style={{ left: '50%', top: 0, bottom: 0, width: 1 }} />
+              <div className="guide" style={{ top: '50%', left: 0, right: 0, height: 1 }} />
+            </>
+          )}
+          {duration === 0 && <div className="offline">Media import karo aur timeline pe daalo</div>}
+        </div>
+      </div>
+      <div className="transport">
+        <span className="time">{fmtTime(playhead, fps)} / {fmtTime(duration, fps)}</span>
+        <button className="play" aria-label={playing ? 'Pause (Space)' : 'Play (Space)'} onClick={togglePlay}>
+          {playing ? <IconPause /> : <IconPlay />}
+        </button>
+        <div className="seg accent" role="group" aria-label="Aspect ratio">
+          {(['9:16', '16:9', '1:1', '4:5'] as Aspect[]).map((a) => (
+            <button key={a} aria-pressed={aspect === a} onClick={() => commit((p) => ({ ...p, aspect: a }))}>{a}</button>
+          ))}
+        </div>
+        <button className="btn small" onClick={() => seek(0)}>Start</button>
+      </div>
+      {vertical && <Resizer size="previewW" axis="x" sign={-1} min={320} max={900} label="Resize preview width" style={{ left: -3 }} />}
+    </main>
+  );
+}

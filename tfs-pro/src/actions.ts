@@ -1,0 +1,230 @@
+// Editor commands shared by buttons, menus and keyboard shortcuts.
+import { commit, getState, loadProject, redo, setState, toast, undo } from './store';
+import {
+  addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
+} from './model/timeline';
+import { Clip, MediaItem, newProject, uid } from './model/types';
+import { Action } from './lib/keymap';
+import { autosave, openProjectFile, pickMedia, saveProjectFile } from './lib/platform';
+
+const settings = () => getState().settings;
+
+export function seek(t: number) {
+  const max = projectDuration(getState().project);
+  setState({ playhead: Math.max(0, Math.min(max, t)) });
+}
+
+export function togglePlay() {
+  const s = getState();
+  const end = projectDuration(s.project);
+  if (!s.playing && s.playhead >= end - 0.01) setState({ playhead: 0 });
+  setState({ playing: !s.playing && end > 0 });
+}
+
+export function addMediaItems(items: MediaItem[]) {
+  if (!items.length) return;
+  commit((p) => ({ ...p, media: [...p.media, ...items] }));
+  toast(`${items.length} file import hui`);
+}
+
+export async function importMedia() {
+  try {
+    addMediaItems(await pickMedia());
+  } catch (e) {
+    toast(`Import nahi hua: ${String(e)}`);
+  }
+}
+
+export function addToTimeline(media: MediaItem, trackId?: string, at?: number) {
+  let created = '';
+  commit((p, s) => {
+    const r = addMedia(p, media, at ?? s.playhead, settings(), trackId);
+    created = r.clipId;
+    return r.project;
+  });
+  if (created) setState({ selection: [created] });
+}
+
+/**
+ * Drop media at a screen point. Over a timeline lane it lands at that time and track;
+ * anywhere else it only stays in the media bin.
+ */
+export function dropOnTimeline(items: MediaItem[], clientX: number, clientY: number) {
+  const lane = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest('[data-track]') as HTMLElement | null;
+  const body = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest('.tl-body');
+  if (!lane && !body) return;
+  const s = getState();
+  const ref = (lane ?? document.querySelector('[data-track]')) as HTMLElement | null;
+  if (!ref) return;
+  let t = Math.max(0, (clientX - ref.getBoundingClientRect().left) / s.zoom);
+  const track = lane ? s.project.tracks.find((x) => x.id === lane.dataset.track) : undefined;
+  const created: string[] = [];
+  for (const m of items) {
+    commit((p) => {
+      const main = mainTrack(p);
+      const want = m.kind === 'audio' ? 'audio' : 'video';
+      const target = track && track.kind === want ? track.id : undefined;
+      const r = addMedia(p, m, t, settings(), target);
+      created.push(r.clipId);
+      // On a magnetic main track, insert where it was dropped instead of at the end.
+      if ((target ?? main.id) === main.id && m.kind !== 'audio' && settings().magnet) {
+        return moveClip(r.project, r.clipId, t, main.id, settings());
+      }
+      return r.project;
+    });
+    const c = getState().project.clips.find((x) => x.id === created[created.length - 1]);
+    if (c) t = clipEnd(c);
+  }
+  if (created.length) setState({ selection: created });
+}
+
+export function addTextClip(text = 'Apna text likho', style?: Partial<NonNullable<Clip['text']>>) {
+  let created = '';
+  commit((p, s) => {
+    const r = addText(p, s.playhead, text);
+    created = r.clipId;
+    if (!style) return r.project;
+    return { ...r.project, clips: r.project.clips.map((c) => (c.id === created ? { ...c, text: { ...c.text!, ...style } } : c)) };
+  });
+  setState({ selection: [created], tab: 'text' });
+}
+
+export function split() {
+  const s = getState();
+  let created: string[] = [];
+  commit((p) => {
+    const r = splitAt(p, s.playhead, s.selection, settings());
+    created = r.created;
+    return r.project;
+  });
+  if (!created.length) toast('Playhead kisi clip ke upar nahi hai');
+}
+
+export function removeSelected() {
+  const s = getState();
+  if (!s.selection.length) return;
+  commit((p) => deleteClips(p, s.selection, settings()), { selection: [] });
+}
+
+export function trimSide(side: 'left' | 'right') {
+  const s = getState();
+  const under = (c: Clip) => s.playhead > c.start && s.playhead < clipEnd(c);
+  // The selected clip if the playhead is on it, otherwise the main-track clip under the playhead.
+  const id = s.project.clips.find((c) => s.selection.includes(c.id) && under(c))?.id ?? s.project.clips.find(
+    (c) => s.project.tracks.find((t) => t.id === c.trackId)?.main && under(c),
+  )?.id;
+  if (!id) return;
+  commit((p) => deleteSide(p, id, s.playhead, side, settings()));
+  if (side === 'left') {
+    const c = getState().project.clips.find((x) => x.id === id);
+    if (c) seek(c.start);
+  }
+}
+
+export function addMarker() {
+  const s = getState();
+  if (s.project.markers.some((m) => Math.abs(m.time - s.playhead) < FRAME)) return;
+  commit((p) => ({
+    ...p,
+    markers: [...p.markers, { id: uid('mk'), time: s.playhead, color: '#4FA3FF', label: '' }].sort((a, b) => a.time - b.time),
+  }));
+}
+
+export function removeMarker(id: string) {
+  commit((p) => ({ ...p, markers: p.markers.filter((m) => m.id !== id) }));
+}
+
+export function detachAudio(id: string) {
+  commit((p) => separateAudio(p, id));
+}
+
+let clipboard: Clip[] = [];
+function copy() {
+  const s = getState();
+  clipboard = s.project.clips.filter((c) => s.selection.includes(c.id));
+  if (clipboard.length) toast(`${clipboard.length} clip copy hui`);
+}
+
+function paste() {
+  if (!clipboard.length) return;
+  const created: string[] = [];
+  const first = Math.min(...clipboard.map((c) => c.start));
+  for (const c of clipboard) {
+    const m = getState().project.media.find((x) => x.id === c.mediaId);
+    const at = getState().playhead + (c.start - first);
+    commit((p) => {
+      const r = m ? addMedia(p, m, at, settings(), c.trackId) : addText(p, at, c.text?.text);
+      created.push(r.clipId);
+      return {
+        ...r.project,
+        clips: r.project.clips.map((x) =>
+          x.id === r.clipId ? { ...x, in: c.in, out: c.out, speed: c.speed, volume: c.volume, transform: { ...c.transform }, text: c.text ? { ...c.text } : undefined } : x,
+        ),
+      };
+    });
+  }
+  setState({ selection: created });
+}
+
+export function newBlankProject() {
+  const s = getState();
+  loadProject(newProject('Untitled project', s.project.aspect), null);
+}
+
+export async function save() {
+  const s = getState();
+  try {
+    const path = await saveProjectFile(s.project, s.filePath);
+    await autosave(s.project);
+    setState({ filePath: path ?? s.filePath, dirty: false, lastSaved: Date.now() });
+    toast(path ? `Saved: ${path}` : 'Project file download ho gayi');
+  } catch (e) {
+    toast(`Save nahi hua: ${String(e)}`);
+  }
+}
+
+export async function open() {
+  try {
+    const r = await openProjectFile();
+    if (r) {
+      loadProject(r.project, r.path);
+      const missing = r.project.media.filter((m) => !m.url).length;
+      toast(missing ? `${missing} media file nahi mili (offline). Desktop app mein Relink aayega.` : 'Project khul gaya');
+    }
+  } catch (e) {
+    toast(`Project nahi khula: ${String(e)}`);
+  }
+}
+
+export function run(action: Action) {
+  const s = getState();
+  const step = 1 / s.project.fps;
+  switch (action) {
+    case 'playPause': return togglePlay();
+    case 'split': return split();
+    case 'delete': return removeSelected();
+    case 'deleteLeft': return trimSide('left');
+    case 'deleteRight': return trimSide('right');
+    case 'marker': return addMarker();
+    case 'undo': return undo();
+    case 'redo': return redo();
+    case 'save': return void save();
+    case 'export': return setState({ exportOpen: true, playing: false });
+    case 'import': return void importMedia();
+    case 'selectAll': return setState({ selection: s.project.clips.map((c) => c.id) });
+    case 'deselect': return setState({ selection: [] });
+    case 'frameBack': return seek(s.playhead - step);
+    case 'frameFwd': return seek(s.playhead + step);
+    case 'secBack': return seek(s.playhead - 1);
+    case 'secFwd': return seek(s.playhead + 1);
+    case 'home': return seek(0);
+    case 'end': return seek(projectDuration(s.project));
+    case 'zoomIn': return setState({ zoom: Math.min(600, s.zoom * 1.25) });
+    case 'zoomOut': return setState({ zoom: Math.max(4, s.zoom / 1.25) });
+    case 'toggleSnap': return setState({ settings: { ...s.settings, snapping: !s.settings.snapping } });
+    case 'toggleMagnet': return setState({ settings: { ...s.settings, magnet: !s.settings.magnet } });
+    case 'addText': return addTextClip();
+    case 'copy': return copy();
+    case 'paste': return paste();
+  }
+}
