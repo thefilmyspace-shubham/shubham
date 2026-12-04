@@ -10,6 +10,7 @@ Script: Shubham's Hinglish VO script (2 Dec 2026), unchanged. 53 s, 9:16, 4K 60 
 - `render.py` — the whole edit as code (scenes, labels, stickers, timings), `audio.py` — VO + music + SFX mix
 
 - `exports/CentralBajaj_N160SS_CapCut.zip` — editable CapCut draft: 2 BG tracks + 18 layer tracks (73 keyframed PNG layers, 2160×3840), VO, music with ducking keyframes, 5 SFX tracks. Unzip into CapCut's drafts folder, run SETUP_WINDOWS.bat / SETUP_MAC.command once, restart CapCut. Built by `capcut_export.py` (pycapcut). Scene changes are a push (both sheets move) instead of the slide-over.
+- `exports/premiere_workspace.png` — same, as a full Premiere-style workspace: Project panel, Program Monitor with the real frame at 7.6 s, timeline (`premiere_workspace_image.py`)
 - `exports/timeline_premiere_style.png` — Premiere-style picture of the timeline, drawn from the draft's tracks by `premiere_timeline_image.py` (not a Premiere screenshot)
 
 ## Render
