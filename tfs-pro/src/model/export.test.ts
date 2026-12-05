@@ -121,50 +121,76 @@ describe.skipIf(!hasFfmpeg)('ffmpeg render', () => {
   }, 60000);
 });
 
+/** Render a project with the FFmpeg on this machine; throws with FFmpeg's log when it fails. */
+function render(p: ReturnType<typeof newProject>, dir: string) {
+  const job = buildExport(p, settings);
+  writeFileSync(join(dir, 'graph.txt'), job.filter);
+  job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
+  placeFonts(job, dir);
+  const out = join(dir, `out.${job.extension}`);
+  const args = ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out];
+  writeFileSync(join(dir, 'args.json'), JSON.stringify(args));
+  const run = spawnSync('ffmpeg', args, { cwd: dir, encoding: 'utf8' });
+  if (run.status !== 0) {
+    const again = spawnSync('ffmpeg', args.map((x) => (x === 'error' ? 'verbose' : x)), { cwd: dir, encoding: 'utf8' });
+    throw new Error(`ffmpeg failed (status ${run.status}, signal ${run.signal}):\n${again.stderr.split('\n').filter((l) => !/Parsed_volume/.test(l)).slice(-25).join('\n')}`);
+  }
+  expect(run.stderr.split('\n').filter((l) => l && !/deprecated/i.test(l)).join('\n')).toBe('');
+  return { job, out };
+}
+
+/** Average brightness (0-255) of the frame at a time. */
+const luma = (file: string, at: number) =>
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])[0];
+
 describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
-  it('renders animated opacity, scale, rotation, position, text and volume', () => {
+  const setup = () => {
     const dir = mkdtempSync(join(tmpdir(), 'tfs-kf-'));
     const clipA = join(dir, 'a.mp4');
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=1080x1920:r=30:d=3', '-f', 'lavfi', '-i', 'sine=d=3', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clipA]);
     const media: MediaItem[] = [{ id: 'a', name: 'a', kind: 'video', path: clipA, url: '', duration: 3, width: 1080, height: 1920, fps: 30, hasAudio: true }];
-    let p = { ...newProject(), media };
-    const r = addMedia(p, media[0], 0, S);
-    p = r.project;
-    const anim = (c: Clip) => {
-      // Fade in 0 -> 2 s, zoom 50% -> 100%, rotate, slide, volume up.
-      c = setValueAt(toggleKey(c, 'opacity', 0), 'opacity', 0, 0);
-      c = setValueAt(toggleKey(c, 'opacity', 2), 'opacity', 2, 1);
-      c = setValueAt(toggleKey(c, 'scale', 0), 'scale', 0, 0.5);
-      c = setValueAt(toggleKey(c, 'scale', 2), 'scale', 2, 1);
-      c = setValueAt(toggleKey(c, 'rotation', 0), 'rotation', 2, 20);
-      c = setValueAt(toggleKey(c, 'x', 0), 'x', 1, 0.1);
-      c = setValueAt(toggleKey(c, 'volume', 0), 'volume', 0, 0.2);
-      return setValueAt(toggleKey(c, 'volume', 2), 'volume', 2, 1);
-    };
-    p = { ...p, clips: p.clips.map((c) => (c.id === r.clipId ? anim(c) : c)) };
-    const t = addText(p, 0, 'Zoom');
-    p = { ...t.project, clips: t.project.clips.map((c) => (c.id === t.clipId ? anim(c) : c)) };
+    const r = addMedia({ ...newProject(), media }, media[0], 0, S);
+    return { dir, p: r.project, id: r.clipId };
+  };
+  const ramp = (c: Clip, prop: Parameters<typeof toggleKey>[1], a: number, b: number) =>
+    setValueAt(setValueAt(toggleKey(toggleKey(c, prop, 0), prop, 2), prop, 0, a), prop, 2, b);
+  type Anim = (c: Clip) => Clip;
+  const cases: [string, Anim, boolean][] = [
+    ['opacity', (c) => ramp(c, 'opacity', 0, 1), false],
+    ['scale', (c) => ramp(c, 'scale', 0.5, 1), false],
+    ['rotation', (c) => ramp(c, 'rotation', 0, 20), false],
+    ['position', (c) => ramp(c, 'x', 0, 0.1), false],
+    ['volume', (c) => ramp(c, 'volume', 0.2, 1), false],
+    ['text scale', (c) => ramp(c, 'scale', 0.5, 1), true],
+    ['text opacity', (c) => ramp(c, 'opacity', 0, 1), true],
+    ['text position', (c) => ramp(c, 'y', 0, 0.1), true],
+  ];
+  for (const [name, anim, onText] of cases) {
+    it(`renders animated ${name}`, () => {
+      const st = setup();
+      const { dir, id } = st;
+      let p = st.p;
+      let target = id;
+      if (onText) {
+        const t = addText(p, 0, 'Zoom');
+        p = t.project;
+        target = t.clipId;
+      }
+      p = { ...p, clips: p.clips.map((c) => (c.id === target ? anim(c) : c)) };
+      render(p, dir);
+    }, 60000);
+  }
 
-    const job = buildExport(p, settings);
-    expect(job.filter).toContain("eval=frame");
-    expect(job.filter).toContain('sendcmd=f=t');
-    writeFileSync(join(dir, 'graph.txt'), job.filter);
-    job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
-    placeFonts(job, dir);
-    const out = join(dir, `out.${job.extension}`);
-    const args = ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out];
-    writeFileSync(join(dir, 'args.json'), JSON.stringify(args));
-    const run = spawnSync('ffmpeg', args, { cwd: dir, encoding: 'utf8' });
-    if (run.status !== 0) {
-      // Say why: run again with normal logging and show the end of it.
-      const again = spawnSync('ffmpeg', args.map((x) => (x === 'error' ? 'verbose' : x)), { cwd: dir, encoding: 'utf8' });
-      throw new Error(`ffmpeg failed (status ${run.status}, signal ${run.signal}):\n${again.stderr.split('\n').slice(-40).join('\n')}`);
-    }
-    expect(run.stderr.split('\n').filter((l) => l && !/deprecated/i.test(l)).join('\n')).toBe('');
-    // Average brightness of the whole frame: the white clip fades in and grows, so it must rise.
-    const luma = (at: number) =>
-      execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', out, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])[0];
-    const [a, b, c] = [luma(0.1), luma(1), luma(2.5)];
+  it('renders all of them together and the picture really changes', () => {
+    const { dir, p: p0, id } = setup();
+    const all: Anim = (c) => ramp(ramp(ramp(ramp(ramp(c, 'opacity', 0, 1), 'scale', 0.5, 1), 'rotation', 0, 20), 'x', 0, 0.1), 'volume', 0.2, 1);
+    let p = { ...p0, clips: p0.clips.map((c) => (c.id === id ? all(c) : c)) };
+    const t = addText(p, 0, 'Zoom');
+    p = { ...t.project, clips: t.project.clips.map((c) => (c.id === t.clipId ? all(c) : c)) };
+    const { job, out } = render(p, dir);
+    expect(job.filter).toContain('perspective=');
+    // The white clip fades in and grows, so the frame gets brighter.
+    const [a, b, c] = [luma(out, 0.1), luma(out, 1), luma(out, 2.5)];
     expect(a).toBeLessThan(20);
     expect(b).toBeGreaterThan(a + 20);
     expect(c).toBeGreaterThan(b + 20);
