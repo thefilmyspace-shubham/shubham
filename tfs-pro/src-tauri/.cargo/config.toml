@@ -1,0 +1,10 @@
+# whisper.cpp (Auto Captions) must not be built for the build machine's own CPU, or the app
+# crashes ("illegal instruction") on editors' PCs with a different CPU. AVX2 + FMA (every
+# Intel / AMD desktop since about 2013-2015) is the baseline.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_AVX512 = "OFF"

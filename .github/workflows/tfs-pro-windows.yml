@@ -44,6 +44,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: tfs-pro/src-tauri
+          # Bump when whisper.cpp build flags change (src-tauri/.cargo/config.toml).
+          key: ggml-avx2-v1
       - run: npm ci
       - name: Bundle FFmpeg (latest stable full build with NVENC, x264, x265, HarfBuzz)
         shell: pwsh
