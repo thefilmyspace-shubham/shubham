@@ -15,11 +15,12 @@ import { editKit } from '../home';
 import { ClientKit } from '../model/library';
 import { toast } from '../store';
 import { MaskPanel } from './MaskPanel';
+import { TrackPanel } from './TrackPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
 
-type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | '3d';
+type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track';
 
 /** Round to the step so the number box never shows 33.300000000000004. */
 function roundTo(v: number, step: number) {
@@ -172,7 +173,7 @@ export function Properties() {
       ? [['text', 'Text'], ['anim', 'Animation'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['color', 'Color'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track'], ['3d', '3D']]
+        : [['basic', 'Basic'], ['color', 'Color'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track']]
     : [];
   const page = useStore((s) => s.page);
   // The Color workspace always shows the Color tab of a picture clip.
@@ -387,12 +388,7 @@ export function Properties() {
           </>
         )}
         {active === 'mask' && <MaskPanel clip={clip} W={W} H={H} />}
-        {(active === 'track' || active === '3d') && (
-          <div className="empty">
-            <div style={{ fontWeight: 600 }}>{active === 'track' ? 'Point / planar / object tracking' : '2.5D layers aur camera'}</div>
-            <div className="hint">Ye tool Phase 2 mein aayega. Project file abhi se iske liye ready hai.</div>
-          </div>
-        )}
+        {active === 'track' && <TrackPanel clip={clip} />}
         {advanced && (
           <div className="field">
             <div className="field-row"><span>Timeline start</span><span className="val">{clip.start.toFixed(3)}s</span></div>

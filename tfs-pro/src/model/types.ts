@@ -103,6 +103,30 @@ export interface Clip {
   smooth?: 'blend' | 'flow';
   /** Shape mask (CapCut Mask), in the clip's own frame: it moves, scales and turns with the clip. */
   mask?: Mask;
+  /** Motion tracking result (Track tab): the box's path through the clip, for Follow and Stabilize. */
+  tracking?: Tracking;
+}
+
+/** Box in 0..1 of the source frame: centre and size. */
+export interface TrackBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Tracked centre at source time t, in 0..1 of the source frame. */
+export interface TrackPoint {
+  t: number;
+  x: number;
+  y: number;
+}
+export interface Tracking {
+  box: TrackBox;
+  /** Source time of the frame the box was drawn on. */
+  at: number;
+  path: TrackPoint[];
+  /** Source time where the box was lost, if it was. */
+  lostAt?: number;
 }
 
 export type MaskShape = 'linear' | 'mirror' | 'circle' | 'rect' | 'heart' | 'star';
