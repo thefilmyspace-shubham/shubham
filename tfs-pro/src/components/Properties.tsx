@@ -1,30 +1,82 @@
 import { useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
-import { Clip, Project, TextStyle, Transform } from '../model/types';
+import { ASPECT_SIZE, Clip, Project, TextStyle, Transform } from '../model/types';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
 import { detachAudio } from '../actions';
 import { Resizer } from './Resizer';
 
 type PTab = 'basic' | 'text' | 'speed' | 'audio' | 'mask' | 'track' | '3d';
 
-function Slider({ label, value, min, max, step, fmt, onChange }: {
-  label: string; value: number; min: number; max: number; step: number; fmt: (v: number) => string; onChange: (v: number, final: boolean) => void;
+/** Round to the step so the number box never shows 33.300000000000004. */
+function roundTo(v: number, step: number) {
+  const d = Math.max(0, Math.ceil(-Math.log10(step)));
+  return Number(v.toFixed(d));
+}
+
+/**
+ * A slider with a number box next to it, like CapCut. Values are in display units (%, px, °, dB).
+ * The slider covers the usual range; the box accepts anything between `lo` and `hi`.
+ * Enter or leaving the box applies the number, Esc cancels, arrow keys step (Shift = ×10).
+ */
+function Slider({ label, value, min, max, step, unit, lo = min, hi = max, reset, onChange }: {
+  label: string; value: number; min: number; max: number; step: number; unit: string;
+  lo?: number; hi?: number; reset: number; onChange: (v: number, final: boolean) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = roundTo(value, step);
+  const apply = (text: string) => {
+    setDraft(null);
+    const n = Number(text.replace(',', '.').replace(/[^0-9.eE+-]/g, ''));
+    if (text.trim() === '' || !Number.isFinite(n)) return;
+    onChange(Math.min(hi, Math.max(lo, n)), true);
+  };
   return (
-    <label className="field">
-      <div className="field-row"><span>{label}</span><output>{fmt(value)}</output></div>
+    <div className="field">
+      <div className="field-row">
+        <span>{label}</span>
+        <span className="num">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={`${label} value`}
+            value={draft ?? String(shown)}
+            onFocus={(e) => {
+              setDraft(String(shown));
+              e.target.select();
+            }}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={(e) => draft !== null && apply(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              else if (e.key === 'Escape') {
+                setDraft(null);
+                requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+              } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                const base = Number(draft ?? shown);
+                const next = Math.min(hi, Math.max(lo, roundTo((Number.isFinite(base) ? base : shown) + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1), step)));
+                setDraft(String(next));
+                onChange(next, true);
+              }
+            }}
+          />
+          <i>{unit}</i>
+        </span>
+      </div>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={Math.min(max, Math.max(min, value))}
         onChange={(e) => onChange(Number(e.target.value), false)}
         onPointerUp={(e) => onChange(Number((e.target as HTMLInputElement).value), true)}
         onKeyUp={(e) => onChange(Number((e.target as HTMLInputElement).value), true)}
-        onDoubleClick={() => onChange(NaN, true)}
+        onDoubleClick={() => onChange(reset, true)}
       />
-    </label>
+    </div>
   );
 }
 
@@ -79,8 +131,7 @@ export function Properties() {
       const c = p.clips.find((x) => x.id === clip!.id)!;
       return updateClip(p, c.id, { text: { ...c.text!, ...patch } }, settings);
     });
-  const reset = (key: keyof Transform, v: number) => (val: number, final: boolean) =>
-    setTransform({ [key]: Number.isNaN(val) ? v : val }, final);
+  const { w: W, h: H } = ASPECT_SIZE[project.aspect];
 
   let body: React.ReactNode = null;
   if (!clip) {
@@ -110,27 +161,47 @@ export function Properties() {
             <button key={id} role="tab" aria-selected={active === id} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
-        {active === 'text' && clip.text && <TextFields clip={clip} onChange={setText} />}
+        {active === 'text' && clip.text && (
+          <TextFields
+            clip={clip}
+            H={H}
+            onChange={setText}
+            onSize={(size, final) =>
+              liveEdit((p) => {
+                const c = p.clips.find((x) => x.id === clip.id)!;
+                return updateClip(p, c.id, { text: { ...c.text!, size } }, settings);
+              }, final)
+            }
+          />
+        )}
         {active === 'basic' && (
           <>
-            <Slider label="Scale" value={t.scale} min={0.1} max={4} step={0.01} fmt={(v) => `${Math.round(v * 100)}%`} onChange={reset('scale', 1)} />
-            <Slider label="Position X" value={t.x} min={-1} max={1} step={0.001} fmt={(v) => `${Math.round(v * 100)}`} onChange={reset('x', 0)} />
-            <Slider label="Position Y" value={t.y} min={-1} max={1} step={0.001} fmt={(v) => `${Math.round(v * 100)}`} onChange={reset('y', 0)} />
-            <Slider label="Rotation" value={t.rotation} min={-180} max={180} step={1} fmt={(v) => `${v}°`} onChange={reset('rotation', 0)} />
-            <Slider label="Opacity" value={t.opacity} min={0} max={1} step={0.01} fmt={(v) => `${Math.round(v * 100)}%`} onChange={reset('opacity', 1)} />
-            <p className="hint">Double-click slider = reset. Preview mein clip ko drag karke bhi hila sakte ho.</p>
+            <Slider label="Scale" unit="%" value={t.scale * 100} min={10} max={400} lo={1} hi={2000} step={1} reset={100}
+              onChange={(v, f) => setTransform({ scale: v / 100 }, f)} />
+            <Slider label="Position X" unit="px" value={t.x * W} min={-W} max={W} lo={-5 * W} hi={5 * W} step={1} reset={0}
+              onChange={(v, f) => setTransform({ x: v / W }, f)} />
+            <Slider label="Position Y" unit="px" value={-t.y * H} min={-H} max={H} lo={-5 * H} hi={5 * H} step={1} reset={0}
+              onChange={(v, f) => setTransform({ y: -v / H }, f)} />
+            <Slider label="Rotation" unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+              onChange={(v, f) => setTransform({ rotation: v }, f)} />
+            <Slider label="Opacity" unit="%" value={t.opacity * 100} min={0} max={100} step={1} reset={100}
+              onChange={(v, f) => setTransform({ opacity: v / 100 }, f)} />
+            <p className="hint">Box mein number likho aur Enter. ↑/↓ se 1-1 (Shift = 10). Slider pe double-click = reset. Position {W}×{H} frame ke pixels mein, Y upar = plus.</p>
           </>
         )}
         {active === 'speed' && (
           <>
             <Slider
               label="Speed"
+              unit="×"
               value={clip.speed}
               min={0.1}
               max={10}
-              step={0.05}
-              fmt={(v) => `${v.toFixed(2)}×`}
-              onChange={(v, final) => liveEdit((p) => setSpeed(p, clip.id, Number.isNaN(v) ? 1 : v, settings), final)}
+              lo={0.05}
+              hi={100}
+              step={0.01}
+              reset={1}
+              onChange={(v, final) => liveEdit((p) => setSpeed(p, clip.id, v, settings), final)}
             />
             <div className="inline">
               {[0.5, 1, 1.5, 2, 3].map((v) => (
@@ -145,12 +216,13 @@ export function Properties() {
           <>
             <Slider
               label="Volume"
-              value={clip.volume}
-              min={0}
-              max={2}
-              step={0.01}
-              fmt={(v) => (v === 0 ? 'Mute' : `${(20 * Math.log10(v)).toFixed(1)} dB`)}
-              onChange={(v, final) => liveEdit((p) => updateClip(p, clip.id, { volume: Number.isNaN(v) ? 1 : v }, settings), final)}
+              unit={clip.volume === 0 ? 'dB · Mute' : 'dB'}
+              value={clip.volume === 0 ? -60 : Math.max(-60, 20 * Math.log10(clip.volume))}
+              min={-60}
+              max={20}
+              step={0.1}
+              reset={0}
+              onChange={(v, final) => liveEdit((p) => updateClip(p, clip.id, { volume: v <= -60 ? 0 : 10 ** (v / 20) }, settings), final)}
             />
             {media?.kind === 'video' && (
               <button className="btn" disabled={!media.hasAudio || clip.volume === 0} onClick={() => detachAudio(clip.id)}>
@@ -193,7 +265,9 @@ export function Properties() {
   );
 }
 
-function TextFields({ clip, onChange }: { clip: Clip; onChange: (p: Partial<TextStyle>) => void }) {
+function TextFields({ clip, H, onChange, onSize }: {
+  clip: Clip; H: number; onChange: (p: Partial<TextStyle>) => void; onSize: (size: number, final: boolean) => void;
+}) {
   const t = clip.text!;
   const [draft, setDraft] = useState(t.text);
   const [lastId, setLastId] = useState(clip.id);
@@ -214,10 +288,8 @@ function TextFields({ clip, onChange }: { clip: Clip; onChange: (p: Partial<Text
           onKeyDown={(e) => e.stopPropagation()}
         />
       </label>
-      <label className="field">
-        <div className="field-row"><span>Size</span><output>{Math.round(t.size * 1000)}</output></div>
-        <input type="range" min={0.01} max={0.2} step={0.001} value={t.size} onChange={(e) => onChange({ size: Number(e.target.value) })} />
-      </label>
+      <Slider label="Size" unit="px" value={t.size * H} min={10} max={0.2 * H} lo={4} hi={H} step={1} reset={Math.round(0.05 * H)}
+        onChange={(v, final) => onSize(v / H, final)} />
       <div className="inline">
         <label className="inline">Colour <input type="color" value={t.color.slice(0, 7)} onChange={(e) => onChange({ color: e.target.value })} /></label>
         <label className="inline"><input type="checkbox" checked={t.bold} onChange={(e) => onChange({ bold: e.target.checked })} /> Bold</label>

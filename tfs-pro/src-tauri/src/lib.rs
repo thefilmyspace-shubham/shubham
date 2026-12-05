@@ -33,6 +33,8 @@ pub fn run() {
             ffmpeg::ffmpeg_info,
             ffmpeg::export_video,
             ffmpeg::cancel_export,
+            ffmpeg::make_proxy,
+            ffmpeg::list_media,
             files::write_text,
             files::read_text,
             files::autosave,

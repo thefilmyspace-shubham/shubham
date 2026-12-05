@@ -65,6 +65,10 @@ pub struct Probe {
     fps: f64,
     has_audio: bool,
     has_video: bool,
+    /// e.g. "h264", "hevc", "prores".
+    codec: String,
+    /// e.g. "yuv420p", "yuv420p10le".
+    pix_fmt: String,
 }
 
 fn parse_rate(r: &str) -> f64 {
@@ -96,6 +100,8 @@ pub fn probe_media(app: AppHandle, path: String) -> Result<Probe, String> {
                     continue;
                 }
                 p.has_video = true;
+                p.codec = s["codec_name"].as_str().unwrap_or("").to_string();
+                p.pix_fmt = s["pix_fmt"].as_str().unwrap_or("").to_string();
                 p.width = s["width"].as_u64().unwrap_or(0) as u32;
                 p.height = s["height"].as_u64().unwrap_or(0) as u32;
                 p.fps = parse_rate(s["avg_frame_rate"].as_str().unwrap_or("0/1"));
@@ -124,6 +130,164 @@ pub struct FfmpegInfo {
     encoders: Vec<String>,
 }
 
+/// True when this encoder accepts a frame on this PC (listing it in -encoders is not enough).
+fn encoder_works(ff: &Path, enc: &str) -> bool {
+    command(ff)
+        .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1", "-frames:v", "1", "-c:v", enc, "-f", "null", "-"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Fastest working H.264 encoder for proxies: NVIDIA, Intel, AMD, then CPU. Checked once.
+fn proxy_encoder(ff: &Path) -> &'static str {
+    static ENC: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    ENC.get_or_init(|| ["h264_nvenc", "h264_qsv", "h264_amf"].into_iter().find(|e| encoder_works(ff, e)).unwrap_or("libx264"))
+}
+
+#[derive(Serialize, Clone)]
+struct ProxyProgress {
+    path: String,
+    pct: f64,
+}
+
+/// Make (or reuse) a light 720p H.264 copy for smooth preview. Exports always use the original.
+/// Proxies live in the app cache, keyed by path + size + modified time, so edits to the file make a new one.
+#[tauri::command(async)]
+pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
+    let meta = std::fs::metadata(&path).map_err(|e| format!("File nahi mili: {e}"))?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("proxies");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let out = dir.join(format!("{:016x}.mp4", h.finish()));
+    if out.is_file() {
+        return Ok(out.to_string_lossy().to_string());
+    }
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!("{:016x}.{}-{n}.part.mp4", h.finish(), std::process::id()));
+    let report = |pct: f64| {
+        let _ = app.emit("proxy-progress", ProxyProgress { path: path.clone(), pct });
+    };
+    let enc = proxy_encoder(&ff);
+    let mut result = encode_proxy(&ff, Path::new(&path), &tmp, enc, duration, &report);
+    if result.is_err() && enc != "libx264" {
+        // GPU busy or driver trouble: the CPU encoder always works.
+        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", duration, &report);
+    }
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if !out.is_file() {
+        std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(out.to_string_lossy().to_string())
+}
+
+/// One proxy encode: short side 720 px, 8-bit 4:2:0 H.264 (every webview decodes it), keyframe every 0.5 s for fast scrubbing.
+fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, duration: f64, report: &dyn Fn(f64)) -> Result<(), String> {
+    let quality: &[&str] = match enc {
+        "libx264" => &["-preset", "veryfast", "-crf", "23"],
+        "h264_nvenc" => &["-preset", "p4", "-rc", "vbr", "-cq", "25", "-b:v", "0"],
+        "h264_qsv" => &["-global_quality", "25"],
+        _ => &["-quality", "speed", "-rc", "cqp", "-qp_i", "24", "-qp_p", "26"],
+    };
+    let mut child = command(ff)
+        .args(["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-i"])
+        .arg(input)
+        .args(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"])
+        .args(["-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',format=yuv420p", "-c:v", enc])
+        .args(quality)
+        .args(["-g", "15", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", "-f", "mp4"])
+        .arg(tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // Read stderr on its own thread so a chatty FFmpeg can never block on a full pipe.
+    let stderr = child.stderr.take();
+    let errors = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(mut e) = stderr {
+            use std::io::Read;
+            let _ = e.read_to_string(&mut s);
+        }
+        s
+    });
+    if let Some(stdout) = child.stdout.take() {
+        let mut last = -1.0;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(v) = line.strip_prefix("out_time_us=") {
+                if let (Ok(us), true) = (v.trim().parse::<f64>(), duration > 0.0) {
+                    let pct = (us / 1e6 / duration * 100.0).clamp(0.0, 99.0).floor();
+                    if pct != last {
+                        last = pct;
+                        report(pct);
+                    }
+                }
+            }
+        }
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let err = errors.join().unwrap_or_default();
+    if status.success() {
+        Ok(())
+    } else {
+        Err(err.lines().last().unwrap_or("proxy fail").to_string())
+    }
+}
+
+/// Extensions TFS Pro can import.
+const MEDIA_EXT: &[&str] = &[
+    "mp4", "mov", "mkv", "webm", "m4v", "avi", "mxf", "mts", "m2ts", "3gp", "mp3", "wav", "aac", "m4a", "flac", "ogg", "opus",
+    "png", "jpg", "jpeg", "webp", "gif", "bmp",
+];
+
+fn collect(path: &Path, depth: u32, out: &mut Vec<String>) {
+    if path.is_dir() {
+        if depth > 6 {
+            return;
+        }
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+            .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect())
+            .unwrap_or_default();
+        entries.sort();
+        for e in entries {
+            let hidden = e.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+            if !hidden {
+                collect(&e, depth + 1, out);
+            }
+        }
+    } else if path
+        .extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| MEDIA_EXT.contains(&x.to_ascii_lowercase().as_str()))
+    {
+        out.push(path.to_string_lossy().to_string());
+    }
+}
+
+/// Expand folders (with sub-folders) into the media files inside them, in name order.
+#[tauri::command]
+pub fn list_media(paths: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in paths {
+        collect(Path::new(&p), 0, &mut out);
+    }
+    out
+}
+
 /// Which hardware encoders really work on this PC (listing them is not enough: the driver must accept a frame).
 #[tauri::command]
 pub fn ffmpeg_info(app: AppHandle) -> FfmpegInfo {
@@ -138,14 +302,7 @@ pub fn ffmpeg_info(app: AppHandle) -> FfmpegInfo {
         .unwrap_or_default();
     let mut encoders = vec!["libx264".to_string()];
     for enc in ["h264_nvenc", "hevc_nvenc", "h264_qsv", "h264_amf"] {
-        let ok = command(&ff)
-            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1", "-frames:v", "1", "-c:v", enc, "-f", "null", "-"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if ok {
+        if encoder_works(&ff, enc) {
             encoders.push(enc.to_string());
         }
     }
@@ -378,6 +535,50 @@ mod tests {
         if !font_db().is_empty() {
             assert!(resolve_font(&req).is_some());
         }
+    }
+
+    #[test]
+    fn lists_media_in_folders() {
+        let dir = std::env::temp_dir().join(format!("tfs-list-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::create_dir_all(dir.join(".hidden")).unwrap();
+        for f in ["a.MP4", "sub/b.mov", "notes.txt", ".hidden/c.mp4", "sub/d.jpg"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let found = list_media(vec![dir.to_string_lossy().to_string()]);
+        let names: Vec<String> = found.iter().map(|p| Path::new(p).file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(names, vec!["a.MP4", "b.mov", "d.jpg"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn proxies_hevc_10bit_to_8bit_h264() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("tfs-proxy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("dji.mp4");
+        // A small stand-in for a DJI D-Log clip: HEVC Main10, 4K-ish, with sound.
+        let made = command(ff)
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=2160x3840:r=30:d=1", "-f", "lavfi", "-i", "sine=d=1"])
+            .args(["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error", "-c:a", "aac", "-shortest"])
+            .arg(&src)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !made {
+            eprintln!("skipped: no ffmpeg with libx265 here");
+            return;
+        }
+        let out = dir.join("proxy.mp4");
+        let seen = std::sync::Mutex::new(Vec::new());
+        encode_proxy(ff, &src, &out, "libx264", 1.0, &|p| seen.lock().unwrap().push(p)).unwrap();
+        let probe = command(Path::new("ffprobe"))
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0"])
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "h264,720,1280,yuv420p");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

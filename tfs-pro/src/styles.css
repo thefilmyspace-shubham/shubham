@@ -175,3 +175,13 @@ h2 { margin: 0; font: 600 15px var(--display); }
 .kbd { font: 11px ui-monospace, monospace; background: var(--bg4); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .ghost { position: fixed; z-index: 70; width: 120px; height: 68px; border-radius: 6px; background: #24324a center / cover; border: 2px solid var(--accent); pointer-events: none; display: flex; align-items: flex-end; overflow: hidden; }
 .ghost span { font-size: 11px; background: rgba(0, 0, 0, 0.6); padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* Number box next to a property slider (CapCut style). */
+.field-row .num { display: inline-flex; align-items: center; gap: 4px; }
+.field-row .num input { width: 64px; padding: 2px 6px; text-align: right; font-variant-numeric: tabular-nums; background: var(--bg2, #15171c); color: var(--text); border: 1px solid var(--line, #2a2d35); border-radius: 5px; font: inherit; }
+.field-row .num input:focus { outline: none; border-color: var(--accent); }
+.field-row .num i { font-style: normal; color: var(--muted); min-width: 14px; font-size: 11px; }
+.panel-head .row { display: flex; gap: 6px; }
+.media-thumb .proxy-badge { position: absolute; left: 4px; top: 4px; background: rgba(0, 0, 0, 0.75); color: #ffd25e; border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 600; }
+.media-thumb .proxy-badge.ok { color: #7ee2a8; }
+.layer .offline small { opacity: 0.7; }

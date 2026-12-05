@@ -4,7 +4,7 @@ import type { FfmpegJob } from '../model/export';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-const VIDEO = ['mp4', 'mov', 'mkv', 'webm', 'm4v', 'avi', 'mxf', 'mts'];
+const VIDEO = ['mp4', 'mov', 'mkv', 'webm', 'm4v', 'avi', 'mxf', 'mts', 'm2ts', '3gp'];
 const AUDIO = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus'];
 const IMAGE = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'];
 
@@ -25,15 +25,32 @@ interface Probe {
   fps: number;
   has_audio: boolean;
   has_video: boolean;
+  codec: string;
+  pix_fmt: string;
+}
+
+/**
+ * Videos the webview may not play smoothly (or at all) get a 720p H.264 proxy for preview:
+ * anything that is not 8-bit H.264 (HEVC, 10-bit D-Log, ProRes…) or is above 1080p.
+ */
+export function needsProxy(p: Partial<Probe>): boolean {
+  if (!p.has_video) return false;
+  const h264 = p.codec === 'h264' && /^yuvj?420p$/.test(p.pix_fmt ?? '');
+  return !h264 || Math.max(p.width ?? 0, p.height ?? 0) > 1920;
 }
 
 /** Read duration and size from the file using a hidden media element. */
 function probeElement(url: string, kind: MediaKind): Promise<Partial<Probe>> {
   return new Promise((resolve) => {
+    const done = (v: Partial<Probe>) => {
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => resolve({}), 5000);
     if (kind === 'image') {
       const img = new Image();
-      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight, duration: 0 });
-      img.onerror = () => resolve({});
+      img.onload = () => done({ width: img.naturalWidth, height: img.naturalHeight, duration: 0 });
+      img.onerror = () => done({});
       img.src = url;
       return;
     }
@@ -42,9 +59,9 @@ function probeElement(url: string, kind: MediaKind): Promise<Partial<Probe>> {
     el.muted = true;
     el.onloadedmetadata = () => {
       const v = el as HTMLVideoElement;
-      resolve({ duration: el.duration, width: v.videoWidth || 0, height: v.videoHeight || 0 });
+      done({ duration: el.duration, width: v.videoWidth || 0, height: v.videoHeight || 0 });
     };
-    el.onerror = () => resolve({});
+    el.onerror = () => done({});
     el.src = url;
   });
 }
@@ -53,24 +70,32 @@ function probeElement(url: string, kind: MediaKind): Promise<Partial<Probe>> {
 export function makeThumb(url: string, kind: MediaKind, duration: number): Promise<string | undefined> {
   if (kind === 'audio') return Promise.resolve(undefined);
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v: string | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish(undefined), 6000);
     const draw = (src: CanvasImageSource, w: number, h: number) => {
       const c = document.createElement('canvas');
       c.width = 160;
       c.height = Math.max(1, Math.round((160 * h) / Math.max(1, w)));
       const ctx = c.getContext('2d');
-      if (!ctx) return resolve(undefined);
+      if (!ctx || !w) return finish(undefined);
       ctx.drawImage(src, 0, 0, c.width, c.height);
       try {
-        resolve(c.toDataURL('image/jpeg', 0.7));
+        finish(c.toDataURL('image/jpeg', 0.7));
       } catch {
-        resolve(undefined);
+        finish(undefined);
       }
     };
     if (kind === 'image') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => draw(img, img.naturalWidth, img.naturalHeight);
-      img.onerror = () => resolve(undefined);
+      img.onerror = () => finish(undefined);
       img.src = url;
       return;
     }
@@ -82,81 +107,127 @@ export function makeThumb(url: string, kind: MediaKind, duration: number): Promi
       v.currentTime = Math.min(duration / 3, 1.5);
     };
     v.onseeked = () => draw(v, v.videoWidth, v.videoHeight);
-    v.onerror = () => resolve(undefined);
-    setTimeout(() => resolve(undefined), 8000);
+    v.onerror = () => finish(undefined);
     v.src = url;
   });
 }
 
-async function finishItem(name: string, path: string, url: string, kind: MediaKind, probe: Partial<Probe>): Promise<MediaItem> {
-  const el = await probeElement(url, kind);
-  const duration = probe.duration || el.duration || 0;
-  const item: MediaItem = {
+function makeItem(name: string, path: string, url: string, kind: MediaKind, probe: Partial<Probe>): MediaItem {
+  const duration = probe.duration ?? 0;
+  return {
     id: uid('med'),
     name,
     kind,
     path,
     url,
     duration: Number.isFinite(duration) ? duration : 0,
-    width: probe.width || el.width || 0,
-    height: probe.height || el.height || 0,
+    width: probe.width || 0,
+    height: probe.height || 0,
     fps: probe.fps || 30,
     hasAudio: probe.has_audio ?? kind !== 'image',
+    needsProxy: kind === 'video' && needsProxy(probe),
   };
-  item.thumb = await makeThumb(url, kind, item.duration);
-  return item;
 }
+
+/** Run `fn` over items with at most `limit` running at once, keeping order. */
+async function pool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const MEDIA_FILTER = [{ name: 'Media', extensions: [...VIDEO, ...AUDIO, ...IMAGE, ...VIDEO.map((x) => x.toUpperCase())] }];
 
 /** Ask for files and return them as media items. */
 export async function pickMedia(): Promise<MediaItem[]> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const picked = await open({
-      multiple: true,
-      filters: [{ name: 'Media', extensions: [...VIDEO, ...AUDIO, ...IMAGE] }],
-    });
+    const picked = await open({ multiple: true, filters: MEDIA_FILTER });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
     return importPaths(paths);
   }
+  return pickBrowser(false);
+}
+
+/** Ask for one or more folders and import every media file inside (sub-folders too). */
+export async function pickFolder(): Promise<MediaItem[]> {
+  if (isDesktop) {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const picked = await open({ directory: true, multiple: true });
+    const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    return importPaths(paths);
+  }
+  return pickBrowser(true);
+}
+
+function pickBrowser(folder: boolean): Promise<MediaItem[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
-    input.accept = 'video/*,audio/*,image/*';
+    if (folder) input.setAttribute('webkitdirectory', '');
+    else input.accept = 'video/*,audio/*,image/*';
     input.onchange = async () => resolve(await importFiles(Array.from(input.files ?? [])));
     input.click();
   });
 }
 
+/** Desktop: files and folders (expanded) are probed in parallel with ffprobe. Thumbnails and proxies come later. */
 export async function importPaths(paths: string[]): Promise<MediaItem[]> {
   const { invoke, convertFileSrc } = await core();
-  const out: MediaItem[] = [];
-  for (const path of paths) {
+  let files = paths;
+  try {
+    files = await invoke<string[]>('list_media', { paths });
+  } catch {
+    // Older backend: use the paths as given.
+  }
+  const items = await pool(files, 6, async (path) => {
     const name = path.split(/[\\/]/).pop() ?? path;
     const kind = kindOf(name);
-    if (!kind) continue;
+    if (!kind) return null;
+    const url = convertFileSrc(path);
     let probe: Partial<Probe> = {};
     try {
       probe = await invoke<Probe>('probe_media', { path });
     } catch {
-      // FFmpeg missing: fall back to what the webview can read.
+      probe = await probeElement(url, kind); // FFmpeg missing: ask the webview.
     }
-    out.push(await finishItem(name, path, convertFileSrc(path), kind, probe));
-  }
-  return out;
+    return makeItem(name, path, url, kind, probe);
+  });
+  return items.filter((x): x is MediaItem => x !== null);
 }
 
 /** Browser preview: files dropped or picked become blob: URLs. */
 export async function importFiles(files: File[]): Promise<MediaItem[]> {
-  const out: MediaItem[] = [];
-  for (const file of files) {
-    const kind = kindOf(file.name);
-    if (!kind) continue;
-    // In the desktop app a dropped File carries its real path.
+  const media = files.filter((f) => kindOf(f.name));
+  const items = await pool(media, 6, async (file) => {
+    const kind = kindOf(file.name)!;
+    const url = URL.createObjectURL(file);
     const path = (file as File & { path?: string }).path ?? '';
-    out.push(await finishItem(file.name, path, URL.createObjectURL(file), kind, {}));
-  }
-  return out;
+    return makeItem(file.name, path, url, kind, await probeElement(url, kind));
+  });
+  return items;
+}
+
+/** Desktop: build (or reuse) a preview proxy. Resolves to a URL the webview can play. */
+export async function buildProxy(m: MediaItem): Promise<string> {
+  const { invoke, convertFileSrc } = await core();
+  const path = await invoke<string>('make_proxy', { path: m.path, duration: m.duration });
+  return convertFileSrc(path);
+}
+
+/** Desktop: proxy progress events, by source path. */
+export async function onProxyProgress(cb: (path: string, pct: number) => void): Promise<() => void> {
+  if (!isDesktop) return () => undefined;
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<{ path: string; pct: number }>('proxy-progress', (e) => cb(e.payload.path, e.payload.pct));
 }
 
 /** After loading a project, rebuild preview URLs from the saved paths. */

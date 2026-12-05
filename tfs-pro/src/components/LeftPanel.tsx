@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { setState, Tab, useStore } from '../store';
-import { addMediaItems, addTextClip, addToTimeline, dropOnTimeline, importMedia } from '../actions';
+import { addMediaItems, addTextClip, addToTimeline, dropOnTimeline, importFolder, importMedia } from '../actions';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
+import { thumbOf } from '../lib/media';
 
 export const TABS: [Tab, string][] = [
   ['media', 'Media'], ['audio', 'Audio'], ['text', 'Text'], ['effects', 'Effects'], ['transitions', 'Transitions'],
@@ -22,7 +23,7 @@ export function ToolRail() {
 }
 
 /** Pointer-based drag (HTML5 drag-and-drop is unreliable inside the Windows webview). */
-function startCardDrag(e: React.PointerEvent, m: MediaItem) {
+function startCardDrag(e: React.PointerEvent, m: MediaItem, thumb?: string) {
   if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
   const x0 = e.clientX;
   const y0 = e.clientY;
@@ -30,7 +31,7 @@ function startCardDrag(e: React.PointerEvent, m: MediaItem) {
   const move = (ev: PointerEvent) => {
     if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
     dragging = true;
-    setState({ dragGhost: { name: m.name, thumb: m.thumb, x: ev.clientX, y: ev.clientY } });
+    setState({ dragGhost: { name: m.name, thumb, x: ev.clientX, y: ev.clientY } });
   };
   const up = (ev: PointerEvent) => {
     window.removeEventListener('pointermove', move);
@@ -44,15 +45,24 @@ function startCardDrag(e: React.PointerEvent, m: MediaItem) {
 }
 
 function MediaCard({ m }: { m: MediaItem }) {
+  const cache = useStore((s) => s.mediaCache[m.id]);
+  const thumb = thumbOf(m, cache);
+  const making = cache && (cache.proxy === 'waiting' || cache.proxy === 'making');
   return (
     <div
       className="media-card"
-      onPointerDown={(e) => startCardDrag(e, m)}
+      onPointerDown={(e) => startCardDrag(e, m, thumb)}
       onDoubleClick={() => addToTimeline(m)}
       title={`${m.name}\nDouble-click ya + se timeline pe daalo, ya drag karo`}
     >
-      <div className="media-thumb" style={{ backgroundImage: m.thumb ? `url(${m.thumb})` : undefined }}>
-        {!m.thumb && (m.kind === 'audio' ? 'Audio' : m.url ? '' : 'Offline')}
+      <div className="media-thumb" style={{ backgroundImage: thumb ? `url(${thumb})` : undefined }}>
+        {!thumb && (m.kind === 'audio' ? 'Audio' : m.url ? '' : 'Offline')}
+        {making && (
+          <span className="proxy-badge" title="Preview ke liye halki copy ban rahi hai. Export original file se hoga.">
+            {cache.proxy === 'waiting' ? 'Queue' : `Proxy ${Math.round(cache.pct)}%`}
+          </span>
+        )}
+        {cache?.proxy === 'ready' && <span className="proxy-badge ok" title="Preview proxy se chal raha hai, export original se">P</span>}
         {m.kind !== 'image' && <span className="dur">{fmtShort(m.duration)}</span>}
         <button className="add" aria-label={`Add ${m.name} to timeline`} onClick={() => addToTimeline(m)}>+</button>
       </div>
@@ -117,8 +127,14 @@ export function LeftPanel() {
     case 'media':
       body = (
         <>
-          <div className="panel-head"><h2>Media</h2><button className="btn small" onClick={() => void importMedia()}>Import</button></div>
-          <p className="hint">Video, photo aur audio. Double-click karo ya timeline pe drag karo.</p>
+          <div className="panel-head">
+            <h2>Media</h2>
+            <div className="row">
+              <button className="btn small" onClick={() => void importMedia()} title="Ek ya zyada files (Ctrl+I). Ctrl/Shift se kai files chuno.">Import</button>
+              <button className="btn small" onClick={() => void importFolder()} title="Poora folder, andar ke folders bhi">Folder</button>
+            </div>
+          </div>
+          <p className="hint">Video, photo aur audio. Kai files ya poora folder ek saath. Double-click karo ya timeline pe drag karo.</p>
           <DropZone accept="video, photo, audio" />
           <div className="media-grid">{media.map((m) => <MediaCard key={m.id} m={m} />)}</div>
           {!visual.length && !audio.length && <p className="hint">Abhi koi media nahi. Import dabao (Ctrl+I).</p>}

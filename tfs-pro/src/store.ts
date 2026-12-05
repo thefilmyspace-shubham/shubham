@@ -35,6 +35,16 @@ export interface State {
   exportOpen: boolean;
   /** Media card being dragged towards the timeline. */
   dragGhost: { name: string; thumb?: string; x: number; y: number } | null;
+  /** Per media id: thumbnail and preview proxy. Kept out of the project so it never enters undo. */
+  mediaCache: Record<string, MediaCache>;
+}
+
+export interface MediaCache {
+  thumb?: string;
+  /** URL the preview should play instead of the original. */
+  proxyUrl?: string;
+  proxy: 'none' | 'waiting' | 'making' | 'ready' | 'failed';
+  pct: number;
 }
 
 export const DEFAULT_SIZES: UiSizes = { panelW: 280, propsW: 300, previewW: 460, tlH: 300 };
@@ -59,6 +69,7 @@ let state: State = {
   toast: null,
   exportOpen: false,
   dragGhost: null,
+  mediaCache: {},
 };
 
 function loadSizes(): UiSizes {

@@ -16,6 +16,8 @@ export interface MediaItem {
   fps: number;
   hasAudio: boolean;
   thumb?: string;
+  /** Preview plays a 720p H.264 proxy (HEVC, 10-bit, 4K…). Export always uses the original file. */
+  needsProxy?: boolean;
 }
 
 export type TrackKind = 'video' | 'audio' | 'text';

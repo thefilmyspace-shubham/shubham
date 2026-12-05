@@ -6,6 +6,7 @@ import { wrapText } from '../model/export';
 import { seek, togglePlay } from '../actions';
 import { fmtTime } from '../lib/time';
 import { IconPause, IconPlay } from './Icons';
+import { previewUrl, waitingForProxy } from '../lib/media';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -67,6 +68,7 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
   const ref = useRef<HTMLVideoElement>(null);
   const playhead = useStore((s) => s.playhead);
   const playing = useStore((s) => s.playing);
+  const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
   const track = project.tracks.find((t) => t.id === c.trackId)!;
   const active = playhead >= c.start && playhead < clipEnd(c);
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
@@ -111,14 +113,17 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
   const mh = m.height || H;
   const fit = Math.min(W / mw, H / mh) * t.scale;
   const size = { width: `${((mw * fit) / W) * 100}%`, height: `${((mh * fit) / H) * 100}%` };
+  const url = previewUrl(m, cache);
   return (
     <div className={`layer${selected ? ' selected' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
       {!m.url ? (
         <div className="offline">Media offline: {m.name}</div>
       ) : m.kind === 'image' ? (
-        <img src={m.url} alt="" draggable={false} />
+        <img src={url} alt="" draggable={false} />
+      ) : waitingForProxy(m, cache) ? (
+        <div className="offline">Preview ban raha hai… {Math.round(cache?.pct ?? 0)}%<br /><small>{m.name}</small></div>
       ) : (
-        <video ref={ref} src={m.url} preload="auto" playsInline />
+        <video key={url} ref={ref} src={url} preload="auto" playsInline />
       )}
     </div>
   );
@@ -126,13 +131,16 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
 
 function AudioClip({ c, m, muted }: { c: Clip; m: MediaItem; muted: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
+  const cache = useStore((s) => s.mediaCache[m.id]);
   const playhead = useStore((s) => s.playhead);
   const playing = useStore((s) => s.playing);
   useEffect(() => {
     const el = ref.current;
     if (el) syncElement(el, c, playhead, playing, muted ? 0 : c.volume);
   });
-  return m.url ? <audio ref={ref} src={m.url} preload="auto" /> : null;
+  if (!m.url || waitingForProxy(m, cache)) return null;
+  const url = previewUrl(m, cache);
+  return <audio key={url} ref={ref} src={url} preload="auto" />;
 }
 
 /** Only mount media for clips near the playhead so long timelines stay light. */

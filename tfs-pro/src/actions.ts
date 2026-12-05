@@ -5,7 +5,7 @@ import {
 } from './model/timeline';
 import { Clip, MediaItem, newProject, uid } from './model/types';
 import { Action } from './lib/keymap';
-import { autosave, openProjectFile, pickMedia, saveProjectFile } from './lib/platform';
+import { autosave, openProjectFile, pickFolder, pickMedia, saveProjectFile } from './lib/platform';
 
 const settings = () => getState().settings;
 
@@ -24,16 +24,22 @@ export function togglePlay() {
 export function addMediaItems(items: MediaItem[]) {
   if (!items.length) return;
   commit((p) => ({ ...p, media: [...p.media, ...items] }));
-  toast(`${items.length} file import hui`);
+  const heavy = items.filter((m) => m.needsProxy).length;
+  toast(`${items.length} file import hui` + (heavy ? ` · ${heavy} ka preview proxy ban raha hai` : ''));
 }
 
-export async function importMedia() {
+async function importWith(pick: () => Promise<MediaItem[]>) {
   try {
-    addMediaItems(await pickMedia());
+    const items = await pick();
+    if (items.length) addMediaItems(items);
+    else toast('Koi video, photo ya audio file nahi mili');
   } catch (e) {
     toast(`Import nahi hua: ${String(e)}`);
   }
 }
+
+export const importMedia = () => importWith(pickMedia);
+export const importFolder = () => importWith(pickFolder);
 
 export function addToTimeline(media: MediaItem, trackId?: string, at?: number) {
   let created = '';

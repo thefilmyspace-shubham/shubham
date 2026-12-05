@@ -6,6 +6,7 @@ import {
 } from '../model/timeline';
 import { addMarker, addMediaItems, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
 import { importFiles } from '../lib/platform';
+import { thumbOf } from '../lib/media';
 import { IconAxis, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
 import { Resizer } from './Resizer';
 
@@ -317,13 +318,15 @@ function ClipView({ c, media, zoom, selected, onDown }: {
 }) {
   const kind = c.text ? 'text' : media?.kind ?? 'video';
   const label = c.text ? c.text.text : media?.name ?? 'Missing media';
+  const cache = useStore((s) => (media ? s.mediaCache[media.id] : undefined));
+  const thumb = media ? thumbOf(media, cache) : undefined;
   return (
     <div
       className={`clip ${kind}${selected ? ' selected' : ''}`}
       style={{
         left: c.start * zoom,
         width: Math.max(4, clipDuration(c) * zoom),
-        backgroundImage: media?.thumb && kind !== 'audio' ? `url(${media.thumb})` : undefined,
+        backgroundImage: thumb && kind !== 'audio' ? `url(${thumb})` : undefined,
         opacity: c.volume === 0 && kind === 'audio' ? 0.5 : 1,
       }}
       onPointerDown={(e) => onDown(e, c, 'move')}

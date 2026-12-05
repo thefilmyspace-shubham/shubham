@@ -10,6 +10,7 @@ import { Resizer } from './components/Resizer';
 import { actionFor } from './lib/keymap';
 import { addMediaItems, dropOnTimeline, run } from './actions';
 import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop } from './lib/platform';
+import { listenProxyProgress, processMedia } from './lib/media';
 
 /** CapCut-style: portrait projects put the preview in a tall right column. */
 function useGrid() {
@@ -83,6 +84,21 @@ function useDesktopDrop() {
   }, []);
 }
 
+/** Thumbnails and preview proxies for every media item, in the background. */
+function useMediaWorker() {
+  const media = useStore((s) => s.project.media);
+  useEffect(() => processMedia(media), [media]);
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    listenProxyProgress().then((f) => (cancelled ? f() : (off = f)));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
+}
+
 export default function App() {
   const { vertical, style } = useGrid();
   const exportOpen = useStore((s) => s.exportOpen);
@@ -91,6 +107,7 @@ export default function App() {
   useShortcuts();
   useAutosave();
   useDesktopDrop();
+  useMediaWorker();
 
   return (
     <div
