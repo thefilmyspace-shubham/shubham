@@ -9,7 +9,7 @@ import { bakeGrade, cubeText, isGraded, Lut, outsideGrade, windowNode } from './
 import { curvePieces, normalized } from './speedcurve';
 import { activeEffects, effectGraph } from './effects';
 import { estimateMeasure, layoutWords, POP_SCALE, TextMeasure, wordStarts } from './karaoke';
-import { fxTiming, layoutUnits, unitExprs } from './textfx';
+import { fxTiming, layoutUnits, unitExprs, unitState } from './textfx';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -227,26 +227,59 @@ function karaokeDraws(c: Clip, lines: string, px: number, cx: string, cy: string
  * move and size as expressions of time, at the positions the preview's layout gives.
  * `color(col, alpha)` builds the colour options (the caller multiplies in the clip's own opacity).
  */
-function fxDraws(c: Clip, lines: string, px: number, cx: string, cy: string, S: number, E: number, font: string, color: (col: string, alpha: string) => string, measure: TextMeasure, textFiles: string[]): string[] {
+function fxDraws(c: Clip, lines: string, px: number, cx: string, cy: string, S: number, E: number, font: string, color: (col: string, alpha: string) => string, measure: TextMeasure, textFiles: string[], fps: number): string[] {
   const t = c.text!;
   const fx = t.fx!;
   const boxes = layoutUnits(lines.split('\n'), fx.unit, t.font, t.bold, px, measure);
   const tm = fxTiming(fx, boxes.length, clipDuration(c));
   const T = `(t-${f(S)})`;
   const border = t.stroke ? [`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${t.stroke}`] : [];
-  return boxes.map((b, i) => {
+  const out: string[] = [];
+  boxes.forEach((b, i) => {
     const idx = textFiles.push(b.text) - 1;
     const e = unitExprs(fx, tm, i, T);
-    return `drawtext=${[
-      `textfile=t${idx}.txt`, 'expansion=none', font, 'y_align=baseline',
-      e.scale === '1' ? `fontsize=${px}` : `fontsize='max(1,${px}*${e.scale})'`,
-      color(t.color, e.opacity),
-      `x='${cx}+${f(b.x + b.w / 2)}-text_w/2+${px}*(${e.dx})'`,
-      `y='${cy}+${f(b.baseline)}+${px}*(${e.dy})'`,
-      ...border,
-      `enable='between(t,${f(S)},${f(E)})'`,
-    ].join(':')}`;
+    const draw = (size: number, enable: string) =>
+      `drawtext=${[
+        `textfile=t${idx}.txt`, 'expansion=none', font, 'y_align=baseline', `fontsize=${size}`,
+        color(t.color, e.opacity),
+        `x='${cx}+${f(b.x + b.w / 2)}-text_w/2+${px}*(${e.dx})'`,
+        `y='${cy}+${f(b.baseline)}+${px}*(${e.dy})'`,
+        ...border,
+        `enable='${enable}'`,
+      ].join(':')}`;
+    if (e.scale === '1') {
+      out.push(draw(px, `between(t,${f(S)},${f(E)})`));
+      return;
+    }
+    // Growing / shrinking pieces: a fixed font size per step (one frame, at most 15 steps per
+    // animation), because an animated drawtext font size crashes some FFmpeg builds.
+    const len = E - S;
+    const cuts = new Set<number>([0, len]);
+    const phase = (at: number, d: number) => {
+      const n = Math.max(1, Math.min(15, Math.round(d * fps)));
+      for (let k = 0; k <= n; k++) cuts.add(Math.min(len, Math.max(0, at + (d * k) / n)));
+    };
+    if (fx.in) phase(tm.inAt[i], tm.dIn);
+    if (fx.out) phase(tm.outAt[i], tm.dOut);
+    const times = [...cuts].sort((x, y) => x - y);
+    const steps: { a: number; b: number; size: number }[] = [];
+    for (let k = 0; k + 1 < times.length; k++) {
+      const [a, z] = [times[k], times[k + 1]];
+      if (z - a < 1e-6) continue;
+      // The size at the end of the step, so the last step lands on the final size.
+      const st = unitState(fx, tm, i, z - 1e-6);
+      const size = Math.round(px * st.scale);
+      const last = steps[steps.length - 1];
+      if (last && last.size === size && Math.abs(last.b - a) < 1e-6) last.b = z;
+      else steps.push({ a, b: z, size });
+    }
+    steps.forEach((st, k) => {
+      if (st.size < 1) return;
+      const end = k === steps.length - 1 ? `lte(t,${f(S + st.b)})` : `lt(t,${f(S + st.b)})`;
+      out.push(draw(st.size, `gte(t,${f(S + st.a)})*${end}`));
+    });
   });
+  return out;
 }
 
 /** `luts`: the user's .cube LUTs by path (loaded by the caller; see loadLuts). */
@@ -339,7 +372,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
             if (c.text.stroke) opts.splice(opts.length - 2, 2);
           }
           const draws = tfx
-            ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...fxDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col, a) => `fontcolor=${col}:alpha='${a}'`, measure, textFiles)]
+            ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...fxDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col, a) => `fontcolor=${col}:alpha='${a}'`, measure, textFiles, s.fps)]
             : kara
             ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...karaokeDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col) => `fontcolor=${col}`, measure, textFiles)]
             : [`drawtext=${opts.join(':')}`];
@@ -384,7 +417,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
             ? [`drawtext=${opts.filter((o) => !o.startsWith('borderw=') && !o.startsWith('bordercolor=')).map((o) => (o.startsWith('fontcolor=') ? `fontcolor=${c.text!.color}@0` : o)).join(':')}`]
             : [];
           const pieces = c.text.fx
-            ? fxDraws(c, textFiles[idx], px, cx, cy, c.start, clipEnd(c), font, (col, a) => `fontcolor=${col}:alpha='${clipAlpha}*${a}'`, measure, textFiles)
+            ? fxDraws(c, textFiles[idx], px, cx, cy, c.start, clipEnd(c), font, (col, a) => `fontcolor=${col}:alpha='${clipAlpha}*${a}'`, measure, textFiles, s.fps)
             : karaokeDraws(c, textFiles[idx], px, cx, cy, c.start, clipEnd(c), font, color, measure, textFiles);
           graph.push(`[${base}]${[...boxOnly, ...pieces].join(',')}[${out}]`);
           base = out;
