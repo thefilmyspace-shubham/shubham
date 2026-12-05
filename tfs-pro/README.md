@@ -37,9 +37,17 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Voice / SFX / Music (Phase 3) | **Voice** tab: ElevenLabs voice-over (Hindi / Hinglish / English, apni clone awaaz bhi), stability, speed; selected text se bhi. **Audio** tab: SFX (prompt se, 0.5-22 s), AI Music (ElevenLabs Music, paid plan), sab Audio track pe. Local free voice abhi nahi. |
 | Song Finder (Phase 3) | Audio tab › Song Finder: clip select karo → 15 sec AudD ko → gaana, artist, label (copyright kiska), Spotify / Apple link. Gungunana se nahi. |
 | TFS transitions (Phase 3) | Transitions tab mein **TFS presets**: Whip left / right, Zoom through, Spin, Shake cut (+ Slide down). Preview aur export same. |
-| Auto Edit v1 (Phase 3) | Shots + gaana chuno → **beat montage**: har 1 / 2 / 4 / 8 beat pe cut, 15 / 30 / 60 s ya poora gaana, gaana kahan se shuru, transition (TFS presets bhi), shuffle, frame bharo. Clip dobara aaye to aage ka hissa. Undo se wapas. Reference reel jaisa edit aur "edit ideas" abhi nahi. |
+| Auto Edit v1 (Phase 3) | Shots + gaana chuno → **beat montage**: har 1 / 2 / 4 / 8 beat pe cut, 15 / 30 / 60 s ya poora gaana, gaana kahan se shuru, transition (TFS presets bhi), shuffle, frame bharo. Clip dobara aaye to aage ka hissa. Undo se wapas. Reference reel ki cut timing copy: neeche "Reference rhythm". Reference ka look aur "edit ideas" abhi nahi. |
 | Generate (Phase 4) | **Local ComfyUI (free, aapke GPU pe)**: ComfyUI chalu karo → checkpoint chuno → prompt → image Overlay track pe. Apna workflow bhi (ComfyUI › Export (API) wali JSON): prompt, seed aur project ka size (9:16 → 768×1344) apne aap bharte hain; video workflow (VideoCombine / SaveVideo) bhi. Roko button. **Magnific / Freepik AI** (Freepik key, credits): Mystic text → image (1K / 2K / 4K), Magnific upscale 2× / 4× (photo se). Har paid kaam se pehle poochta hai. Higgsfield aur Canva abhi nahi. |
 | Spelling (Phase 2) | Text / caption mein galat English shabd pe peela box: ek click mein sahi shabd, ya "+ Dictionary". Hinglish (kya, doston, bhujia…), Hindi (देवनागरी), @handle, #tag, link, number galat nahi maane jaate. Client ke brand / product naam Client Kit dictionary mein. Captions list mein galat wale pe laal line. Export se pehle poore project ka spelling check (click = us text pe jao). Sab computer pe, internet nahi. |
+| Video effects | Left › **Effects**: sirf TFS ke apne 13 presets: Glitch, Camera shake, Beat flash, Light leak, Blur, Glow, RGB split, VHS, Old film, Film grain, Vignette, Pixelate, Sharpen. Card dabao = selected clip pe, ya "Main track ke saare clips pe". Properties › Effects mein Kitna aur Speed. Preview (GPU) aur export (FFmpeg) same: chalne wale effects clip ke apne time pe chalte hain. |
+| Beats v2 + Guide Track | Audio tab › Beats: **Every beat / Strong (kick) / Drop** (gaane ke tez hisse), timeline pe chhota / bada / peela nishaan. **Auto cut to beat**: main track ke cuts paas wali beat pe. **Beat preset**: Zoom punch, Pulse, Shake har beat pe. **Guide Track**: apna gaana ya reference video, preview mein chalta hai, export mein kabhi nahi (track head pe "G"). Music / SFX / stock ka **licence note** project ke saath (Properties › Project). |
+| Karaoke captions | Auto Captions › Karaoke: **Word-by-word highlight**, **Fill**, **Pop** + rang. Position: Lower third / Center / Top. Asli shabd timing Whisper se; typed text mein barabar baanti. Kisi bhi text clip pe Text tab se bhi. Preview aur export same jagah. |
+| Text Preset Builder | Text clip › Animation › **Letter / word animation**: Letter, Word ya Line ke hisaab se In / Hold / Out; har piece ka Opacity, Left/right, Upar/neeche, Size, Easing (Ease Out, Bounce…), Stagger, Order (aage / peeche / beech / random). 10 TFS presets (Typewriter, Letter rise, Word pop, Letter drop, Center burst, Word slide, Letter zoom, Scatter…). **Save preset** naam + category ke saath, **.tfspreset** file se team ko bhejo / import karo. Preview aur export same (size bhi animate). Letter ka rotate aur "Create from reference" (AI) abhi nahi. |
+| Power windows | Color page › **Power window**: node 2+ pe Circle, Rectangle, Line, Mirror, Heart, Star window: us node ka grade sirf window ke andar (soft edge, Invert = bahar). Preview aur export same (FFmpeg maskedmerge). Ek clip pe ek window; chehra track karke window follow karana abhi nahi. |
+| Reference rhythm | Auto Edit › **Reference jaisa rhythm**: reference reel (ya Guide Track) ke cuts FFmpeg se dhundh ke, main track ki clips usi shot length pe. Sirf timing; reference ka look / text / effects copy karna AI ka kaam hai, abhi nahi. Desktop app mein. |
+| Shortcuts v2 | Shortcuts › **Keyboard map**: keyboard ki tasveer, Ctrl / Shift / Alt ke saath kaunsi key kya karti hai, key pe click karke badlo. **Mouse ke side buttons** (Back / Forward) bhi kisi bhi kaam pe. **Export / Import .tfskeys** (poori team ke same shortcuts). |
+| Performance | Settings › Performance: Preview quality **Full / Half / Quarter** (preview pe bhi buttons), **Auto proxy** on/off. Export pe asar nahi. |
 | Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
 | Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
 | Properties | Scale, position, rotation, opacity, speed (0.1× – 10×), volume. Text: content, size, colour, bold, background box, font. |
@@ -49,63 +57,10 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Auto Edit notes | Har project ka editing style (shot length, transitions, text, kaunse tools kitni baar, kitni der edit hua) client ke saath record hota hai, sirf is computer pe. Auto Edit wale phase mein kaam aayega. |
 | Save | Auto-save (har change ke 1.5 sec baad) Home library mein. Save as file = `.tfsproj` kahin bhi (share / backup), Open se bahar ki file library mein aa jaati hai. Purane auto-save projects pehli baar Home pe apne aap aa jaate hain. Media copy nahi hota: sirf path save hota hai. |
 | Export | Simple (CapCut jaisa), Advanced (codec, CRF, audio), Zero Loss (ProRes 4444 XQ / FFV1 lossless). 720p se 8K. NVIDIA GPU (NVENC) apne aap detect hota hai. -14 LUFS loudness. Progress bar aur Cancel. |
-| Pre-export check | Pending markers, default text, missing media, safe zone ke bahar text, hidden tracks. Sirf warning deta hai, "Ignore & Export" se export phir bhi hota hai. |
+| Pre-export check | Pending markers, default text, missing media, safe zone ke bahar text, hidden tracks, spelling, guide track. Har warning pe **Fix / Ignore / Dekho**, upar **Fix All** (spelling sirf haath se, suggestion galat ho sakta hai). Sirf warning deta hai, export phir bhi hota hai. **Andaza** kitna time lagega (is computer ke pichhle exports se seekhta hai), bahut badi file pe warning. |
+| Telegram after export | Settings › Integrations › Telegram: **Export hote hi bhejo**, **Send as document** (Telegram compress nahi karta), caption template `{client} {project} {version} {editor} {date}` (v1, v2… apne aap). |
 
-Abhi nahi: 3D / 2.5D camera, AI object mask, reference se edit / effects, font finder, local free voice, co-editing, Android, team logins / approvals, Drive proxies. Higgsfield / Canva generate bhi abhi nahi. Color page mein window / power window (shape se ek hissa grade karna) aur parallel nodes abhi nahi.
-
-## Shortcuts (TFS default: CapCut + C blade)
-
-| Key | Kaam | Key | Kaam |
-|---|---|---|---|
-| Space | Play / Pause | C / B | Blade tool: clip pe click = wahan cut (Shift+click = saare tracks) |
-| A / V | Select tool | Ctrl+B / Ctrl+K | Playhead pe cut |
-| Delete | Delete | Q / W | Left / right hissa delete |
-| ↑ / ↓ | Pichhla / agla cut | Shift+Z | Poori timeline fit |
-| M | Marker | N | Snapping on/off |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / Redo | Ctrl+S | Save |
-| Ctrl+E | Export | Ctrl+I | Import |
-| ← / → | 1 frame | Shift+← / → | 1 second |
-| Ctrl+= / Ctrl+- | Zoom | T | Text add |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy / Cut / Paste | Ctrl+A / Esc | Sab select / deselect (Esc blade se bhi bahar) |
-| Ctrl+Shift+S | Audio alag karo | Ctrl+/ | Shortcuts screen |
-| P | Magnet on/off | S | Preview axis (skimming) on/off |
-| Shift+V | Clip off / on | Shift+F | Freeze frame |
-| [ / ] | Playhead ke left / right ki saari clips select | Alt+X | Deselect |
-| Shift+M / Alt+Shift+M | Agla / pichhla marker | Ctrl+Shift+B | Saare tracks pe cut |
-| Shift+` | Linkage on/off | | |
-
-Header mein **Shortcuts** button: preset chuno (TFS, CapCut, Premiere Pro, DaVinci Resolve), kisi bhi kaam pe + dabake naya key lagao, × se hatao, ↺ se preset wala wapas. Badlaav is computer pe save rehte hain. Keys physical button se padhi jaati hain, isliye Caps Lock ya Hindi keyboard on hone par bhi chalti hain. Slider ya dropdown chhoone ke baad bhi shortcuts chalte hain; sirf text likhne wale box mein band rehte hain.
-
-## Windows installer kaise milega
-
-**Option 1: GitHub se (koi setup nahi chahiye)**
-1. Repo ke **Actions** tab mein **"TFS Pro Windows build"** kholo.
-2. Har push pe ye apne aap chalta hai, ya "Run workflow" dabao.
-3. Run complete hone ke baad **Artifacts** section se `TFS-Pro-Windows` download karo. Zip ke andar ek hi `TFS Pro_x.y.z_x64-setup.exe` installer hai, aur FFmpeg pehle se bundled hai.
-
-**Option 2: Apne laptop pe build**
-1. Ye install karo: [Node.js 22](https://nodejs.org), [Rust](https://rustup.rs), aur Visual Studio Build Tools ("Desktop development with C++").
-2. FFmpeg ka Windows build (gyan.dev "release full") download karo. `ffmpeg.exe` aur `ffprobe.exe` ko `src-tauri/bin/` mein rakho.
-3. In commands se build karo:
-   ```
-   cd tfs-pro
-   npm install
-   npx tauri dev      # app chalao (development)
-   npx tauri build    # installer banao: src-tauri/target/release/bundle/
-   ```
-
-FFmpeg in jagahon pe dhoondha jaata hai, isi order mein:
-1. `TFS_FFMPEG` environment variable wala folder
-2. App ke andar `bin/`
-3. `.exe` ke saath wala folder
-4. PATH
-
-## Browser preview
-
-`npm run dev` chala ke http://localhost:1420 kholo. Poora editor browser mein bhi chalta hai, bas teen fark hain:
-- **Export:** sirf desktop app mein hota hai.
-- **Auto-save:** browser ke storage mein hota hai.
-- **Videos:** jo format browser chala sake, wahi chalte hain.
+Abhi nahi (AI model, server ya bada kaam chahiye): 3D / 2.5D camera, AI person / object mask (aur window ko chehre ke saath track karna), reference se look / text / effects copy, font finder, humming se gaana dhundhna, local free voice, co-editing, Android, team logins / approvals, Drive proxies, Higgsfield / Canva generate, Color page ke parallel nodes, letter ka rotate.
 
 ## Tests
 
@@ -133,8 +88,13 @@ src-tauri/src/ffmpeg.rs probe, GPU encoder detection, export with progress/cance
 src-tauri/src/files.rs  save/open, auto-save (atomic write)
 src-tauri/src/beats.rs  Auto Beats: onset (FFT) -> tempo -> beat tracking, tested on click tracks
 src-tauri/src/captions.rs  Auto Captions: Whisper (whisper.cpp), model download, word timings
+src/model/effects.ts    Video effects: ek jagah se preview (WebGL uniforms) aur export (FFmpeg filters)
+src/model/textfx.ts     Text Preset Builder: letter / word / line animation, .tfspreset files
+src/model/karaoke.ts    Karaoke captions: word timing aur layout (preview + export)
+src/model/beats.ts      Beat density, auto cut to beat, beat presets, reference rhythm
+src/model/precheck.ts   Export se pehle checks (Fix / Fix All), export time andaza
 ```
 
 ## Agla kaam
 
-Phase 1 poora. Phase 2: Auto Beats, Auto ducking aur Auto Captions ho gaye. Agla: spelling checker (captions + text, client ka brand dictionary), Client Kit (fonts, LUT, Telegram, default export), caption animations (word highlight), speed curve + smooth slow-mo, mask / tracking / 2.5D, Color page (LUT, D-Log M), text animation presets.
+Phase 1-4 ke local wale kaam ho gaye (upar table). Baaki sab AI model ya server wale hain (upar "Abhi nahi"): sabse pehle AI person mask (MediaPipe / SAM jaisa model, computer pe) aur 2.5D, phir reference se style copy.
