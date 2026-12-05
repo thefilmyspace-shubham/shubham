@@ -1,3 +1,4 @@
+import { approveSpend } from '../lib/usage';
 import { useEffect, useState } from 'react';
 import { toast, useStore } from '../store';
 import { ASPECT_SIZE, MediaItem } from '../model/types';
@@ -75,7 +76,7 @@ export function BrollPanel() {
     try {
       let url = pickFile(it, W, H)?.url;
       if (it.provider === 'freepik') {
-        if (!confirm('Freepik download pe aapke account ke credits lagenge. Download karein?')) return;
+        if (!approveSpend('freepik', 1, 'Freepik download pe aapke account ke credits lagenge. Download karein?', toast)) return;
         const r = await webJson<{ data?: { url?: string } }>('GET', `https://api.freepik.com/v1/${it.kind === 'video' ? 'videos' : 'resources'}/${it.id}/download`, [['x-freepik-api-key', getKey('freepik')]]);
         if (r.status >= 400 || !r.json?.data?.url) throw new Error(stockError('freepik', r.status, r.body));
         url = r.json.data.url;

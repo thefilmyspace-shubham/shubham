@@ -99,7 +99,7 @@ export function tr(text: string, lang: Lang = getLang()): string {
 }
 
 /** Inside these, text is the user's own (or the picture): never translated. */
-const SKIP = '.stage, .project-name, .clip-name, .media-name, textarea, [contenteditable], [data-no-i18n], script, style';
+const SKIP = '.stage .layer, .project-name, .clip-name, .media-name, textarea, [contenteditable], [data-no-i18n], script, style';
 const ATTRS = ['title', 'placeholder', 'aria-label'];
 
 function translateNode(node: Node, lang: Lang) {

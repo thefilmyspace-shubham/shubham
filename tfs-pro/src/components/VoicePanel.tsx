@@ -6,6 +6,7 @@ import { audioSnippet, fetchMedia, getKey, webJson, webUpload } from '../lib/web
 import { isDesktop } from '../lib/platform';
 import { addMediaItems, addToTimeline } from '../actions';
 import { KeyField, useKey } from './KeysDialog';
+import { addUsage, approveSpend, budget } from '../lib/usage';
 import { Slider } from './Properties';
 import { clipEnd } from '../model/timeline';
 
@@ -62,7 +63,7 @@ export function VoicePanel() {
   const make = async () => {
     if (!chosen || !text.trim()) return;
     const chars = text.trim().length;
-    if (!confirm(`ElevenLabs voice banayein? Lagbhag ${chars} characters ke credits lagenge (${chosen.name}).`)) return;
+    if (!approveSpend('elevenlabs', chars, `ElevenLabs voice banayein? Lagbhag ${chars} characters ke credits lagenge (${chosen.name}).`, toast)) return;
     localStorage.setItem('tfs.el.voice', chosen.id);
     setBusy(true);
     const ok = await elGenerate(ttsRequest(text.trim(), { voice: chosen.id, model, stability: stability / 100, similarity: similarity / 100, speed: speed / 100 }), 'Voice', genFileName('vo', text));
@@ -124,7 +125,7 @@ export function AudioGen() {
   const make = async () => {
     if (!prompt.trim()) return;
     const what = mode === 'music' ? `${msecs} sec ka music` : `${secs} sec ka sound effect`;
-    if (!confirm(`ElevenLabs se ${what} banayein? Aapke account ke credits lagenge.`)) return;
+    if (!approveSpend('elevenlabs', 0, `ElevenLabs se ${what} banayein? Aapke account ke credits lagenge.`, toast)) return;
     setBusy(true);
     const ok = mode === 'music'
       ? await elGenerate(musicRequest(prompt.trim(), msecs, instrumental), 'Music', genFileName('music', prompt))
@@ -173,6 +174,7 @@ function SongFinder() {
 
   const find = async () => {
     if (!clip || !media?.path) return;
+    if (budget('audd', 1).blocked) return toast('AudD ki is mahine ki limit poori. Settings › Credits & limits mein badhao.');
     setBusy(true);
     setFound(undefined);
     try {
@@ -183,6 +185,7 @@ function SongFinder() {
       const snip = await audioSnippet(media.path, from, Math.min(15, Math.max(4, clip.out - from)));
       const r = await webUpload('https://api.audd.io/', [['api_token', key], ['return', 'spotify,apple_music']], 'file', snip);
       if (r.status >= 400) throw new Error(`AudD ${r.status}`);
+      addUsage('audd', 1);
       setFound(parseAudd(JSON.parse(r.body)));
     } catch (e) {
       toast(String((e as Error).message ?? e));

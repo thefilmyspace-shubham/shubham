@@ -51,7 +51,7 @@ export function Header() {
       <button className="btn small" title={hint('Keyboard shortcuts dekho / badlo', 'shortcuts')} onClick={() => setState({ shortcutsOpen: true, playing: false })}>
         <span className="inline"><IconKeyboard /> Shortcuts</span>
       </button>
-      <button className="btn small" title="Pexels, Pixabay, Freepik, ElevenLabs, AudD, ComfyUI: apni keys (sirf is computer pe)" onClick={() => setState({ keysOpen: true, playing: false })}>API keys</button>
+      <button className="btn small" title="Bhasha, services on/off, API keys, credit limits" onClick={() => setState({ keysOpen: true, playing: false })}>Settings</button>
       <LangSwitch />
       <div className="spacer" />
       <span style={{ color: 'var(--muted)' }}>Layout</span>

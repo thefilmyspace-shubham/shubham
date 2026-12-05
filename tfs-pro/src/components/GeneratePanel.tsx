@@ -1,3 +1,4 @@
+import { approveSpend } from '../lib/usage';
 import { useEffect, useRef, useState } from 'react';
 import { toast, useStore } from '../store';
 import { MediaItem } from '../model/types';
@@ -209,7 +210,7 @@ function FreepikGen() {
           <div className="seg" role="group" aria-label="Resolution">
             {(['1k', '2k', '4k'] as const).map((r) => <button key={r} aria-pressed={res === r} onClick={() => setRes(r)}>{r.toUpperCase()}</button>)}
           </div>
-          <button className="btn primary" disabled={!!busy || !prompt.trim()} onClick={() => confirm('Freepik Mystic image banayein? Aapke credits lagenge.') && void task('mystic', mysticRequest(prompt.trim(), aspect, res), 'Image')}>
+          <button className="btn primary" disabled={!!busy || !prompt.trim()} onClick={() => approveSpend('freepik', 1, 'Freepik Mystic image banayein? Aapke credits lagenge.', toast) && void task('mystic', mysticRequest(prompt.trim(), aspect, res), 'Image')}>
             {busy ?? 'Generate (credits)'}
           </button>
         </>
@@ -223,7 +224,7 @@ function FreepikGen() {
           <div className="seg" role="group" aria-label="Scale">
             {(['2x', '4x'] as const).map((s) => <button key={s} aria-pressed={scale === s} onClick={() => setScale(s)}>{s}</button>)}
           </div>
-          <button className="btn primary" disabled={!!busy || !m} onClick={async () => m && confirm(`${m.name} ko ${scale} Magnific se upscale karein? Credits lagenge.`) && void task('image-upscaler', upscaleRequest(await base64Of(m), scale), 'Upscale')}>
+          <button className="btn primary" disabled={!!busy || !m} onClick={async () => m && approveSpend('freepik', 1, `${m.name} ko ${scale} Magnific se upscale karein? Credits lagenge.`, toast) && void task('image-upscaler', upscaleRequest(await base64Of(m), scale), 'Upscale')}>
             {busy ?? 'Upscale (credits)'}
           </button>
         </>
