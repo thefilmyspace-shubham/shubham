@@ -1,13 +1,14 @@
 // Keyframes (CapCut style): a property with keyframes is animated, linear between them, held before the first and after the last.
 import { Clip, Ease, KfProp, Keyframe, Transform } from './types';
 import { FRAME } from './timeline';
+import { srcAt, timeAt } from './speedcurve';
 
 export const KF_PROPS: KfProp[] = ['scale', 'x', 'y', 'rotation', 'opacity', 'volume'];
 
-/** Source time shown at timeline time T. */
-export const srcTime = (c: Clip, T: number) => c.in + (T - c.start) * c.speed;
+/** Source time shown at timeline time T (follows the speed curve). */
+export const srcTime = (c: Clip, T: number) => srcAt(c, T);
 /** Timeline time of source time t. */
-export const timelineTime = (c: Clip, t: number) => c.start + (t - c.in) / c.speed;
+export const timelineTime = (c: Clip, t: number) => timeAt(c, t);
 
 export function keys(c: Clip, prop: KfProp): Keyframe[] {
   return c.keyframes?.[prop] ?? [];

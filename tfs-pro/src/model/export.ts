@@ -6,6 +6,7 @@ import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
 import { bakeAnim } from './animations';
 import { bakeGrade, cubeText, isGraded, Lut } from './color';
+import { curvePieces, normalized } from './speedcurve';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -108,6 +109,22 @@ export function fontFamilies(text: string, font: string): string[] {
   return list;
 }
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/** Output time (seconds from the clip start) for a source offset expression S, piecewise linear. */
+export function curveExpr(c: Clip, S: string): string {
+  const pts = curvePieces(c, 32);
+  const seg = (i: number) => {
+    const [a, b] = [pts[i], pts[i + 1]];
+    const k = (b.out - a.out) / Math.max(1e-9, b.src - a.src);
+    return `${f(a.out)}+(${S}-${f(a.src)})*${f(k)}`;
+  };
+  let e = seg(pts.length - 2);
+  for (let i = pts.length - 3; i >= 0; i--) e = `if(lt(${S},${f(pts[i + 1].src)}),${seg(i)},${e})`;
+  return e;
+}
+
+/** Slowest playback speed anywhere in the clip. */
+export const slowest = (c: Clip) => (c.curve ? c.speed * Math.min(...normalized(c.curve).map((p) => p.v)) : c.speed);
 
 /** atempo accepts 0.5..100; chain filters for slower speeds. */
 export function atempoChain(speed: number): string[] {
@@ -295,7 +312,11 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       const chain = frozen
         ? ['trim=end_frame=1', 'setpts=PTS-STARTPTS', `tpad=stop_mode=clone:stop_duration=${f(clipDuration(c) + 1)}`, `fps=${s.fps}`, `trim=duration=${f(clipDuration(c))}`]
         : [
-            m.kind === 'image' ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
+            m.kind === 'image' ? 'setpts=PTS-STARTPTS' : c.curve ? `setpts='(${curveExpr(c, '((PTS-STARTPTS)*TB)')})/TB'` : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
+            // Slow motion: make the in-between frames instead of repeating frames.
+            ...(m.kind === 'video' && c.smooth && slowest(c) < 0.99
+              ? [c.smooth === 'flow' ? `minterpolate=fps=${s.fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1` : `framerate=fps=${s.fps}`]
+              : []),
             `fps=${s.fps}`,
             // Frozen first / last frame where a transition needs more than the file has.
             ...(m.kind !== 'image' && ((c.padStart ?? 0) > 0 || (c.padEnd ?? 0) > 0)
@@ -342,12 +363,29 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
     if (m.kind === 'video' && track.hidden) continue;
     const k = addInput(c, m);
     const delay = Math.round(c.start * 1000);
-    const chain = ['asetpts=PTS-STARTPTS', 'aresample=48000', ...atempoChain(c.speed)];
+    const chain = ['asetpts=PTS-STARTPTS', 'aresample=48000', ...(c.curve ? [] : atempoChain(c.speed))];
+    let src = `${k}:a`;
+    if (c.curve) {
+      // A speed curve: the sound in short pieces, each at its own tempo, joined back up.
+      const pieces = curvePieces(c, 24);
+      const n = pieces.length - 1;
+      const tag = `cv${a}`;
+      graph.push(`[${k}:a]${chain.join(',')},asplit=${n}${Array.from({ length: n }, (_, i) => `[${tag}s${i}]`).join('')}`);
+      for (let i = 0; i < n; i++) {
+        const [p0, p1] = [pieces[i], pieces[i + 1]];
+        const tempo = (p1.src - p0.src) / Math.max(1e-6, p1.out - p0.out);
+        graph.push(`[${tag}s${i}]atrim=start=${f(p0.src)}:end=${f(p1.src)},asetpts=PTS-STARTPTS,${atempoChain(tempo).join(',')}[${tag}p${i}]`);
+      }
+      graph.push(`${Array.from({ length: n }, (_, i) => `[${tag}p${i}]`).join('')}concat=n=${n}:v=0:a=1[${tag}]`);
+      src = tag;
+      chain.length = 0;
+      chain.push('anull');
+    }
     if (isAnimated(c, 'volume')) chain.push(`volume='max(0,${ffExpr(c, 'volume', 't')})':eval=frame`);
     else if (c.volume !== 1) chain.push(`volume=${f(c.volume)}`);
     chain.push(`adelay=${delay}:all=1`);
     const label = `a${a++}`;
-    graph.push(`[${k}:a]${chain.join(',')}[${label}]`);
+    graph.push(`[${src}]${chain.join(',')}[${label}]`);
     audioLabels.push(label);
   }
   const mixIn = ['[1:a]', ...audioLabels.map((l) => `[${l}]`)].join('');

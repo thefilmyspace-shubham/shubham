@@ -97,6 +97,16 @@ export interface Clip {
   anim?: ClipAnim;
   /** Colour adjustments and LUT (Color page). */
   color?: ColorGrade;
+  /** Speed curve: speed shape over the clip; `speed` stays the average, so the length is unchanged. */
+  curve?: SpeedCurve;
+  /** Slow motion between frames: blend (fast) or optical flow (smooth, slow to export). */
+  smooth?: 'blend' | 'flow';
+}
+
+/** Speed at points across the clip (x 0..1 along the clip, v a multiplier, scaled so the average is 1). */
+export interface SpeedCurve {
+  name?: string;
+  pts: { x: number; v: number }[];
 }
 
 /** Colour grade of a clip. Sliders run -1..1 (0 = untouched) except exposure (stops). */

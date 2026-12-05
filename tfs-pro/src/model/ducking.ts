@@ -3,6 +3,7 @@
 // can be adjusted by hand, and plays the same in preview and export.
 import { Clip, Keyframe } from './types';
 import { clipEnd } from './timeline';
+import { srcAt } from './speedcurve';
 
 export const DUCK_STEP = 0.05;
 /** Louder than this (dBFS) counts as speech. */
@@ -25,7 +26,7 @@ export function speechRanges(from: number, to: number, voices: VoiceSource[], th
     for (const v of voices) {
       const c = v.clip;
       if (T < c.start || T >= clipEnd(c)) continue;
-      const i = Math.floor((c.in + (T - c.start) * c.speed) * v.perSec);
+      const i = Math.floor(srcAt(c, T) * v.perSec);
       const amp = ((v.peaks[i] ?? 0) / 255) * c.volume;
       if (amp > 0 && 20 * Math.log10(amp) > threshold) {
         loud = true;

@@ -10,6 +10,7 @@ import { setValueAt, toggleKey } from './keyframes';
 import { setAnim } from './animations';
 import { appFontFile } from './fonts';
 import { gradePixel, Lut, NEUTRAL, parseCube } from './color';
+import { CURVE_PRESETS, srcAt } from './speedcurve';
 import { Clip } from './types';
 
 const S = { magnet: true, snapping: true, linkage: true };
@@ -273,6 +274,38 @@ describe.skipIf(!hasFfmpeg)('ffmpeg colour grade', () => {
     expect(got[0]).toBeLessThan(0.3);
     expect(got[1]).toBeGreaterThan(0.7);
   }, 60000);
+});
+
+describe.skipIf(!hasFfmpeg)('ffmpeg speed curve', () => {
+  /** A clip whose brightness tells its own time (60 per second) and a tone, with a speed curve. */
+  const build = (smooth?: Clip['smooth']) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-cv-'));
+    const file = join(dir, 'ramp.mp4');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', "color=c=black:s=320x568:r=30:d=4,format=gray,geq=lum='T*60'", '-f', 'lavfi', '-i', 'sine=f=440:d=4', '-shortest', '-c:v', 'libx264', '-qp', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
+    const media: MediaItem[] = [{ id: 'r', name: 'r', kind: 'video', path: file, url: '', duration: 4, width: 320, height: 568, fps: 30, hasAudio: true }];
+    const r = addMedia({ ...newProject(), media }, media[0], 0, S);
+    const hero = CURVE_PRESETS.find((c) => c.name === 'Hero')!;
+    const p = { ...r.project, clips: r.project.clips.map((c) => ({ ...c, curve: hero, smooth })) };
+    return { dir, p, clip: p.clips.find((c) => c.mediaId === 'r')! };
+  };
+  it('picture follows the curve and the sound keeps the length', () => {
+    const { dir, p, clip } = build();
+    const { out } = render(p, dir);
+    for (const T of [0.3, 1.2, 2.0, 2.6, 3.6]) {
+      const want = srcAt(clip, T) * 60;
+      expect(Math.abs(luma(out, T, 'crop=32:32,') - want)).toBeLessThan(12);
+    }
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration', '-of', 'json', out], { encoding: 'utf8' }));
+    const audio = probe.streams.find((x: { codec_type: string }) => x.codec_type === 'audio');
+    expect(Math.abs(Number(audio.duration) - 4)).toBeLessThan(0.1);
+  }, 60000);
+  it('smooth slow-mo (blend and optical flow) export without errors', () => {
+    for (const smooth of ['blend', 'flow'] as const) {
+      const { dir, p } = build(smooth);
+      const { job } = render(p, dir);
+      expect(job.filter).toContain(smooth === 'flow' ? 'minterpolate' : 'framerate=');
+    }
+  }, 120000);
 });
 
 describe.skipIf(!hasFfmpeg)('ffmpeg transitions', () => {

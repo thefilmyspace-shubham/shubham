@@ -452,3 +452,10 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .layer.graded > video, .layer.graded > img { visibility: hidden; }
 .color-panel { display: flex; flex-direction: column; gap: 8px; }
 .color-panel .card-box select { width: 100%; }
+.speed-curve { display: flex; flex-direction: column; gap: 6px; }
+.curve-graph { width: 100%; height: auto; background: var(--bg1); border: 1px solid var(--line); border-radius: 6px; touch-action: none; }
+.curve-graph polyline { fill: none; stroke: var(--accent); stroke-width: 2; }
+.curve-graph line.one { stroke: var(--line); stroke-dasharray: 4 3; }
+.curve-graph line.head { stroke: var(--text2); stroke-width: 1; opacity: 0.6; }
+.curve-graph circle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: ns-resize; }
+.curve-graph text { fill: var(--muted); font-size: 9px; }

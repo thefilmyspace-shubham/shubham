@@ -1,6 +1,7 @@
 // Pure timeline operations. Every function returns a new Project and never mutates its input,
 // so the store can keep old projects for undo.
 import { Clip, MediaItem, Project, Track, TrackKind, defaultTransform, uid } from './types';
+import { splitCurved, srcAt, timeAt } from './speedcurve';
 
 export interface EditSettings {
   /** Main track stays packed with no gaps (CapCut "main track magnet"). */
@@ -188,16 +189,16 @@ export function splitAt(p: Project, t: number, selected: string[], s: EditSettin
       clips.push(c);
       continue;
     }
-    const cut = c.in + (t - c.start) * c.speed;
+    const [leftPart, rightPart] = splitCurved(c, t);
     let linkId: string | undefined;
     if (c.linkId) {
       if (!newLink.has(c.linkId)) newLink.set(c.linkId, uid('lnk'));
       linkId = newLink.get(c.linkId);
     }
     // The transition stays at the clip's original start; the new cut has none.
-    const right: Clip = { ...c, id: uid('clip'), start: t, in: cut, linkId, transform: { ...c.transform }, transition: undefined };
+    const right: Clip = { ...c, ...rightPart, id: uid('clip'), linkId, transform: { ...c.transform }, transition: undefined };
     if (c.text) right.text = { ...c.text };
-    clips.push({ ...c, out: cut }, right);
+    clips.push({ ...c, ...leftPart }, right);
     created.push(right.id);
   }
   return { project: { ...p, clips }, created };
@@ -214,8 +215,8 @@ export function deleteSide(p: Project, id: string, t: number, side: 'left' | 'ri
   const ids = unlockedIds(p, withLinked(p, [id], s));
   const clips = p.clips.map((c) => {
     if (!ids.includes(c.id) || t <= c.start + EPS || t >= clipEnd(c) - EPS) return c;
-    const cut = c.in + (t - c.start) * c.speed;
-    return side === 'left' ? { ...c, start: t, in: cut } : { ...c, out: cut };
+    const [l, r] = splitCurved(c, t);
+    return side === 'left' ? { ...c, ...r } : { ...c, ...l };
   });
   return normalize({ ...p, clips }, s);
 }
@@ -369,7 +370,7 @@ export function beatTimes(p: Project, only?: Clip): number[] {
   for (const c of only ? [only] : p.clips) {
     const m = c.mediaId ? p.media.find((x) => x.id === c.mediaId) : undefined;
     if (!m?.beats || c.freeze !== undefined) continue;
-    for (const b of m.beats.times) if (b >= c.in && b <= c.out) out.push(c.start + (b - c.in) / c.speed);
+    for (const b of m.beats.times) if (b >= c.in && b <= c.out) out.push(timeAt(c, b));
   }
   return out;
 }
@@ -397,7 +398,7 @@ export function freezeAt(p: Project, id: string, t: number, s: EditSettings, len
   const c = p.clips.find((x) => x.id === id);
   const m = c?.mediaId ? p.media.find((x) => x.id === c.mediaId) : undefined;
   if (!c || !m || m.kind !== 'video' || c.text || t < c.start - EPS || t > clipEnd(c) + EPS || !unlockedIds(p, [id]).length) return { project: p, clipId: null };
-  const frame = c.freeze ?? Math.min(c.out, Math.max(c.in, c.in + (t - c.start) * c.speed));
+  const frame = c.freeze ?? Math.min(c.out, Math.max(c.in, srcAt(c, t)));
   // Split only this clip (and its linked audio) when the playhead is inside it.
   const inside = t > c.start + FRAME / 2 && t < clipEnd(c) - FRAME / 2;
   let q = inside ? splitAt(p, t, [id], s).project : p;

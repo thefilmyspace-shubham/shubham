@@ -10,6 +10,7 @@ import { previewUrl, waitingForProxy } from '../lib/media';
 import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { renderClips } from '../model/transitions';
 import { bakeAnim } from '../model/animations';
+import { speedAt, srcAt } from '../model/speedcurve';
 import { bakeGrade, isGraded } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
@@ -52,8 +53,8 @@ function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: b
   const active = playhead >= c.start && playhead < clipEnd(c);
   const still = c.freeze !== undefined;
   // Transitions can reach before the file's first frame: hold the first frame there.
-  const want = still ? Math.max(0, c.freeze!) : Math.max(0, c.in + Math.max(0, playhead - c.start) * c.speed);
-  el.playbackRate = Math.min(16, Math.max(0.0625, c.speed));
+  const want = still ? Math.max(0, c.freeze!) : Math.max(0, srcAt(c, Math.max(c.start, playhead)));
+  el.playbackRate = Math.min(16, Math.max(0.0625, speedAt(c, playhead)));
   el.volume = Math.max(0, Math.min(1, volume));
   el.muted = volume <= 0;
   if (!active) {

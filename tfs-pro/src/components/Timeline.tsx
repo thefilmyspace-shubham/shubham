@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { srcAt, timeAt } from '../model/speedcurve';
 import { commit, endLive, getState, live, redo, setState, undo, useStore } from '../store';
 import { Clip, MediaItem, Project, Track } from '../model/types';
 import {
@@ -666,7 +667,7 @@ function ClipView({ c, media, zoom, selected, onDown, onMenu }: {
       {c.disabled && <span className="badge-tag off">Off</span>}
       {c.transform.flip && <span className="badge-tag flip" title="Mirror">⇋</span>}
       {cache?.offline && <span className="offline-tag">Offline</span>}
-      {c.speed !== 1 && <span className="speed">{c.speed.toFixed(2)}×</span>}
+      {(c.speed !== 1 || c.curve) && <span className="speed">{c.curve ? `〰 ${c.curve.name ?? 'Curve'}` : `${c.speed.toFixed(2)}×`}</span>}
       <span className="label">{c.linkId && <IconLink />} {label}</span>
       {c.keyframes && (
         <div className="kfs">
@@ -705,8 +706,8 @@ function Waveform({ peaks, c, zoom, small }: { peaks: Uint8Array; c: Clip; zoom:
     const secPerPx = clipDuration(c) / width;
     const gain = Math.min(2, c.volume);
     for (let x = 0; x < width; x++) {
-      const a = Math.floor((c.in + x * secPerPx * c.speed) * PEAKS_PER_SEC);
-      const b = Math.max(a + 1, Math.floor((c.in + (x + 1) * secPerPx * c.speed) * PEAKS_PER_SEC));
+      const a = Math.floor(srcAt(c, c.start + x * secPerPx) * PEAKS_PER_SEC);
+      const b = Math.max(a + 1, Math.floor(srcAt(c, c.start + (x + 1) * secPerPx) * PEAKS_PER_SEC));
       let peak = 0;
       for (let i = a; i < b && i < peaks.length; i++) peak = Math.max(peak, peaks[i]);
       // dB scale (-48 dB = empty, 0 dB = full) so quiet speech still shows.
@@ -725,7 +726,7 @@ function BeatDots({ beats, c, zoom }: { beats: number[]; c: Clip; zoom: number }
   let last = -Infinity;
   for (const b of beats) {
     if (b < c.in || b > c.out) continue;
-    const x = ((b - c.in) / c.speed) * zoom;
+    const x = (timeAt(c, b) - c.start) * zoom;
     if (x - last < 6) continue;
     last = x;
     out.push(<span key={b} className="beat" style={{ left: x }} />);

@@ -9,6 +9,7 @@ import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
 import { AnimPanel } from './AnimPanel';
+import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
 
@@ -292,7 +293,21 @@ export function Properties() {
               ))}
             </div>
             <div className="field-row"><span>Duration</span><span className="val">{clipDuration(clip).toFixed(2)}s</span></div>
-            <p className="hint">Speed curve aur RIFE optical flow (smooth slow-mo) Phase 2 mein.</p>
+            <div className="field">
+              <span className="field-row">Curve (speed ramp)</span>
+              <SpeedCurvePanel clip={clip} />
+            </div>
+            {media?.kind === 'video' && (
+              <label className="field">
+                <span className="field-row">Smooth slow-mo</span>
+                <select value={clip.smooth ?? ''} onChange={(e) => commit((p) => updateClip(p, clip.id, { smooth: (e.target.value || undefined) as Clip['smooth'] }, settings))}>
+                  <option value="">Off (frame repeat)</option>
+                  <option value="blend">Frame blend (tez)</option>
+                  <option value="flow">Optical flow (sabse smooth, export slow)</option>
+                </select>
+              </label>
+            )}
+            <p className="hint">Smooth slow-mo sirf export mein banta hai (preview mein normal slow). 1× se tez clip pe iska asar nahi.</p>
           </>
         )}
         {active === 'audio' && (

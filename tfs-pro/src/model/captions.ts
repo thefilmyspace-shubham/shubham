@@ -1,6 +1,7 @@
 // Auto Captions: words heard in the clips → short caption texts on a "Captions" track.
 import { Clip, Project, TextStyle, Track, uid } from './types';
 import { clipEnd } from './timeline';
+import { timeAt } from './speedcurve';
 import { toHinglish } from './hinglish';
 
 export interface Word {
@@ -76,8 +77,8 @@ export function timelineWords(clips: Clip[], wordsOf: (mediaId: string) => Word[
     for (const w of wordsOf(c.mediaId!) ?? []) {
       const mid = (w.t0 + w.t1) / 2;
       if (mid < c.in || mid > c.out) continue;
-      const t0 = c.start + (Math.max(w.t0, c.in) - c.in) / c.speed;
-      const t1 = Math.min(clipEnd(c), c.start + (Math.min(w.t1, c.out) - c.in) / c.speed);
+      const t0 = timeAt(c, Math.max(w.t0, c.in));
+      const t1 = Math.min(clipEnd(c), timeAt(c, Math.min(w.t1, c.out)));
       out.push({ t0, t1: Math.max(t1, t0 + 0.05), text: w.text });
     }
   }
