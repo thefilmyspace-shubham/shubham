@@ -211,6 +211,60 @@ export function split() {
   if (!created.length) toast('Playhead kisi clip ke upar nahi hai');
 }
 
+/** Blade tool: cut the clicked clip (and its linked audio) at time t; with all=true, every track. */
+export function bladeCut(clipId: string, t: number, all = false) {
+  const s = getState();
+  const fps = s.project.fps;
+  const at = Math.round(t * fps) / fps;
+  let created: string[] = [];
+  commit((p) => {
+    const r = splitAt(p, at, all ? [] : [clipId], settings());
+    created = r.created;
+    return r.project;
+  });
+  if (!created.length) toast('Yahan cut nahi ho sakta (clip ka kinara ya track locked)');
+}
+
+/** Clip starts and ends: where Up / Down jump to. */
+function editPoints(): number[] {
+  const p = getState().project;
+  const pts = new Set<number>([0]);
+  for (const c of p.clips) {
+    pts.add(c.start);
+    pts.add(clipEnd(c));
+  }
+  return [...pts].sort((a, b) => a - b);
+}
+
+function jumpEdit(dir: 1 | -1) {
+  const s = getState();
+  const eps = 0.5 / s.project.fps;
+  const pts = editPoints();
+  const t = dir > 0 ? pts.find((x) => x > s.playhead + eps) : [...pts].reverse().find((x) => x < s.playhead - eps);
+  if (t !== undefined) seek(t);
+}
+
+/** Zoom so the whole project fits the visible timeline. */
+export function zoomFit() {
+  const s = getState();
+  const el = document.querySelector('.tl-body') as HTMLElement | null;
+  const visible = Math.max(200, (el?.clientWidth ?? 1000) - 132 - 40);
+  const dur = Math.max(1, projectDuration(s.project));
+  setState({ zoom: Math.max(4, Math.min(600, visible / dur)) });
+  if (el) el.scrollLeft = 0;
+}
+
+function detachSelected() {
+  const s = getState();
+  const ids = s.project.clips.filter((c) => s.selection.includes(c.id) && !c.text && c.volume > 0).map((c) => c.id);
+  const videos = ids.filter((id) => {
+    const c = s.project.clips.find((x) => x.id === id)!;
+    return s.project.media.find((m) => m.id === c.mediaId)?.kind === 'video';
+  });
+  if (!videos.length) return toast('Pehle video clip select karo');
+  for (const id of videos) detachAudio(id);
+}
+
 export function removeSelected() {
   const s = getState();
   if (!s.selection.length) return;
@@ -312,6 +366,14 @@ export function run(action: Action) {
   const step = 1 / s.project.fps;
   switch (action) {
     case 'playPause': return togglePlay();
+    case 'toolSelect': return setState({ tool: 'select' });
+    case 'toolBlade': return setState({ tool: s.tool === 'blade' ? 'select' : 'blade' });
+    case 'prevEdit': return jumpEdit(-1);
+    case 'nextEdit': return jumpEdit(1);
+    case 'zoomFit': return zoomFit();
+    case 'cut': copy(); return removeSelected();
+    case 'detachAudio': return detachSelected();
+    case 'shortcuts': return setState({ shortcutsOpen: true, playing: false });
     case 'split': return split();
     case 'delete': return removeSelected();
     case 'deleteLeft': return trimSide('left');
@@ -323,7 +385,7 @@ export function run(action: Action) {
     case 'export': return setState({ exportOpen: true, playing: false });
     case 'import': return void importMedia();
     case 'selectAll': return setState({ selection: s.project.clips.map((c) => c.id) });
-    case 'deselect': return setState({ selection: [] });
+    case 'deselect': return setState(s.tool === 'blade' ? { tool: 'select' } : { selection: [] });
     case 'frameBack': return seek(s.playhead - step);
     case 'frameFwd': return seek(s.playhead + step);
     case 'secBack': return seek(s.playhead - 1);

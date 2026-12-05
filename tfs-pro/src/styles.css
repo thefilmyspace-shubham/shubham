@@ -252,3 +252,26 @@ h2 { margin: 0; font: 600 15px var(--display); }
 .tr-mark { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 4px; background: #fff; color: #111; border: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; z-index: 3; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .tr-mark.selected { background: var(--yellow); }
 .tr-span { position: absolute; top: 3px; bottom: 3px; background: rgba(255, 255, 255, 0.14); border: 1px dashed rgba(255, 255, 255, 0.5); border-radius: 4px; pointer-events: none; z-index: 2; }
+
+/* Blade tool + shortcuts screen */
+.tl-body.blade .clip, .tl-body.blade .clip .handle { cursor: crosshair; }
+.blade-line { position: absolute; top: 26px; bottom: 0; width: 0; border-left: 2px dashed #ff4d5e; pointer-events: none; z-index: 6; }
+.blade-line.all { border-left-style: solid; }
+.modal.shortcuts { width: min(760px, 94vw); }
+.sc-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sc-top input[type='text'] { flex: 1; min-width: 160px; }
+.shortcuts .hint { margin: 0; color: var(--muted); font-size: 12px; }
+.sc-list { display: flex; flex-direction: column; gap: 12px; }
+.sc-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
+.sc-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr 28px; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; }
+.sc-row:nth-child(even) { background: var(--bg3); }
+.sc-row.rec { outline: 1px solid var(--accent); }
+.sc-keys { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sc-key { display: inline-flex; align-items: center; gap: 2px; }
+.sc-key .kbd { font-size: 12px; padding: 1px 6px; }
+.sc-key button, .sc-add, .sc-reset { border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 4px; padding: 0 5px; font-size: 14px; line-height: 20px; }
+.sc-key button:hover, .sc-add:hover, .sc-reset:hover:not(:disabled) { background: var(--bg4); color: var(--text); }
+.sc-add { border: 1px dashed var(--line); }
+.sc-reset:disabled { opacity: 0.25; cursor: default; }
+.sc-wait { color: var(--accent-text); font-size: 12px; animation: sc-blink 1s infinite; }
+@keyframes sc-blink { 50% { opacity: 0.4; } }

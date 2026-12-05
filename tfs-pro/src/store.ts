@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { Project, newProject } from './model/types';
 import { EditSettings, pruneTracks } from './model/timeline';
+import { DEFAULT_KEYS, KeySettings } from './lib/keymap';
 
 export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
 export type Layout = 'auto' | 'vertical' | 'classic';
@@ -41,6 +42,11 @@ export interface State {
   importing: { done: number; total: number } | null;
   /** Set when a transition mark is clicked, so Properties opens its Transition tab. */
   transitionFocus: number;
+  /** Timeline tool: select (move / trim) or blade (click a clip to cut it there). */
+  tool: 'select' | 'blade';
+  /** Keyboard shortcut preset and the user's changes. Saved on this computer. */
+  keys: KeySettings;
+  shortcutsOpen: boolean;
 }
 
 export interface MediaCache {
@@ -82,7 +88,20 @@ let state: State = {
   mediaCache: {},
   importing: null,
   transitionFocus: 0,
+  tool: 'select',
+  keys: loadKeys(),
+  shortcutsOpen: false,
 };
+
+function loadKeys(): KeySettings {
+  try {
+    const raw = localStorage.getItem('tfs.keys');
+    if (raw) return { ...DEFAULT_KEYS, ...JSON.parse(raw) };
+  } catch {
+    /* first run */
+  }
+  return { ...DEFAULT_KEYS };
+}
 
 function loadSizes(): UiSizes {
   try {
@@ -102,6 +121,7 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   const next = typeof patch === 'function' ? patch(state) : patch;
   state = { ...state, ...next };
   if (next.sizes) localStorage.setItem('tfs.sizes', JSON.stringify(state.sizes));
+  if (next.keys) localStorage.setItem('tfs.keys', JSON.stringify(state.keys));
   listeners.forEach((l) => l());
 }
 

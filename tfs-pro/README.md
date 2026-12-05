@@ -18,7 +18,7 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Keyframes | Scale, Position, Rotation, Opacity aur Volume pe ◆ keyframe (CapCut jaisa). Preview aur export dono mein animate. Timeline clip pe peele ◆ nishaan, click = wahan jao. |
 | Properties | Har slider ke saath number box (CapCut jaisa): Scale %, Position px, Rotation °, Opacity %, Speed ×, Volume dB, Text size px. Enter = apply, Esc = cancel, ↑/↓ = step (Shift = ×10). |
 | Timeline | Main track **Magnet** (gap nahi rehta, clips reorder hoti hain), **Snapping** (edges, playhead, markers), **Linkage** (video + uski alag audio saath chalti hai). Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap bante hain. Lock, hide, mute. Zoom (slider ya Ctrl+scroll). |
-| Edit | Split (Ctrl+B), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
+| Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
 | Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
 | Properties | Scale, position, rotation, opacity, speed (0.1× – 10×), volume. Text: content, size, colour, bold, background box, font. |
 | Text | 4 presets (Title, Subtitle, Caption box, Highlight). |
@@ -28,20 +28,23 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 
 Baaki saare features (color page, tracking, 3D, AI captions, Auto Edit, Telegram, co-editing, Android) plan ke hisaab se agle phases mein aayenge. UI mein unki jagah "Phase N" badge ke saath dikhti hai.
 
-## Shortcuts (CapCut default)
+## Shortcuts (TFS default: CapCut + C blade)
 
 | Key | Kaam | Key | Kaam |
 |---|---|---|---|
-| Space | Play / Pause | Ctrl+B | Split |
+| Space | Play / Pause | C / B | Blade tool: clip pe click = wahan cut (Shift+click = saare tracks) |
+| A / V | Select tool | Ctrl+B / Ctrl+K | Playhead pe cut |
 | Delete | Delete | Q / W | Left / right hissa delete |
+| ↑ / ↓ | Pichhla / agla cut | Shift+Z | Poori timeline fit |
 | M | Marker | N | Snapping on/off |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / Redo | Ctrl+S | Save |
 | Ctrl+E | Export | Ctrl+I | Import |
 | ← / → | 1 frame | Shift+← / → | 1 second |
 | Ctrl+= / Ctrl+- | Zoom | T | Text add |
-| Ctrl+C / Ctrl+V | Copy / Paste | Ctrl+A / Esc | Sab select / deselect |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / Cut / Paste | Ctrl+A / Esc | Sab select / deselect (Esc blade se bhi bahar) |
+| Ctrl+Shift+S | Audio alag karo | Ctrl+/ | Shortcuts screen |
 
-Saari shortcuts `src/lib/keymap.ts` mein ek map mein rakhi hain. Premiere aur DaVinci presets aur customise karne wali screen isi map ko padhegi aur likhegi.
+Header mein **Shortcuts** button: preset chuno (TFS, CapCut, Premiere Pro, DaVinci Resolve), kisi bhi kaam pe + dabake naya key lagao, × se hatao, ↺ se preset wala wapas. Badlaav is computer pe save rehte hain. Keys physical button se padhi jaati hain, isliye Caps Lock ya Hindi keyboard on hone par bhi chalti hain. Slider ya dropdown chhoone ke baad bhi shortcuts chalte hain; sirf text likhne wale box mein band rehte hain.
 
 ## Windows installer kaise milega
 
@@ -98,4 +101,3 @@ src-tauri/src/files.rs  save/open, auto-save (atomic write)
 ## Agla kaam (Phase 1 ke baaki hisse)
 
 - Client folders aur Home screen
-- Shortcut customisation screen

@@ -7,7 +7,8 @@ import { Properties } from './components/Properties';
 import { Timeline } from './components/Timeline';
 import { ExportDialog } from './components/ExportDialog';
 import { Resizer } from './components/Resizer';
-import { actionFor } from './lib/keymap';
+import { actionFor, effectiveMap } from './lib/keymap';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
 import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { listenProxyProgress, processMedia } from './lib/media';
@@ -33,15 +34,26 @@ function useGrid() {
   return { vertical, style, sizes };
 }
 
+/** Inputs where keys are typing, not shortcuts. Sliders, dropdowns and buttons don't count. */
+function isTyping(el: HTMLElement): boolean {
+  if (el.closest('textarea, [contenteditable="true"], [contenteditable=""]')) return true;
+  if (el.tagName !== 'INPUT') return false;
+  return !['range', 'checkbox', 'radio', 'button', 'color', 'submit', 'reset'].includes((el as HTMLInputElement).type);
+}
+
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (getState().exportOpen) return;
-      const action = actionFor(e);
+      if (isTyping(el)) return;
+      const s = getState();
+      if (s.exportOpen || s.shortcutsOpen) return;
+      const action = actionFor(e, effectiveMap(s.keys));
       if (!action) return;
       e.preventDefault();
+      // A focused slider, dropdown or button would otherwise also react to the key (Space clicks a button).
+      if (el !== document.body && el.matches('input, select, button')) el.blur();
+      if (e.repeat && !['frameBack', 'frameFwd', 'secBack', 'secFwd', 'zoomIn', 'zoomOut', 'undo', 'redo'].includes(action)) return;
       run(action);
     };
     window.addEventListener('keydown', onKey);
@@ -104,6 +116,7 @@ function useMediaWorker() {
 export default function App() {
   const { vertical, style } = useGrid();
   const exportOpen = useStore((s) => s.exportOpen);
+  const shortcutsOpen = useStore((s) => s.shortcutsOpen);
   const toast = useStore((s) => s.toast);
   const ghost = useStore((s) => s.dragGhost);
   useShortcuts();
@@ -133,6 +146,7 @@ export default function App() {
         <Timeline />
       </div>
       {exportOpen && <ExportDialog />}
+      {shortcutsOpen && <ShortcutsDialog />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {ghost && (
         <div className="ghost" style={{ left: ghost.x + 8, top: ghost.y + 8, backgroundImage: ghost.thumb ? `url(${ghost.thumb})` : undefined }}>

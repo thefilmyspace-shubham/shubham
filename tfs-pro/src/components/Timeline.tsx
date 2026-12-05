@@ -4,13 +4,14 @@ import { Clip, MediaItem, Project, Track } from '../model/types';
 import {
   clipDuration, clipEnd, kindFor, moveClip, projectDuration, snap, snapPoints, trimClip, withLinked,
 } from '../model/timeline';
-import { addMarker, addMediaItems, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
+import { addMarker, addMediaItems, bladeCut, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
+import { useKeyHint } from './ShortcutsDialog';
 import { importFiles } from '../lib/platform';
 import { requestPeaks, requestStrip, thumbOf } from '../lib/media';
 import { PEAKS_PER_SEC } from '../lib/platform';
 import { keyTimes } from '../model/keyframes';
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
-import { IconAxis, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
+import { IconAxis, IconBlade, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconPointer, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
 import { Resizer } from './Resizer';
 
 const HEAD = 132;
@@ -41,6 +42,13 @@ export function Timeline() {
   const body = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [snapAt, setSnapAt] = useState<number | null>(null);
+  const tool = useStore((s) => s.tool);
+  const hint = useKeyHint();
+  /** Blade tool: where a click would cut, and over which track (null = not over a clip). */
+  const [blade, setBlade] = useState<{ t: number; all: boolean } | null>(null);
+  useEffect(() => {
+    if (tool !== 'blade') setBlade(null);
+  }, [tool]);
   const duration = projectDuration(project);
   const width = Math.max((duration + 30) * zoom, 1200);
 
@@ -124,10 +132,23 @@ export function Timeline() {
     if (x > el.scrollLeft + visible - 60 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 60);
   }, [playhead, playing, zoom]);
 
+  /** Blade position under the pointer: on a frame, and pulled onto the playhead when close. */
+  const bladeTime = (clientX: number) => {
+    const s = getState();
+    let t = timeAt(clientX);
+    if (Math.abs(t - s.playhead) * s.zoom < 8) t = s.playhead;
+    return Math.round(t * s.project.fps) / s.project.fps;
+  };
+
   const startClipDrag = (e: React.PointerEvent, c: Clip, kind: 'move' | 'trim-l' | 'trim-r') => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const s = getState();
+    if (s.tool === 'blade') {
+      setState({ playing: false });
+      bladeCut(c.id, bladeTime(e.clientX), e.shiftKey);
+      return;
+    }
     const track = s.project.tracks.find((t) => t.id === c.trackId);
     let sel = s.selection;
     if (e.shiftKey || e.ctrlKey || e.metaKey) sel = sel.includes(c.id) ? sel.filter((x) => x !== c.id) : [...sel, c.id];
@@ -149,8 +170,8 @@ export function Timeline() {
   };
 
   const toggles: [keyof typeof settings, string, React.ReactNode, string][] = [
-    ['magnet', 'Magnet', <IconMagnet />, 'Main track gap-free (Ctrl+Shift+M)'],
-    ['snapping', 'Snapping', <IconSnap />, 'Edges chipakte hain (N)'],
+    ['magnet', 'Magnet', <IconMagnet />, hint('Main track gap-free', 'toggleMagnet')],
+    ['snapping', 'Snapping', <IconSnap />, hint('Edges chipakte hain', 'toggleSnap')],
     ['linkage', 'Linkage', <IconLink />, 'Linked video + audio saath chalte hain'],
     ['previewAxis', 'Preview axis', <IconAxis />, 'Preview mein centre lines'],
   ];
@@ -159,9 +180,17 @@ export function Timeline() {
     <section className="timeline" aria-label="Timeline" style={{ gridArea: 'tl' }}>
       <Resizer size="tlH" axis="y" sign={-1} min={150} max={600} label="Resize timeline height" style={{ top: -3 }} />
       <div className="tl-toolbar">
-        <button className="btn small" onClick={split} title="Split (Ctrl+B)"><span className="inline"><IconSplit /> Split</span></button>
-        <button className="btn small" onClick={removeSelected} disabled={!selection.length} title="Delete (Del)"><span className="inline"><IconTrash /> Delete</span></button>
-        <button className="btn small" onClick={addMarker} title="Marker (M)"><span className="inline"><IconMarker /> Marker</span></button>
+        <div className="seg" role="group" aria-label="Tool">
+          <button aria-pressed={tool === 'select'} title={hint('Select: clip chuno, khiskao, trim karo', 'toolSelect')} onClick={() => setState({ tool: 'select' })}>
+            <span className="inline"><IconPointer /> Select</span>
+          </button>
+          <button aria-pressed={tool === 'blade'} title={hint('Blade: clip pe click = wahan cut, Shift+click = saare tracks', 'toolBlade')} onClick={() => setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
+            <span className="inline"><IconBlade /> Blade</span>
+          </button>
+        </div>
+        <button className="btn small" onClick={split} title={hint('Playhead pe cut', 'split')}><span className="inline"><IconSplit /> Split</span></button>
+        <button className="btn small" onClick={removeSelected} disabled={!selection.length} title={hint('Delete', 'delete')}><span className="inline"><IconTrash /> Delete</span></button>
+        <button className="btn small" onClick={addMarker} title={hint('Marker', 'marker')}><span className="inline"><IconMarker /> Marker</span></button>
         <button className="btn small" disabled title="Phase 2">Auto Beats</button>
         <button className="btn small" disabled title="Phase 2">Auto Captions</button>
         <span className="sep" />
@@ -187,7 +216,13 @@ export function Timeline() {
       </div>
       <div
         ref={body}
-        className="tl-body"
+        className={`tl-body${tool === 'blade' ? ' blade' : ''}`}
+        onPointerMove={(e) => {
+          if (tool !== 'blade') return;
+          const onClip = (e.target as HTMLElement).closest('.clip');
+          setBlade(onClip ? { t: bladeTime(e.clientX), all: e.shiftKey } : null);
+        }}
+        onPointerLeave={() => setBlade(null)}
         onWheel={(e) => {
           if (!(e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
@@ -246,6 +281,7 @@ export function Timeline() {
           ))}
           <Playhead zoom={zoom} />
           {snapAt !== null && <div className="snap-line" style={{ left: HEAD + snapAt * zoom }} />}
+          {blade && <div className={`blade-line${blade.all ? ' all' : ''}`} style={{ left: HEAD + blade.t * zoom }} />}
         </div>
       </div>
     </section>

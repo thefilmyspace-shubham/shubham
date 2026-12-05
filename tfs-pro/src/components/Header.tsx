@@ -1,6 +1,7 @@
 import { commit, DEFAULT_SIZES, redo, setState, undo, useStore } from '../store';
 import { newBlankProject, open, save } from '../actions';
-import { IconRedo, IconUndo } from './Icons';
+import { IconKeyboard, IconRedo, IconUndo } from './Icons';
+import { useKeyHint } from './ShortcutsDialog';
 import { isDesktop } from '../lib/platform';
 
 const LAYOUTS = [['auto', 'Auto'], ['vertical', 'Vertical'], ['classic', 'Classic']] as const;
@@ -11,6 +12,7 @@ export function Header() {
   const layout = useStore((s) => s.layout);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
+  const hint = useKeyHint();
   return (
     <header className="header">
       <div className="brand">TFS <span>Pro</span></div>
@@ -33,9 +35,12 @@ export function Header() {
         <button className="btn small" onClick={() => void save()}>Save</button>
       </div>
       <div className="inline">
-        <button className="btn icon" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><IconUndo /></button>
-        <button className="btn icon" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}><IconRedo /></button>
+        <button className="btn icon" aria-label="Undo" title={hint('Undo', 'undo')} disabled={!canUndo} onClick={undo}><IconUndo /></button>
+        <button className="btn icon" aria-label="Redo" title={hint('Redo', 'redo')} disabled={!canRedo} onClick={redo}><IconRedo /></button>
       </div>
+      <button className="btn small" title={hint('Keyboard shortcuts dekho / badlo', 'shortcuts')} onClick={() => setState({ shortcutsOpen: true, playing: false })}>
+        <span className="inline"><IconKeyboard /> Shortcuts</span>
+      </button>
       <div className="spacer" />
       <span style={{ color: 'var(--muted)' }}>Layout</span>
       <div className="seg" role="group" aria-label="Layout">

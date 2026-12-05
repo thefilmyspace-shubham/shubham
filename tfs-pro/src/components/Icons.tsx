@@ -43,3 +43,12 @@ export const IconLink = () => (
 export const IconAxis = () => (
   <svg {...P}><rect x="2" y="2" width="12" height="12" rx="1" /><path d="M8 2v12M2 8h12" /></svg>
 );
+export const IconPointer = () => (
+  <svg {...P}><path d="M3.5 2l9 5.5-4 1 2.5 4.5-1.8 1-2.5-4.5-3.2 3z" /></svg>
+);
+export const IconBlade = () => (
+  <svg {...P}><path d="M2.5 13.5L11 5l1.5-3 1.5 1.5-3 1.5" /><path d="M5 11l-1.5-1.5M9.5 3.5l3 3" /></svg>
+);
+export const IconKeyboard = () => (
+  <svg {...P}><path d="M1.5 4h13v8h-13z" /><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M5 9.5h6" /></svg>
+);
