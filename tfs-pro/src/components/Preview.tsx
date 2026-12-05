@@ -7,6 +7,7 @@ import { seek, togglePlay } from '../actions';
 import { fmtTime } from '../lib/time';
 import { IconPause, IconPlay } from './Icons';
 import { previewUrl, waitingForProxy } from '../lib/media';
+import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -75,10 +76,10 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
 
   useEffect(() => {
     const el = ref.current;
-    if (el) syncElement(el, c, playhead, playing, track.muted ? 0 : c.volume);
+    if (el) syncElement(el, c, playhead, playing, track.muted ? 0 : valueAt(c, 'volume', playhead));
   });
 
-  const t = c.transform;
+  const t = transformAt(c, playhead);
   const base = {
     left: `calc(50% + ${t.x * 100}%)`,
     top: `calc(50% + ${t.y * 100}%)`,
@@ -136,7 +137,7 @@ function AudioClip({ c, m, muted }: { c: Clip; m: MediaItem; muted: boolean }) {
   const playing = useStore((s) => s.playing);
   useEffect(() => {
     const el = ref.current;
-    if (el) syncElement(el, c, playhead, playing, muted ? 0 : c.volume);
+    if (el) syncElement(el, c, playhead, playing, muted ? 0 : valueAt(c, 'volume', playhead));
   });
   if (!m.url || waitingForProxy(m, cache)) return null;
   const url = previewUrl(m, cache);
@@ -173,8 +174,9 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         if (!s.selection.includes(id)) setState({ selection: [id] });
         if (!stage.current) return;
         const c = s.project.clips.find((x) => x.id === id)!;
+        const t = transformAt(c, s.playhead);
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { id, x: e.clientX, y: e.clientY, ox: c.transform.x, oy: c.transform.y, before: s.project };
+        drag.current = { id, x: e.clientX, y: e.clientY, ox: t.x, oy: t.y, before: s.project };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
@@ -184,10 +186,12 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         let y = d.oy + (e.clientY - d.y) / r.height;
         if (Math.abs(x) < 0.01) x = 0;
         if (Math.abs(y) < 0.01) y = 0;
-        const p = getState().project;
-        setState({
-          project: { ...p, clips: p.clips.map((c) => (c.id === d.id ? { ...c, transform: { ...c.transform, x, y } } : c)) },
-        });
+        // Start from the clip before the drag so a keyframe is added once, not on every move.
+        const s = getState();
+        const p = s.project;
+        const from = d.before.clips.find((c) => c.id === d.id)!;
+        const moved = setValueAt(setValueAt(from, 'x', s.playhead, x), 'y', s.playhead, y);
+        setState({ project: { ...p, clips: p.clips.map((c) => (c.id === d.id ? moved : c)) } });
       }}
       onPointerUp={() => {
         const d = drag.current;

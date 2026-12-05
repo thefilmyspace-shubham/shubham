@@ -18,6 +18,8 @@ export interface MediaItem {
   thumb?: string;
   /** Preview plays a 720p H.264 proxy (HEVC, 10-bit, 4K…). Export always uses the original file. */
   needsProxy?: boolean;
+  /** The webview can play the original (8-bit H.264) while its proxy is being made. */
+  playable?: boolean;
 }
 
 export type TrackKind = 'video' | 'audio' | 'text';
@@ -67,9 +69,18 @@ export interface Clip {
   volume: number;
   transform: Transform;
   text?: TextStyle;
+  /** Animated properties. Keyframe times are in source seconds (clip.in..clip.out), so they stay on the same frame when the clip is trimmed or split. */
+  keyframes?: Keyframes;
   /** Clips that share a link id move, trim and delete together (Linkage). */
   linkId?: string;
 }
+
+export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume';
+export interface Keyframe {
+  t: number;
+  v: number;
+}
+export type Keyframes = Partial<Record<KfProp, Keyframe[]>>;
 
 export interface Marker {
   id: string;

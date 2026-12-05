@@ -1,0 +1,146 @@
+// Keyframes (CapCut style): a property with keyframes is animated, linear between them, held before the first and after the last.
+import { Clip, KfProp, Keyframe, Transform } from './types';
+import { FRAME } from './timeline';
+
+export const KF_PROPS: KfProp[] = ['scale', 'x', 'y', 'rotation', 'opacity', 'volume'];
+
+/** Source time shown at timeline time T. */
+export const srcTime = (c: Clip, T: number) => c.in + (T - c.start) * c.speed;
+/** Timeline time of source time t. */
+export const timelineTime = (c: Clip, t: number) => c.start + (t - c.in) / c.speed;
+
+export function keys(c: Clip, prop: KfProp): Keyframe[] {
+  return c.keyframes?.[prop] ?? [];
+}
+
+export function isAnimated(c: Clip, prop: KfProp): boolean {
+  return keys(c, prop).length > 0;
+}
+
+function baseValue(c: Clip, prop: KfProp): number {
+  return prop === 'volume' ? c.volume : c.transform[prop];
+}
+
+/** Linear interpolation over sorted keyframes at source time t. */
+export function interp(ks: Keyframe[], t: number): number {
+  if (t <= ks[0].t) return ks[0].v;
+  for (let i = 1; i < ks.length; i++) {
+    const a = ks[i - 1];
+    const b = ks[i];
+    if (t < b.t) return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t);
+  }
+  return ks[ks.length - 1].v;
+}
+
+export function valueAt(c: Clip, prop: KfProp, T: number): number {
+  const ks = keys(c, prop);
+  return ks.length ? interp(ks, srcTime(c, T)) : baseValue(c, prop);
+}
+
+export function transformAt(c: Clip, T: number): Transform {
+  if (!c.keyframes) return c.transform;
+  return {
+    scale: valueAt(c, 'scale', T),
+    x: valueAt(c, 'x', T),
+    y: valueAt(c, 'y', T),
+    rotation: valueAt(c, 'rotation', T),
+    opacity: valueAt(c, 'opacity', T),
+  };
+}
+
+/** Half a frame in source time: how close the playhead must be to "sit on" a keyframe. */
+const near = (c: Clip) => (FRAME / 2) * c.speed + 1e-6;
+const clampSrc = (c: Clip, t: number) => Math.min(c.out, Math.max(c.in, t));
+
+/** Index of the keyframe under the playhead, or -1. */
+export function keyAt(c: Clip, prop: KfProp, T: number): number {
+  const t = srcTime(c, T);
+  return keys(c, prop).findIndex((k) => Math.abs(k.t - t) <= near(c));
+}
+
+function withKeys(c: Clip, prop: KfProp, ks: Keyframe[]): Clip {
+  const next = { ...c.keyframes, [prop]: ks.sort((a, b) => a.t - b.t) };
+  if (!ks.length) delete next[prop];
+  return { ...c, keyframes: Object.keys(next).length ? next : undefined };
+}
+
+function withBase(c: Clip, prop: KfProp, v: number): Clip {
+  return prop === 'volume' ? { ...c, volume: v } : { ...c, transform: { ...c.transform, [prop]: v } };
+}
+
+/**
+ * Set a property at the playhead. Animated properties get (or update) a keyframe there, like CapCut;
+ * a property without keyframes just changes.
+ */
+export function setValueAt(c: Clip, prop: KfProp, T: number, v: number): Clip {
+  const ks = keys(c, prop);
+  if (!ks.length) return withBase(c, prop, v);
+  const i = keyAt(c, prop, T);
+  const next = ks.map((k) => ({ ...k }));
+  if (i >= 0) next[i].v = v;
+  else next.push({ t: clampSrc(c, srcTime(c, T)), v });
+  return withKeys(c, prop, next);
+}
+
+/** The diamond button: add a keyframe at the playhead with the current value, or remove the one there. */
+export function toggleKey(c: Clip, prop: KfProp, T: number): Clip {
+  const ks = keys(c, prop);
+  const i = keyAt(c, prop, T);
+  if (i >= 0) {
+    // Removing the last keyframe keeps the value it had.
+    const v = ks[i].v;
+    const rest = ks.filter((_, j) => j !== i);
+    const out = withKeys(c, prop, rest);
+    return rest.length ? out : withBase(out, prop, v);
+  }
+  return withKeys(c, prop, [...ks.map((k) => ({ ...k })), { t: clampSrc(c, srcTime(c, T)), v: valueAt(c, prop, T) }]);
+}
+
+/** Timeline times of every keyframe inside the visible part of the clip (any property), sorted, no duplicates. */
+export function keyTimes(c: Clip, props: KfProp[] = KF_PROPS): number[] {
+  const out: number[] = [];
+  for (const p of props)
+    for (const k of keys(c, p)) {
+      if (k.t < c.in - 1e-6 || k.t > c.out + 1e-6) continue;
+      const T = timelineTime(c, k.t);
+      if (!out.some((x) => Math.abs(x - T) < FRAME / 2)) out.push(T);
+    }
+  return out.sort((a, b) => a - b);
+}
+
+/** Drop every keyframe of these properties. */
+export function clearKeys(c: Clip, props: KfProp[]): Clip {
+  let out = c;
+  for (const p of props) if (isAnimated(out, p)) out = withKeys(withBase(out, p, valueAt(out, p, out.start)), p, []);
+  return out;
+}
+
+const n = (v: number) => (Math.round(v * 1e6) / 1e6).toString();
+
+/**
+ * FFmpeg expression for a property: `tv` is the time variable as FFmpeg sees it,
+ * `offset` is the timeline time where that variable is 0 (so local time = tv - offset).
+ * `k` scales the value (e.g. frame width for x).
+ */
+export function ffExpr(c: Clip, prop: KfProp, tv: string, offset = 0, k = 1): string {
+  const ks = keys(c, prop);
+  if (!ks.length) return n(baseValue(c, prop) * k);
+  // Keyframe times on the clip's own timeline clock.
+  const pts = ks.map((x) => ({ T: timelineTime(c, x.t) - c.start, v: x.v * k }));
+  const T = offset ? `(${tv}-${n(offset)})` : tv;
+  let e = n(pts[pts.length - 1].v);
+  for (let i = pts.length - 1; i >= 1; i--) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const seg = b.T - a.T > 1e-9 ? `${n(a.v)}+${n(b.v - a.v)}*(${T}-${n(a.T)})/${n(b.T - a.T)}` : n(b.v);
+    e = `if(lt(${T},${n(b.T)}),${seg},${e})`;
+  }
+  return `if(lt(${T},${n(pts[0].T)}),${n(pts[0].v)},${e})`;
+}
+
+/** Min and max a property reaches (for sizing FFmpeg canvases). */
+export function range(c: Clip, prop: KfProp): [number, number] {
+  const vs = keys(c, prop).map((k) => k.v);
+  if (!vs.length) vs.push(baseValue(c, prop));
+  return [Math.min(...vs), Math.max(...vs)];
+}

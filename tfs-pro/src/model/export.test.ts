@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { MediaItem, newProject } from './types';
 import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip } from './timeline';
 import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
+import { setValueAt, toggleKey } from './keyframes';
+import { Clip } from './types';
 
 const S = { magnet: true, snapping: true, linkage: true };
 const settings: ExportSettings = { width: 540, height: 960, fps: 30, codec: 'h264', quality: 18, audioKbps: 320, loudness: true };
@@ -116,5 +118,48 @@ describe.skipIf(!hasFfmpeg)('ffmpeg render', () => {
     const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', out], { encoding: 'utf8' }));
     expect(Math.abs(Number(probe.format.duration) - job.duration)).toBeLessThan(0.1);
     expect(probe.streams.find((x: { codec_type: string }) => x.codec_type === 'video').height).toBe(960);
+  }, 60000);
+});
+
+describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
+  it('renders animated opacity, scale, rotation, position, text and volume', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-kf-'));
+    const clipA = join(dir, 'a.mp4');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=1080x1920:r=30:d=3', '-f', 'lavfi', '-i', 'sine=d=3', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clipA]);
+    const media: MediaItem[] = [{ id: 'a', name: 'a', kind: 'video', path: clipA, url: '', duration: 3, width: 1080, height: 1920, fps: 30, hasAudio: true }];
+    let p = { ...newProject(), media };
+    const r = addMedia(p, media[0], 0, S);
+    p = r.project;
+    const anim = (c: Clip) => {
+      // Fade in 0 -> 2 s, zoom 50% -> 100%, rotate, slide, volume up.
+      c = setValueAt(toggleKey(c, 'opacity', 0), 'opacity', 0, 0);
+      c = setValueAt(toggleKey(c, 'opacity', 2), 'opacity', 2, 1);
+      c = setValueAt(toggleKey(c, 'scale', 0), 'scale', 0, 0.5);
+      c = setValueAt(toggleKey(c, 'scale', 2), 'scale', 2, 1);
+      c = setValueAt(toggleKey(c, 'rotation', 0), 'rotation', 2, 20);
+      c = setValueAt(toggleKey(c, 'x', 0), 'x', 1, 0.1);
+      c = setValueAt(toggleKey(c, 'volume', 0), 'volume', 0, 0.2);
+      return setValueAt(toggleKey(c, 'volume', 2), 'volume', 2, 1);
+    };
+    p = { ...p, clips: p.clips.map((c) => (c.id === r.clipId ? anim(c) : c)) };
+    const t = addText(p, 0, 'Zoom');
+    p = { ...t.project, clips: t.project.clips.map((c) => (c.id === t.clipId ? anim(c) : c)) };
+
+    const job = buildExport(p, settings);
+    expect(job.filter).toContain("eval=frame");
+    expect(job.filter).toContain('sendcmd=f=t');
+    writeFileSync(join(dir, 'graph.txt'), job.filter);
+    job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
+    placeFonts(job, dir);
+    const out = join(dir, `out.${job.extension}`);
+    const run = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr.split('\n').filter((l) => l && !/deprecated/i.test(l)).join('\n')).toBe('');
+    // Average brightness of the whole frame: the white clip fades in and grows, so it must rise.
+    const luma = (at: number) =>
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', out, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])[0];
+    const [a, b, c] = [luma(0.1), luma(1), luma(2.5)];
+    expect(a).toBeLessThan(20);
+    expect(b).toBeGreaterThan(a + 20);
+    expect(c).toBeGreaterThan(b + 20);
   }, 60000);
 });

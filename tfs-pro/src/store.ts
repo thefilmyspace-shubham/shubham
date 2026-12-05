@@ -37,6 +37,8 @@ export interface State {
   dragGhost: { name: string; thumb?: string; x: number; y: number } | null;
   /** Per media id: thumbnail and preview proxy. Kept out of the project so it never enters undo. */
   mediaCache: Record<string, MediaCache>;
+  /** Files being imported: total 0 = still reading folders. */
+  importing: { done: number; total: number } | null;
 }
 
 export interface MediaCache {
@@ -70,6 +72,7 @@ let state: State = {
   exportOpen: false,
   dragGhost: null,
   mediaCache: {},
+  importing: null,
 };
 
 function loadSizes(): UiSizes {

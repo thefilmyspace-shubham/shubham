@@ -1,6 +1,7 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { Clip, MediaItem, Project } from './types';
+import { Clip, KfProp, MediaItem, Project } from './types';
+import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
@@ -112,6 +113,17 @@ function fitSize(m: MediaItem, W: number, H: number, scale: number) {
   return { w: even(w * k), h: even(h * k) };
 }
 
+/** sendcmd script: the opacity for every frame of the clip (local time). */
+function opacityCommands(c: Clip, fps: number, target: string): string {
+  const len = clipDuration(c);
+  const lines: string[] = [];
+  for (let i = 0; i / fps <= len + 1e-9; i++) {
+    const v = Math.min(1, Math.max(0, valueAt(c, 'opacity', c.start + i / fps)));
+    lines.push(`${f(i / fps)} ${target} aa ${f(v)};`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   const D = projectDuration(p);
   if (D <= 0) throw new Error('Timeline khaali hai: export ke liye kam se kam ek clip chahiye.');
@@ -158,20 +170,24 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
       const E = f(clipEnd(c));
       const tr = c.transform;
       const out = `v${n++}`;
+      const anim = (prop: KfProp) => isAnimated(c, prop);
       if (c.text) {
-        const px = Math.round(c.text.size * H * tr.scale);
+        // Wrap at the largest size the text reaches so it never runs off the frame.
+        const px = Math.round(c.text.size * H * (anim('scale') ? range(c, 'scale')[1] : tr.scale));
         const idx = textFiles.push(wrapText(c.text.text, px, W)) - 1;
         const sample = [...new Set(c.text.text.replace(/\s/g, ''))].sort().join('');
         const opts = [
           `textfile=t${idx}.txt`,
           'expansion=none',
           `fontfile=f${fontIndex({ families: fontFamilies(c.text.text, c.text.font), bold: c.text.bold, sample })}.font`,
-          `fontsize=${px}`,
+          anim('scale') ? `fontsize='max(1,${f(c.text.size * H)}*(${ffExpr(c, 'scale', 't', c.start)}))'` : `fontsize=${px}`,
           'text_align=C',
           `line_spacing=${Math.round(px * 0.15)}`,
-          `fontcolor=${c.text.color}@${f(tr.opacity)}`,
-          `x=(w-text_w)/2+${f(tr.x * W)}`,
-          `y=(h-text_h)/2+${f(tr.y * H)}`,
+          anim('opacity')
+            ? `fontcolor=${c.text.color}:alpha='clip(${ffExpr(c, 'opacity', 't', c.start)},0,1)'`
+            : `fontcolor=${c.text.color}@${f(tr.opacity)}`,
+          anim('x') ? `x='(w-text_w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `x=(w-text_w)/2+${f(tr.x * W)}`,
+          anim('y') ? `y='(h-text_h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `y=(h-text_h)/2+${f(tr.y * H)}`,
           `enable='between(t,${S},${E})'`,
         ];
         if (c.text.background) opts.push('box=1', `boxcolor=${c.text.background}`, `boxborderw=${Math.round(H * 0.01)}`);
@@ -182,20 +198,40 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
       const m = mediaOf(c);
       if (!m || m.kind === 'audio') continue;
       const k = addInput(c, m);
-      const size = fitSize(m, W, H, tr.scale);
+      // Animated scale: render once at the largest size, then shrink per frame at the end of the chain.
+      const smax = Math.max(0.01, range(c, 'scale')[1]);
+      const size = fitSize(m, W, H, anim('scale') ? smax : tr.scale);
       const chain = [
         m.kind === 'image' ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
         `fps=${s.fps}`,
         `scale=${size.w}:${size.h}:flags=lanczos`,
         'format=yuva444p',
       ];
-      if (tr.rotation) chain.push(`rotate=${f((tr.rotation * Math.PI) / 180)}:c=none:ow=rotw(${f((tr.rotation * Math.PI) / 180)}):oh=roth(${f((tr.rotation * Math.PI) / 180)})`);
-      if (tr.opacity < 1) chain.push(`colorchannelmixer=aa=${f(tr.opacity)}`);
+      let cw = size.w;
+      let ch = size.h;
+      if (anim('rotation')) {
+        // A square canvas big enough for any angle; the empty corners stay transparent.
+        cw = ch = even(Math.hypot(size.w, size.h));
+        chain.push(`rotate=a='(${ffExpr(c, 'rotation', 't')})*PI/180':c=black@0:ow=${cw}:oh=${ch}`);
+      } else if (tr.rotation) {
+        const r = f((tr.rotation * Math.PI) / 180);
+        chain.push(`rotate=${r}:c=black@0:ow=rotw(${r}):oh=roth(${r})`);
+      }
+      if (anim('opacity')) {
+        // colorchannelmixer has no time expressions: feed it one value per frame.
+        const name = `colorchannelmixer@op${n}`;
+        const idx = textFiles.push(opacityCommands(c, s.fps, name)) - 1;
+        chain.push(`sendcmd=f=t${idx}.txt`, `${name}=aa=${f(Math.min(1, Math.max(0, valueAt(c, 'opacity', c.start))))}`);
+      } else if (tr.opacity < 1) chain.push(`colorchannelmixer=aa=${f(tr.opacity)}`);
+      if (anim('scale')) {
+        const k2 = `max(0.001,${ffExpr(c, 'scale', 't')})/${f(smax)}`;
+        chain.push(`scale=w='max(2,trunc(${cw}*${k2}/2)*2)':h='max(2,trunc(${ch}*${k2}/2)*2)':eval=frame`);
+      }
       chain.push(`setpts=PTS+${S}/TB`);
       graph.push(`[${k}:v]${chain.join(',')}[c${out}]`);
-      graph.push(
-        `[${base}][c${out}]overlay=x=(W-w)/2+${f(tr.x * W)}:y=(H-h)/2+${f(tr.y * H)}:eof_action=pass:enable='between(t,${S},${E})'[${out}]`,
-      );
+      const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
+      const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
+      graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
       base = out;
     }
   }
@@ -206,13 +242,14 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   for (const c of p.clips) {
     const m = mediaOf(c);
     const track = trackOf(c);
-    if (!m || track.muted || c.volume <= 0 || track.kind === 'text') continue;
+    if (!m || track.muted || (c.volume <= 0 && !isAnimated(c, 'volume')) || track.kind === 'text') continue;
     if (m.kind === 'image' || (m.kind === 'video' && !m.hasAudio)) continue;
     if (m.kind === 'video' && track.hidden) continue;
     const k = addInput(c, m);
     const delay = Math.round(c.start * 1000);
     const chain = ['asetpts=PTS-STARTPTS', 'aresample=48000', ...atempoChain(c.speed)];
-    if (c.volume !== 1) chain.push(`volume=${f(c.volume)}`);
+    if (isAnimated(c, 'volume')) chain.push(`volume='max(0,${ffExpr(c, 'volume', 't')})':eval=frame`);
+    else if (c.volume !== 1) chain.push(`volume=${f(c.volume)}`);
     chain.push(`adelay=${delay}:all=1`);
     const label = `a${a++}`;
     graph.push(`[${k}:a]${chain.join(',')}[${label}]`);

@@ -176,11 +176,24 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
     let report = |pct: f64| {
         let _ = app.emit("proxy-progress", ProxyProgress { path: path.clone(), pct });
     };
+    // DJI cameras record a small H.264 copy next to each clip (same name, .LRF). Re-using it takes a second.
+    let mut result = Err(String::new());
+    if let Some(lrf) = dji_lrf(Path::new(&path)) {
+        let ok = probe_media(app.clone(), lrf.to_string_lossy().to_string())
+            .map(|p| p.codec == "h264" && (p.pix_fmt == "yuv420p" || p.pix_fmt == "yuvj420p") && (duration <= 0.0 || (p.duration - duration).abs() < 1.0))
+            .unwrap_or(false);
+        if ok {
+            result = remux_proxy(&ff, &lrf, &tmp);
+        }
+    }
     let enc = proxy_encoder(&ff);
-    let mut result = encode_proxy(&ff, Path::new(&path), &tmp, enc, duration, &report);
-    if result.is_err() && enc != "libx264" {
-        // GPU busy or driver trouble: the CPU encoder always works.
-        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", duration, &report);
+    if result.is_err() {
+        // GPU decode (NVIDIA / Intel / AMD, picked by FFmpeg) + GPU encode: several times faster than CPU for HEVC 10-bit.
+        result = encode_proxy(&ff, Path::new(&path), &tmp, enc, true, duration, &report);
+    }
+    if result.is_err() {
+        // Driver trouble or GPU busy: plain CPU always works.
+        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", false, duration, &report);
     }
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
@@ -194,19 +207,42 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
     Ok(out.to_string_lossy().to_string())
 }
 
+/// The DJI low-resolution copy of a clip, if the camera wrote one.
+fn dji_lrf(path: &Path) -> Option<PathBuf> {
+    ["LRF", "lrf"].iter().map(|e| path.with_extension(e)).find(|p| p.is_file())
+}
+
+/// Copy the video as is (already light H.264) into an .mp4 the webview can open.
+fn remux_proxy(ff: &Path, input: &Path, tmp: &Path) -> Result<(), String> {
+    let out = command(ff)
+        .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+        .arg(input)
+        .args(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4"])
+        .arg(tmp)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).to_string()) }
+}
+
 /// One proxy encode: short side 720 px, 8-bit 4:2:0 H.264 (every webview decodes it), keyframe every 0.5 s for fast scrubbing.
-fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, duration: f64, report: &dyn Fn(f64)) -> Result<(), String> {
+fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, hw_decode: bool, duration: f64, report: &dyn Fn(f64)) -> Result<(), String> {
     let quality: &[&str] = match enc {
-        "libx264" => &["-preset", "veryfast", "-crf", "23"],
-        "h264_nvenc" => &["-preset", "p4", "-rc", "vbr", "-cq", "25", "-b:v", "0"],
-        "h264_qsv" => &["-global_quality", "25"],
-        _ => &["-quality", "speed", "-rc", "cqp", "-qp_i", "24", "-qp_p", "26"],
+        "libx264" => &["-preset", "superfast", "-crf", "24"],
+        "h264_nvenc" => &["-preset", "p1", "-rc", "vbr", "-cq", "26", "-b:v", "0"],
+        "h264_qsv" => &["-preset", "veryfast", "-global_quality", "26"],
+        _ => &["-quality", "speed", "-rc", "cqp", "-qp_i", "25", "-qp_p", "27"],
     };
-    let mut child = command(ff)
-        .args(["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-i"])
+    let mut cmd = command(ff);
+    cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1"]);
+    if hw_decode {
+        cmd.args(["-hwaccel", "auto"]);
+    }
+    let mut child = cmd
+        .arg("-i")
         .arg(input)
         .args(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"])
-        .args(["-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',format=yuv420p", "-c:v", enc])
+        .args(["-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)':flags=fast_bilinear,format=yuv420p", "-c:v", enc])
         .args(quality)
         .args(["-g", "15", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", "-f", "mp4"])
         .arg(tmp)
@@ -246,6 +282,41 @@ fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, duration: f64, r
     } else {
         Err(err.lines().last().unwrap_or("proxy fail").to_string())
     }
+}
+
+/// A small JPEG of one frame (about a third in, at most 1.5 s), as a data: URL. Works for every codec FFmpeg reads,
+/// so HEVC / 10-bit clips get a thumbnail long before their proxy is ready.
+#[tauri::command(async)]
+pub fn make_thumb(app: AppHandle, path: String, duration: f64) -> Result<String, String> {
+    let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
+    let at = if duration > 0.0 { (duration / 3.0).min(1.5) } else { 0.0 };
+    let out = command(&ff)
+        .args(["-hide_banner", "-loglevel", "error", "-ss", &format!("{at:.3}"), "-i"])
+        .arg(&path)
+        .args(["-frames:v", "1", "-vf", "scale='if(gt(iw,ih),320,-2)':'if(gt(iw,ih),-2,320)',format=yuvj420p", "-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("thumb fail").to_string());
+    }
+    Ok(format!("data:image/jpeg;base64,{}", base64(&out.stdout)))
+}
+
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= c.len() {
+                s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                s.push('=');
+            }
+        }
+    }
+    s
 }
 
 /// Extensions TFS Pro can import.
@@ -571,13 +642,33 @@ mod tests {
         }
         let out = dir.join("proxy.mp4");
         let seen = std::sync::Mutex::new(Vec::new());
-        encode_proxy(ff, &src, &out, "libx264", 1.0, &|p| seen.lock().unwrap().push(p)).unwrap();
+        encode_proxy(ff, &src, &out, "libx264", true, 1.0, &|p| seen.lock().unwrap().push(p)).unwrap();
         let probe = command(Path::new("ffprobe"))
             .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0"])
             .arg(&out)
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "h264,720,1280,yuv420p");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encodes_base64() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn finds_dji_low_res_copy() {
+        let dir = std::env::temp_dir().join(format!("tfs-lrf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let clip = dir.join("DJI_0571_D.MP4");
+        std::fs::write(&clip, b"").unwrap();
+        assert_eq!(dji_lrf(&clip), None);
+        std::fs::write(dir.join("DJI_0571_D.LRF"), b"").unwrap();
+        assert_eq!(dji_lrf(&clip), Some(dir.join("DJI_0571_D.LRF")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

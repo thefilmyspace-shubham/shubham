@@ -318,10 +318,13 @@ export function separateAudio(p: Project, id: string): Project {
   if (!c || !m || m.kind !== 'video' || !m.hasAudio || c.volume === 0) return p;
   const linkId = c.linkId ?? uid('lnk');
   const { project, trackId } = freeTrack(p, 'audio', c.start, clipEnd(c), []);
-  const audio: Clip = { ...c, id: uid('clip'), trackId, linkId, transform: defaultTransform() };
+  // Volume keyframes move to the audio clip; picture keyframes stay on the video.
+  const { volume: volKeys, ...picture } = c.keyframes ?? {};
+  const audio: Clip = { ...c, id: uid('clip'), trackId, linkId, transform: defaultTransform(), keyframes: volKeys ? { volume: volKeys } : undefined };
+  const video = (x: Clip): Clip => ({ ...x, linkId, volume: 0, keyframes: Object.keys(picture).length ? picture : undefined });
   return {
     ...project,
-    clips: [...project.clips.map((x) => (x.id === id ? { ...x, linkId, volume: 0 } : x)), audio],
+    clips: [...project.clips.map((x) => (x.id === id ? video(x) : x)), audio],
   };
 }
 

@@ -126,6 +126,7 @@ function makeItem(name: string, path: string, url: string, kind: MediaKind, prob
     fps: probe.fps || 30,
     hasAudio: probe.has_audio ?? kind !== 'image',
     needsProxy: kind === 'video' && needsProxy(probe),
+    playable: kind === 'video' && probe.codec === 'h264' && /^yuvj?420p$/.test(probe.pix_fmt ?? ''),
   };
 }
 
@@ -143,52 +144,67 @@ async function pool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): 
   return out;
 }
 
+/** Import progress: how many files are ready out of how many. */
+export type ImportProgress = (done: number, total: number) => void;
+
 const MEDIA_FILTER = [{ name: 'Media', extensions: [...VIDEO, ...AUDIO, ...IMAGE, ...VIDEO.map((x) => x.toUpperCase())] }];
 
 /** Ask for files and return them as media items. */
-export async function pickMedia(): Promise<MediaItem[]> {
+export async function pickMedia(progress?: ImportProgress): Promise<MediaItem[]> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const picked = await open({ multiple: true, filters: MEDIA_FILTER });
+    const picked = await open({ multiple: true, filters: MEDIA_FILTER, title: 'Files chuno (Ctrl+A = sab, Ctrl/Shift = kai)' });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
-    return importPaths(paths);
+    return importPaths(paths, progress);
   }
-  return pickBrowser(false);
+  return pickBrowser(false, progress);
 }
 
 /** Ask for one or more folders and import every media file inside (sub-folders too). */
-export async function pickFolder(): Promise<MediaItem[]> {
+export async function pickFolder(progress?: ImportProgress): Promise<MediaItem[]> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const picked = await open({ directory: true, multiple: true });
+    // Windows shows only sub-folders here, never files: that is normal.
+    const picked = await open({ directory: true, multiple: true, title: 'Folder chuno — files yahan nahi dikhti, bas folder pe click karke "Select Folder" dabao' });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
-    return importPaths(paths);
+    return importPaths(paths, progress);
   }
-  return pickBrowser(true);
+  return pickBrowser(true, progress);
 }
 
-function pickBrowser(folder: boolean): Promise<MediaItem[]> {
+function pickBrowser(folder: boolean, progress?: ImportProgress): Promise<MediaItem[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
     if (folder) input.setAttribute('webkitdirectory', '');
     else input.accept = 'video/*,audio/*,image/*';
-    input.onchange = async () => resolve(await importFiles(Array.from(input.files ?? [])));
+    input.onchange = async () => resolve(await importFiles(Array.from(input.files ?? []), progress));
     input.click();
   });
 }
 
 /** Desktop: files and folders (expanded) are probed in parallel with ffprobe. Thumbnails and proxies come later. */
-export async function importPaths(paths: string[]): Promise<MediaItem[]> {
+export async function importPaths(paths: string[], progress?: ImportProgress): Promise<MediaItem[]> {
   const { invoke, convertFileSrc } = await core();
+  if (!paths.length) return [];
+  progress?.(0, 0);
   let files = paths;
   try {
     files = await invoke<string[]>('list_media', { paths });
   } catch {
     // Older backend: use the paths as given.
   }
-  const items = await pool(files, 6, async (path) => {
+  let done = 0;
+  progress?.(0, files.length);
+  const items = await pool(files, 8, async (path) => {
+    const item = await importPath(path);
+    progress?.(++done, files.length);
+    return item;
+  });
+  return items.filter((x): x is MediaItem => x !== null);
+
+  async function importPath(path: string): Promise<MediaItem | null> {
     const name = path.split(/[\\/]/).pop() ?? path;
     const kind = kindOf(name);
     if (!kind) return null;
@@ -200,20 +216,28 @@ export async function importPaths(paths: string[]): Promise<MediaItem[]> {
       probe = await probeElement(url, kind); // FFmpeg missing: ask the webview.
     }
     return makeItem(name, path, url, kind, probe);
-  });
-  return items.filter((x): x is MediaItem => x !== null);
+  }
 }
 
 /** Browser preview: files dropped or picked become blob: URLs. */
-export async function importFiles(files: File[]): Promise<MediaItem[]> {
+export async function importFiles(files: File[], progress?: ImportProgress): Promise<MediaItem[]> {
   const media = files.filter((f) => kindOf(f.name));
-  const items = await pool(media, 6, async (file) => {
+  let done = 0;
+  progress?.(0, media.length);
+  return pool(media, 6, async (file) => {
     const kind = kindOf(file.name)!;
     const url = URL.createObjectURL(file);
     const path = (file as File & { path?: string }).path ?? '';
-    return makeItem(file.name, path, url, kind, await probeElement(url, kind));
+    const item = makeItem(file.name, path, url, kind, await probeElement(url, kind));
+    progress?.(++done, media.length);
+    return item;
   });
-  return items;
+}
+
+/** Desktop: thumbnail made by FFmpeg (works for HEVC / 10-bit too). */
+export async function ffmpegThumb(m: MediaItem): Promise<string | undefined> {
+  const { invoke } = await core();
+  return invoke<string>('make_thumb', { path: m.path, duration: m.duration }).catch(() => undefined);
 }
 
 /** Desktop: build (or reuse) a preview proxy. Resolves to a URL the webview can play. */
@@ -352,6 +376,12 @@ export async function runExport(job: FfmpegJob, output: string, onProgress: (p: 
 }
 
 /** Desktop app: files dropped from Explorer arrive with real paths through Tauri. */
+let importProgress: ImportProgress | undefined;
+/** Where drag-and-drop imports report progress. */
+export function setDropProgress(p: ImportProgress) {
+  importProgress = p;
+}
+
 export async function onDesktopFileDrop(cb: (items: MediaItem[], x: number, y: number) => void): Promise<() => void> {
   if (!isDesktop) return () => undefined;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
@@ -359,6 +389,6 @@ export async function onDesktopFileDrop(cb: (items: MediaItem[], x: number, y: n
     if (event.payload.type !== 'drop') return;
     const dpr = window.devicePixelRatio || 1;
     const { x, y } = event.payload.position;
-    cb(await importPaths(event.payload.paths), x / dpr, y / dpr);
+    cb(await importPaths(event.payload.paths, importProgress), x / dpr, y / dpr);
   });
 }

@@ -2,7 +2,7 @@
 // The project only stores paths; everything here is rebuilt (or read from the disk cache) after a reload.
 import { getState, MediaCache, setState } from '../store';
 import { MediaItem } from '../model/types';
-import { buildProxy, isDesktop, makeThumb, needsProxy, onProxyProgress } from './platform';
+import { buildProxy, ffmpegThumb, isDesktop, makeThumb, needsProxy, onProxyProgress } from './platform';
 
 const started = new Set<string>();
 const queue: MediaItem[] = [];
@@ -22,7 +22,8 @@ export function previewUrl(m: MediaItem, cache: MediaCache | undefined): string 
 
 /** True while the preview has to wait for a proxy (the original will not play in the webview). */
 export function waitingForProxy(m: MediaItem, cache: MediaCache | undefined): boolean {
-  if (!isDesktop) return false;
+  // 8-bit H.264 (e.g. 4K) plays as it is; the proxy only makes it smoother.
+  if (!isDesktop || m.playable) return false;
   if (!cache) return !!m.needsProxy;
   return cache.proxy === 'waiting' || cache.proxy === 'making';
 }
@@ -33,15 +34,39 @@ async function thumbFor(m: MediaItem, url: string) {
   if (thumb) patch(m.id, { thumb });
 }
 
+// Desktop video thumbnails come from FFmpeg (fast, any codec), a few at a time.
+const thumbQueue: MediaItem[] = [];
+let thumbsRunning = 0;
+function pumpThumbs() {
+  while (thumbsRunning < 3 && thumbQueue.length) {
+    const m = thumbQueue.shift()!;
+    thumbsRunning++;
+    ffmpegThumb(m)
+      .then((thumb) => (thumb ? patch(m.id, { thumb }) : m.playable ? thumbFor(m, m.url) : undefined))
+      .finally(() => {
+        thumbsRunning--;
+        pumpThumbs();
+      });
+  }
+}
+
+/** Clips already on the timeline get their proxy first, then the rest in import order. */
+function nextJob(): MediaItem | undefined {
+  if (!queue.length) return undefined;
+  const used = new Set(getState().project.clips.map((c) => c.mediaId));
+  const i = Math.max(0, queue.findIndex((m) => used.has(m.id)));
+  return queue.splice(i, 1)[0];
+}
+
 function pump() {
   while (running < PROXY_JOBS && queue.length) {
-    const m = queue.shift()!;
+    const m = nextJob()!;
     running++;
     patch(m.id, { proxy: 'making' });
     buildProxy(m)
       .then(async (url) => {
         patch(m.id, { proxy: 'ready', proxyUrl: url, pct: 100 });
-        await thumbFor(m, url);
+        if (!getState().mediaCache[m.id]?.thumb) await thumbFor(m, url);
       })
       .catch(() => {
         patch(m.id, { proxy: 'failed' });
@@ -74,8 +99,12 @@ export function processMedia(media: MediaItem[]) {
       void thumbFor(m, m.url);
       continue;
     }
+    if (!m.thumb) {
+      thumbQueue.push(m);
+      pumpThumbs();
+    }
     void decideProxy(m).then((need) => {
-      if (!need) return thumbFor(m, m.url);
+      if (!need) return;
       patch(m.id, { proxy: 'waiting', pct: 0 });
       queue.push(m);
       pump();

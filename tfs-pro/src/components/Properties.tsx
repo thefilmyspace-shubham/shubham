@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
-import { ASPECT_SIZE, Clip, Project, TextStyle, Transform } from '../model/types';
+import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
+import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, valueAt } from '../model/keyframes';
+import { clipEnd } from '../model/timeline';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
-import { detachAudio } from '../actions';
+import { detachAudio, seek } from '../actions';
 import { Resizer } from './Resizer';
 
 type PTab = 'basic' | 'text' | 'speed' | 'audio' | 'mask' | 'track' | '3d';
@@ -18,9 +20,44 @@ function roundTo(v: number, step: number) {
  * The slider covers the usual range; the box accepts anything between `lo` and `hi`.
  * Enter or leaving the box applies the number, Esc cancels, arrow keys step (Shift = ×10).
  */
-function Slider({ label, value, min, max, step, unit, lo = min, hi = max, reset, onChange }: {
+export interface KfControl {
+  /** A keyframe sits under the playhead. */
+  on: boolean;
+  /** The property has keyframes. */
+  animated: boolean;
+  /** Playhead is outside the clip. */
+  disabled: boolean;
+  toggle: () => void;
+  prev?: () => void;
+  next?: () => void;
+}
+
+function KfButtons({ kf, label }: { kf: KfControl; label: string }) {
+  return (
+    <span className="kf">
+      {kf.animated && (
+        <button className="kf-nav" disabled={!kf.prev} onClick={kf.prev} aria-label={`${label}: pichla keyframe`} title="Pichla keyframe">‹</button>
+      )}
+      <button
+        className={`kf-dia${kf.on ? ' on' : ''}${kf.animated ? ' anim' : ''}`}
+        disabled={kf.disabled}
+        onClick={kf.toggle}
+        aria-pressed={kf.on}
+        aria-label={`${label} keyframe`}
+        title={kf.disabled ? 'Keyframe ke liye playhead clip ke upar rakho' : kf.on ? 'Keyframe hatao' : 'Yahan keyframe lagao'}
+      >
+        <svg viewBox="0 0 10 10" width="11" height="11"><path d="M5 0.8 9.2 5 5 9.2 0.8 5Z" /></svg>
+      </button>
+      {kf.animated && (
+        <button className="kf-nav" disabled={!kf.next} onClick={kf.next} aria-label={`${label}: agla keyframe`} title="Agla keyframe">›</button>
+      )}
+    </span>
+  );
+}
+
+function Slider({ label, value, min, max, step, unit, lo = min, hi = max, reset, onChange, kf }: {
   label: string; value: number; min: number; max: number; step: number; unit: string;
-  lo?: number; hi?: number; reset: number; onChange: (v: number, final: boolean) => void;
+  lo?: number; hi?: number; reset: number; onChange: (v: number, final: boolean) => void; kf?: KfControl;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = roundTo(value, step);
@@ -33,7 +70,7 @@ function Slider({ label, value, min, max, step, unit, lo = min, hi = max, reset,
   return (
     <div className="field">
       <div className="field-row">
-        <span>{label}</span>
+        <span className="lbl">{label}{kf && <KfButtons kf={kf} label={label} />}</span>
         <span className="num">
           <input
             type="text"
@@ -108,6 +145,7 @@ export function Properties() {
   const selection = useStore((s) => s.selection);
   const advanced = useStore((s) => s.advanced);
   const settings = useStore((s) => s.settings);
+  const playhead = useStore((s) => s.playhead);
   const [tab, setTab] = useState<PTab>('basic');
   const clip = selection.length === 1 ? project.clips.find((c) => c.id === selection[0]) : undefined;
   const media = clip ? project.media.find((m) => m.id === clip.mediaId) : undefined;
@@ -121,11 +159,32 @@ export function Properties() {
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
-  const setTransform = (patch: Partial<Transform>, final: boolean) =>
+  /** Change a property at the playhead (adds or moves a keyframe when the property is animated). */
+  const setProp = (prop: KfProp, v: number, final: boolean) =>
     liveEdit((p) => {
       const c = p.clips.find((x) => x.id === clip!.id)!;
-      return updateClip(p, c.id, { transform: { ...c.transform, ...patch } }, settings);
+      const next = setValueAt(c, prop, getState().playhead, v);
+      return updateClip(p, c.id, { transform: next.transform, volume: next.volume, keyframes: next.keyframes }, settings);
     }, final);
+  const kfFor = (prop: KfProp): KfControl | undefined => {
+    if (!clip) return undefined;
+    const times = keyTimes(clip, [prop]);
+    const prev = times.filter((t) => t < playhead - 1e-3).pop();
+    const next = times.find((t) => t > playhead + 1e-3);
+    return {
+      on: keyAt(clip, prop, playhead) >= 0,
+      animated: isAnimated(clip, prop),
+      disabled: playhead < clip.start - 1e-6 || playhead > clipEnd(clip) + 1e-6,
+      toggle: () =>
+        commit((p) => {
+          const c = p.clips.find((x) => x.id === clip.id)!;
+          const t = toggleKey(c, prop, getState().playhead);
+          return updateClip(p, c.id, { transform: t.transform, volume: t.volume, keyframes: t.keyframes }, settings);
+        }),
+      prev: prev === undefined ? undefined : () => seek(prev),
+      next: next === undefined ? undefined : () => seek(next),
+    };
+  };
   const setText = (patch: Partial<TextStyle>) =>
     commit((p) => {
       const c = p.clips.find((x) => x.id === clip!.id)!;
@@ -151,7 +210,8 @@ export function Properties() {
       </>
     );
   } else {
-    const t = clip.transform;
+    const t = transformAt(clip, playhead);
+    const volume = valueAt(clip, 'volume', playhead);
     const title = clip.text ? `Text · ${clip.text.text.slice(0, 18)}` : media?.name ?? 'Clip';
     body = (
       <>
@@ -177,16 +237,18 @@ export function Properties() {
         {active === 'basic' && (
           <>
             <Slider label="Scale" unit="%" value={t.scale * 100} min={10} max={400} lo={1} hi={2000} step={1} reset={100}
-              onChange={(v, f) => setTransform({ scale: v / 100 }, f)} />
+              onChange={(v, f) => setProp('scale', v / 100, f)} kf={kfFor('scale')} />
             <Slider label="Position X" unit="px" value={t.x * W} min={-W} max={W} lo={-5 * W} hi={5 * W} step={1} reset={0}
-              onChange={(v, f) => setTransform({ x: v / W }, f)} />
+              onChange={(v, f) => setProp('x', v / W, f)} kf={kfFor('x')} />
             <Slider label="Position Y" unit="px" value={-t.y * H} min={-H} max={H} lo={-5 * H} hi={5 * H} step={1} reset={0}
-              onChange={(v, f) => setTransform({ y: -v / H }, f)} />
+              onChange={(v, f) => setProp('y', -v / H, f)} kf={kfFor('y')} />
             <Slider label="Rotation" unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
-              onChange={(v, f) => setTransform({ rotation: v }, f)} />
+              onChange={(v, f) => setProp('rotation', v, f)} kf={kfFor('rotation')} />
             <Slider label="Opacity" unit="%" value={t.opacity * 100} min={0} max={100} step={1} reset={100}
-              onChange={(v, f) => setTransform({ opacity: v / 100 }, f)} />
-            <p className="hint">Box mein number likho aur Enter. ↑/↓ se 1-1 (Shift = 10). Slider pe double-click = reset. Position {W}×{H} frame ke pixels mein, Y upar = plus.</p>
+              onChange={(v, f) => setProp('opacity', v / 100, f)} kf={kfFor('opacity')} />
+            <p className="hint">
+              ◆ dabao = keyframe. Aage jao, value badlo: naya keyframe khud lagega. ‹ › = pichla / agla. Position {W}×{H} px, Y upar = plus.
+            </p>
           </>
         )}
         {active === 'speed' && (
@@ -216,13 +278,14 @@ export function Properties() {
           <>
             <Slider
               label="Volume"
-              unit={clip.volume === 0 ? 'dB · Mute' : 'dB'}
-              value={clip.volume === 0 ? -60 : Math.max(-60, 20 * Math.log10(clip.volume))}
+              unit={volume <= 0 ? 'dB · Mute' : 'dB'}
+              value={volume <= 0 ? -60 : Math.max(-60, 20 * Math.log10(volume))}
               min={-60}
               max={20}
               step={0.1}
               reset={0}
-              onChange={(v, final) => liveEdit((p) => updateClip(p, clip.id, { volume: v <= -60 ? 0 : 10 ** (v / 20) }, settings), final)}
+              onChange={(v, final) => setProp('volume', v <= -60 ? 0 : 10 ** (v / 20), final)}
+              kf={kfFor('volume')}
             />
             {media?.kind === 'video' && (
               <button className="btn" disabled={!media.hasAudio || clip.volume === 0} onClick={() => detachAudio(clip.id)}>

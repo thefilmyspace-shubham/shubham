@@ -75,6 +75,38 @@ function MediaCard({ m }: { m: MediaItem }) {
   );
 }
 
+/** Import progress, then how many preview proxies are ready. */
+function MediaStatus() {
+  const importing = useStore((s) => s.importing);
+  const cache = useStore((s) => s.mediaCache);
+  if (importing) {
+    const pct = importing.total ? (importing.done / importing.total) * 100 : 0;
+    return (
+      <div className="status-bar" role="status" aria-live="polite">
+        <div className="status-row">
+          <span className="spinner" aria-hidden />
+          <span>{importing.total ? `Import ho raha hai… ${importing.done} / ${importing.total}` : 'Folder padh raha hai…'}</span>
+        </div>
+        <div className={`bar${importing.total ? '' : ' indeterminate'}`}><i style={{ width: `${pct}%` }} /></div>
+      </div>
+    );
+  }
+  const jobs = Object.values(cache).filter((c) => c.proxy !== 'none');
+  const left = jobs.filter((c) => c.proxy === 'waiting' || c.proxy === 'making');
+  if (!left.length) return null;
+  const done = jobs.length - left.length;
+  const pct = ((done + left.reduce((a, c) => a + (c.proxy === 'making' ? c.pct / 100 : 0), 0)) / jobs.length) * 100;
+  return (
+    <div className="status-bar" role="status" title="Heavy video (HEVC / 10-bit / 4K) ki halki copy. Timeline wali clips pehle banti hain. Export original se hota hai.">
+      <div className="status-row">
+        <span className="spinner" aria-hidden />
+        <span>Preview copy ban rahi hai: {done} / {jobs.length} ready</span>
+      </div>
+      <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
 function DropZone({ accept }: { accept: string }) {
   const [over, setOver] = useState(false);
   return (
@@ -119,6 +151,7 @@ const TEXT_PRESETS = [
 export function LeftPanel() {
   const tab = useStore((s) => s.tab);
   const media = useStore((s) => s.project.media);
+  const busy = useStore((s) => s.importing !== null);
   const visual = media.filter((m) => m.kind !== 'audio');
   const audio = media.filter((m) => m.kind === 'audio');
 
@@ -130,12 +163,13 @@ export function LeftPanel() {
           <div className="panel-head">
             <h2>Media</h2>
             <div className="row">
-              <button className="btn small" onClick={() => void importMedia()} title="Ek ya zyada files (Ctrl+I). Ctrl/Shift se kai files chuno.">Import</button>
-              <button className="btn small" onClick={() => void importFolder()} title="Poora folder, andar ke folders bhi">Folder</button>
+              <button className="btn small" disabled={busy} onClick={() => void importMedia()} title="Ek ya zyada files (Ctrl+I). Ctrl/Shift se kai files chuno.">Import</button>
+              <button className="btn small" disabled={busy} onClick={() => void importFolder()} title="Poora folder, andar ke folders bhi. Dialog mein files nahi dikhti, bas folder chuno.">Folder</button>
             </div>
           </div>
           <p className="hint">Video, photo aur audio. Kai files ya poora folder ek saath. Double-click karo ya timeline pe drag karo.</p>
           <DropZone accept="video, photo, audio" />
+          <MediaStatus />
           <div className="media-grid">{media.map((m) => <MediaCard key={m.id} m={m} />)}</div>
           {!visual.length && !audio.length && <p className="hint">Abhi koi media nahi. Import dabao (Ctrl+I).</p>}
         </>

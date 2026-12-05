@@ -7,6 +7,7 @@ import {
 import { addMarker, addMediaItems, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
 import { importFiles } from '../lib/platform';
 import { thumbOf } from '../lib/media';
+import { keyTimes } from '../model/keyframes';
 import { IconAxis, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
 import { Resizer } from './Resizer';
 
@@ -335,6 +336,22 @@ function ClipView({ c, media, zoom, selected, onDown }: {
       {kind === 'audio' && <div className="wave" />}
       {c.speed !== 1 && <span className="speed">{c.speed.toFixed(2)}×</span>}
       <span className="label">{c.linkId && <IconLink />} {label}</span>
+      {c.keyframes && (
+        <div className="kfs">
+          {keyTimes(c).map((T) => (
+            <span
+              key={T}
+              className="kf-mark"
+              style={{ left: (T - c.start) * zoom }}
+              title={`Keyframe ${T.toFixed(2)}s`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                seek(T);
+              }}
+            />
+          ))}
+        </div>
+      )}
       <div className="handle l" onPointerDown={(e) => onDown(e, c, 'trim-l')} />
       <div className="handle r" onPointerDown={(e) => onDown(e, c, 'trim-r')} />
     </div>

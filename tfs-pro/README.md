@@ -11,7 +11,8 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Area | Kya kaam karta hai |
 |---|---|
 | Media | Import (button, Ctrl+I, Explorer se drag-drop). Kai files ek saath ya **poora folder** (andar ke folders bhi). Video, photo aur audio. Thumbnail, duration aur size apne aap aate hain. Phone ki portrait video ka rotation sahi padha jaata hai. |
-| Proxy | DJI / iPhone HEVC, 10-bit (D-Log), ProRes aur 4K video ki 720p preview copy background mein banti hai (NVIDIA / Intel / AMD GPU se, warna CPU). Card pe % dikhta hai. Export hamesha original file se. Copy cache mein rehti hai, dobara nahi banti. |
+| Proxy | DJI / iPhone HEVC, 10-bit (D-Log), ProRes aur 4K video ki 720p preview copy background mein banti hai (GPU decode + encode, warna CPU). DJI ki .LRF file mile to wahi use hoti hai (1-2 sec). Timeline wali clips pehle. Card pe % dikhta hai. Export hamesha original file se. Copy cache mein rehti hai, dobara nahi banti. |
+| Keyframes | Scale, Position, Rotation, Opacity aur Volume pe ◆ keyframe (CapCut jaisa). Preview aur export dono mein animate. Timeline clip pe peele ◆ nishaan, click = wahan jao. |
 | Properties | Har slider ke saath number box (CapCut jaisa): Scale %, Position px, Rotation °, Opacity %, Speed ×, Volume dB, Text size px. Enter = apply, Esc = cancel, ↑/↓ = step (Shift = ×10). |
 | Timeline | Main track **Magnet** (gap nahi rehta, clips reorder hoti hain), **Snapping** (edges, playhead, markers), **Linkage** (video + uski alag audio saath chalti hai). Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap bante hain. Lock, hide, mute. Zoom (slider ya Ctrl+scroll). |
 | Edit | Split (Ctrl+B), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |

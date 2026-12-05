@@ -8,8 +8,8 @@ import { Timeline } from './components/Timeline';
 import { ExportDialog } from './components/ExportDialog';
 import { Resizer } from './components/Resizer';
 import { actionFor } from './lib/keymap';
-import { addMediaItems, dropOnTimeline, run } from './actions';
-import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop } from './lib/platform';
+import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
+import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { listenProxyProgress, processMedia } from './lib/media';
 
 /** CapCut-style: portrait projects put the preview in a tall right column. */
@@ -73,7 +73,9 @@ function useDesktopDrop() {
   useEffect(() => {
     let off: (() => void) | undefined;
     let cancelled = false;
+    setDropProgress(importProgress);
     onDesktopFileDrop((items, x, y) => {
+      endImport();
       addMediaItems(items);
       dropOnTimeline(items, x, y);
     }).then((f) => (cancelled ? f() : (off = f)));

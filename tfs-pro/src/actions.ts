@@ -5,7 +5,7 @@ import {
 } from './model/timeline';
 import { Clip, MediaItem, newProject, uid } from './model/types';
 import { Action } from './lib/keymap';
-import { autosave, openProjectFile, pickFolder, pickMedia, saveProjectFile } from './lib/platform';
+import { autosave, ImportProgress, openProjectFile, pickFolder, pickMedia, saveProjectFile } from './lib/platform';
 
 const settings = () => getState().settings;
 
@@ -28,12 +28,36 @@ export function addMediaItems(items: MediaItem[]) {
   toast(`${items.length} file import hui` + (heavy ? ` · ${heavy} ka preview proxy ban raha hai` : ''));
 }
 
-async function importWith(pick: () => Promise<MediaItem[]>) {
+/** Progress for the import bar; updates are throttled to one per animation frame. */
+let pending: { done: number; total: number } | null = null;
+export const importProgress: ImportProgress = (done, total) => {
+  const first = !pending;
+  pending = { done, total };
+  if (first)
+    requestAnimationFrame(() => {
+      if (pending) setState({ importing: pending });
+      pending = null;
+    });
+};
+
+export function endImport() {
+  pending = null;
+  setState({ importing: null });
+}
+
+async function importWith(pick: (p: ImportProgress) => Promise<MediaItem[]>) {
+  let started = false;
   try {
-    const items = await pick();
+    const items = await pick((d, t) => {
+      started = true;
+      importProgress(d, t);
+    });
+    endImport();
     if (items.length) addMediaItems(items);
-    else toast('Koi video, photo ya audio file nahi mili');
+    else if (started) toast('Koi video, photo ya audio file nahi mili');
   } catch (e) {
+    pending = null;
+    setState({ importing: null });
     toast(`Import nahi hua: ${String(e)}`);
   }
 }
