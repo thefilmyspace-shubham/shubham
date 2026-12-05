@@ -278,11 +278,11 @@ describe.skipIf(!hasFfmpeg)('ffmpeg colour grade', () => {
 
 describe.skipIf(!hasFfmpeg)('ffmpeg speed curve', () => {
   /** A clip whose brightness tells its own time (60 per second) and a tone, with a speed curve. */
-  const build = (smooth?: Clip['smooth']) => {
+  const build = (smooth?: Clip['smooth'], d = 4, size = '320x568') => {
     const dir = mkdtempSync(join(tmpdir(), 'tfs-cv-'));
     const file = join(dir, 'ramp.mp4');
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', "color=c=black:s=320x568:r=30:d=4,format=gray,geq=lum='T*60'", '-f', 'lavfi', '-i', 'sine=f=440:d=4', '-shortest', '-c:v', 'libx264', '-qp', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
-    const media: MediaItem[] = [{ id: 'r', name: 'r', kind: 'video', path: file, url: '', duration: 4, width: 320, height: 568, fps: 30, hasAudio: true }];
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${size}:r=30:d=${d},format=gray,geq=lum='T*60'`, '-f', 'lavfi', '-i', `sine=f=440:d=${d}`, '-shortest', '-c:v', 'libx264', '-qp', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
+    const media: MediaItem[] = [{ id: 'r', name: 'r', kind: 'video', path: file, url: '', duration: d, width: Number(size.split('x')[0]), height: Number(size.split('x')[1]), fps: 30, hasAudio: true }];
     const r = addMedia({ ...newProject(), media }, media[0], 0, S);
     const hero = CURVE_PRESETS.find((c) => c.name === 'Hero')!;
     const p = { ...r.project, clips: r.project.clips.map((c) => ({ ...c, curve: hero, smooth })) };
@@ -301,7 +301,8 @@ describe.skipIf(!hasFfmpeg)('ffmpeg speed curve', () => {
   }, 60000);
   it('smooth slow-mo (blend and optical flow) export without errors', () => {
     for (const smooth of ['blend', 'flow'] as const) {
-      const { dir, p } = build(smooth);
+      // Small and short: optical flow is slow and blocks the test worker.
+      const { dir, p } = build(smooth, 1.5, '96x170');
       const { job } = render(p, dir);
       expect(job.filter).toContain(smooth === 'flow' ? 'minterpolate' : 'framerate=');
     }
