@@ -6,7 +6,7 @@ import { loadLuts } from '../lib/luts';
 import { checkProject, ProjectIssue } from '../lib/spell';
 import { currentClient } from '../home';
 import { seek } from '../actions';
-import { maskPng } from '../lib/maskImage';
+import { maskPng, canvasMeasure } from '../lib/maskImage';
 import { exportDuration } from '../model/timeline';
 import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport, telegramSend, telegramToken, withVideoColors } from '../lib/platform';
 import { fmtTime } from '../lib/time';
@@ -97,7 +97,7 @@ export function ExportDialog() {
   const start = async () => {
     let job;
     try {
-      job = buildExport(await withVideoColors(project), settings, await loadLuts(project), maskPng);
+      job = buildExport(await withVideoColors(project), settings, await loadLuts(project), maskPng, canvasMeasure);
     } catch (e) {
       setProgress({ seconds: 0, done: true, error: String(e), output: '' });
       return;

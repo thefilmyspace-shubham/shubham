@@ -15,6 +15,7 @@ import { bakeGrade, isGraded } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
 import { activeEffects, fxFrame } from '../model/effects';
+import { activeWord, isLit, POP_SCALE, wordStarts } from '../model/karaoke';
 import { QUALITY_SIZE, setPerf } from '../lib/perf';
 import { maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
@@ -140,7 +141,7 @@ function VisualClip({ c, m, project, selected, sound }: {
           paintOrder: c.text.stroke ? 'stroke fill' : undefined,
         }}
       >
-        {wrapText(c.text.text, c.text.size * t.scale * H, W)}
+        {c.text.karaoke ? <KaraokeText c={c} lines={wrapText(c.text.text, c.text.size * t.scale * H, W)} local={playhead - c.start} /> : wrapText(c.text.text, c.text.size * t.scale * H, W)}
       </div>
     );
   }
@@ -174,6 +175,33 @@ function VisualClip({ c, m, project, selected, sound }: {
       {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
       {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
+  );
+}
+
+/** Karaoke caption: words as spans, the spoken one (or all spoken, Fill) in the highlight colour. */
+function KaraokeText({ c, lines, local }: { c: Clip; lines: string; local: number }) {
+  const k = c.text!.karaoke!;
+  const rows = lines.split('\n').map((l) => l.split(/\s+/).filter(Boolean));
+  const starts = wordStarts(c, rows.flat().length);
+  const active = activeWord(starts, local);
+  let i = 0;
+  return (
+    <>
+      {rows.map((row, r) => (
+        <span key={r} style={{ display: 'block' }}>
+          {row.map((w, j) => {
+            const n = i++;
+            const lit = isLit(k.mode, n, active);
+            return (
+              <span key={j}>
+                {j > 0 && ' '}
+                <span className="kw" style={{ color: lit ? k.color : undefined, transform: lit && k.mode === 'pop' ? `scale(${POP_SCALE})` : undefined }}>{w}</span>
+              </span>
+            );
+          })}
+        </span>
+      ))}
+    </>
   );
 }
 

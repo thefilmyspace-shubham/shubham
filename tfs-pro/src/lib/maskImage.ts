@@ -102,3 +102,13 @@ export function maskDataUrl(m: Mask, W: number, H: number, mode: 'gray' | 'alpha
 
 /** Base64 PNG (no data: prefix) for the export. */
 export const maskPng = (m: Mask, W: number, H: number) => maskDataUrl(m, W, H, 'gray').split(',')[1];
+
+/** Text metrics from the webview's own fonts (the same fonts the preview draws with), for karaoke words in the export. */
+let measureCtx: CanvasRenderingContext2D | null = null;
+export function canvasMeasure(text: string, font: string, bold: boolean, px: number) {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  const ctx = measureCtx!;
+  ctx.font = `${bold ? 700 : 400} ${px}px "${font.replace(/"/g, '')}", "Baloo 2", "Nirmala UI", sans-serif`;
+  const m = ctx.measureText(text);
+  return { w: m.width, ascent: m.fontBoundingBoxAscent ?? px * 0.8, descent: m.fontBoundingBoxDescent ?? px * 0.22 };
+}

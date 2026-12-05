@@ -670,3 +670,4 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
 .proxy-badge.lic { left: auto; right: 4px; bottom: 4px; top: auto; }
 .license-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
 .license-row small { color: var(--muted); word-break: break-word; }
+.layer.text .kw { display: inline-block; transform-origin: 50% 70%; }

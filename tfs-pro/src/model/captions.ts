@@ -1,5 +1,5 @@
 // Auto Captions: words heard in the clips → short caption texts on a "Captions" track.
-import { Clip, Project, TextStyle, Track, uid } from './types';
+import { Clip, KaraokeMode, Project, TextStyle, Track, uid } from './types';
 import { clipEnd } from './timeline';
 import { timeAt } from './speedcurve';
 import { toHinglish } from './hinglish';
@@ -32,10 +32,16 @@ export interface CaptionOptions {
   style: string;
   /** In animation of each caption (an IN_ANIMS id), or '' for none. */
   anim?: string;
+  /** Where captions sit. */
+  place?: CaptionPlace;
+  /** Karaoke look ('' = plain captions) and its colour. */
+  karaoke?: KaraokeMode | '';
+  karaokeColor?: string;
 }
 
 export const DEFAULT_CAPTIONS: CaptionOptions = {
   lang: 'hinglish', maxWords: 3, maxChars: 20, gap: 0.6, dropPunctuation: true, upper: false, style: 'desi', anim: 'pop',
+  place: 'lower', karaoke: '', karaokeColor: '#FFD25E',
 };
 
 /** Caption looks. `y` is the offset from the centre as a fraction of frame height. */
@@ -94,8 +100,16 @@ export function cleanWord(text: string, o: Pick<CaptionOptions, 'lang' | 'dropPu
 }
 
 /** Short captions: a few words, broken at pauses and sentence ends, never overlapping. */
-export function groupWords(words: Word[], o: CaptionOptions): { start: number; end: number; text: string }[] {
-  const groups: { start: number; end: number; words: string[]; chars: number }[] = [];
+export interface CaptionGroup {
+  start: number;
+  end: number;
+  text: string;
+  /** Start of each word (timeline seconds), for karaoke captions. */
+  times?: number[];
+}
+
+export function groupWords(words: Word[], o: CaptionOptions): CaptionGroup[] {
+  const groups: { start: number; end: number; words: string[]; chars: number; times: number[] }[] = [];
   let cur: (typeof groups)[number] | null = null;
   let prev: Word | null = null;
   for (const w of words) {
@@ -108,10 +122,11 @@ export function groupWords(words: Word[], o: CaptionOptions): { start: number; e
       (prev !== null && w.t0 - prev.t1 > o.gap) ||
       (prev !== null && SENTENCE_END.test(prev.text.trim()));
     if (brk) {
-      cur = { start: w.t0, end: w.t1, words: [text], chars: text.length };
+      cur = { start: w.t0, end: w.t1, words: [text], chars: text.length, times: [w.t0] };
       groups.push(cur);
     } else {
       cur!.words.push(text);
+      cur!.times.push(w.t0);
       cur!.chars += 1 + text.length;
       cur!.end = w.t1;
     }
@@ -123,9 +138,16 @@ export function groupWords(words: Word[], o: CaptionOptions): { start: number; e
     let end = Math.max(g.end, g.start + 0.4);
     if (next && next.start - end < 0.35) end = next.start;
     if (next) end = Math.min(end, next.start);
-    return { start: g.start, end: Math.max(end, g.start + 0.1), text: g.words.join(' ') };
+    // A word written with a space inside (rare) keeps one time per piece.
+    const times = g.words.flatMap((w, i) => w.split(/\s+/).filter(Boolean).map(() => g.times[i]));
+    return { start: g.start, end: Math.max(end, g.start + 0.1), text: g.words.join(' '), times };
   });
 }
+
+/** Where captions sit (offset from the centre, fraction of frame height), inside the Reels safe zone. */
+export type CaptionPlace = 'lower' | 'center' | 'top';
+export const PLACE_Y: Record<CaptionPlace, number> = { lower: 0.22, center: 0, top: -0.3 };
+export const CAPTION_PLACES: [CaptionPlace, string][] = [['lower', 'Lower third (safe zone)'], ['center', 'Center'], ['top', 'Top']];
 
 /** Caption pop: quick, about 6 frames, like the BOUNCE / SPRING reels styles. */
 export const CAPTION_ANIM_D = 0.2;
@@ -133,7 +155,7 @@ export const CAPTION_ANIM_D = 0.2;
 export const isCaption = (c: Clip) => !!c.caption;
 
 /** Replace the project's captions with new ones on a "Captions" track at the top. */
-export function applyCaptions(p: Project, groups: { start: number; end: number; text: string }[], styleId: string, anim = ''): Project {
+export function applyCaptions(p: Project, groups: CaptionGroup[], styleId: string, anim = '', place?: CaptionPlace, karaoke?: TextStyle['karaoke']): Project {
   const style = CAPTION_STYLES.find((s) => s.id === styleId) ?? CAPTION_STYLES[0];
   const old = p.clips.filter(isCaption);
   const oldTrack = p.tracks.find((t) => t.captions);
@@ -155,8 +177,9 @@ export function applyCaptions(p: Project, groups: { start: number; end: number; 
     out: g.end - g.start,
     speed: 1,
     volume: 1,
-    transform: keep ? { ...keep.transform } : { scale: 1, x: 0, y: style.y, rotation: 0, opacity: 1 },
-    text: keep?.text && styleId === 'keep' ? { ...keep.text, text: g.text } : { ...style.text, text: g.text },
+    transform: keep && styleId === 'keep' ? { ...keep.transform } : { scale: 1, x: 0, y: place ? PLACE_Y[place] : style.y, rotation: 0, opacity: 1 },
+    text: keep?.text && styleId === 'keep' ? { ...keep.text, text: g.text } : { ...style.text, text: g.text, ...(karaoke ? { karaoke } : {}) },
+    wordTimes: g.times?.map((t) => Math.max(0, t - g.start)),
     caption: true,
     // Restyled captions keep their animation; new ones get the chosen one (short, so it never eats the word).
     anim: keep && styleId === 'keep' ? keep.anim : anim ? { in: { id: anim, d: CAPTION_ANIM_D } } : undefined,
@@ -198,4 +221,18 @@ export function toSrt(p: Project): string {
     .sort((a, b) => a.start - b.start)
     .map((c, i) => `${i + 1}\n${ts(c.start)} --> ${ts(clipEnd(c))}\n${c.text?.text ?? ''}\n`)
     .join('\n');
+}
+
+/** Change the position and / or karaoke look of every caption (words and timings stay). */
+export function setCaptionLook(p: Project, look: { place?: CaptionPlace; karaoke?: TextStyle['karaoke'] | null }): Project {
+  return {
+    ...p,
+    clips: p.clips.map((c) => {
+      if (!isCaption(c) || !c.text) return c;
+      let next = c;
+      if (look.place) next = { ...next, transform: { ...next.transform, x: 0, y: PLACE_Y[look.place] } };
+      if (look.karaoke !== undefined) next = { ...next, text: { ...next.text!, karaoke: look.karaoke ?? undefined } };
+      return next;
+    }),
+  };
 }

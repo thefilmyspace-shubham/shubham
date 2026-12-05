@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getState, setState, useStore } from '../store';
+import { commit, getState, setState, useStore } from '../store';
 import { checkProject } from '../lib/spell';
 import { autoCaptions, deleteAllCaptions, editCaption, loadCaptionOptions, saveSrt, seek, stopCaptions } from '../actions';
-import { CAPTION_LANGS, CAPTION_STYLES, CaptionLang } from '../model/captions';
+import { CAPTION_LANGS, CAPTION_PLACES, CAPTION_STYLES, CaptionLang, setCaptionLook } from '../model/captions';
+import { KARAOKE_MODES } from '../model/karaoke';
 import { captionModels, CaptionModel, isDesktop } from '../lib/platform';
 import { clipEnd } from '../model/timeline';
 import { cssColor } from './Preview';
@@ -103,6 +104,33 @@ export function CaptionsPanel() {
           ))}
         </div>
       </div>
+      <div className="field">
+        <span>Karaoke (bolte hi word ka rang)</span>
+        <div className="seg" role="group" aria-label="Karaoke">
+          <button aria-pressed={!o.karaoke} onClick={() => set({ karaoke: '' })}>Off</button>
+          {KARAOKE_MODES.map((k) => (
+            <button key={k.id} aria-pressed={o.karaoke === k.id} title={k.hint} onClick={() => set({ karaoke: k.id })}>{k.id === 'highlight' ? 'Highlight' : k.name}</button>
+          ))}
+          <input type="color" aria-label="Karaoke colour" value={o.karaokeColor ?? '#FFD25E'} onChange={(e) => set({ karaokeColor: e.target.value })} />
+        </div>
+      </div>
+      <div className="field">
+        <span>Position</span>
+        <div className="seg" role="group" aria-label="Caption position">
+          {CAPTION_PLACES.map(([id, label]) => (
+            <button key={id} aria-pressed={(o.place ?? 'lower') === id} onClick={() => set({ place: id })}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {captions.length > 0 && (
+        <button
+          className="btn small"
+          onClick={() => commit((p) => setCaptionLook(p, { place: o.place ?? 'lower', karaoke: o.karaoke ? { mode: o.karaoke, color: o.karaokeColor ?? '#FFD25E' } : null }))}
+          title="Shabd aur timing wahi rehte hain"
+        >
+          Karaoke aur position abhi ke captions pe lagao
+        </button>
+      )}
       <label className="field">
         <span>Har caption ka animation</span>
         <select value={o.anim ?? ''} onChange={(e) => set({ anim: e.target.value })}>

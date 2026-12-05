@@ -80,7 +80,10 @@ export interface TextStyle {
   background: string | null;
   /** Outline colour (captions), or none. */
   stroke?: string | null;
+  /** Karaoke captions: how the spoken word shows, and its colour. */
+  karaoke?: { mode: KaraokeMode; color: string };
 }
+export type KaraokeMode = 'highlight' | 'fill' | 'pop';
 
 export interface Clip {
   id: string;
@@ -108,6 +111,8 @@ export interface Clip {
   disabled?: boolean;
   /** Made by Auto Captions (replaced when captions are made again). */
   caption?: boolean;
+  /** Karaoke: when each word of the text starts, in seconds from the clip's start. */
+  wordTimes?: number[];
   /** In / out / loop animation presets (turned into keyframes when drawn, so they follow trims). */
   anim?: ClipAnim;
   /** Colour adjustments and LUT (Color page). */

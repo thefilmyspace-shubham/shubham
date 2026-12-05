@@ -1,3 +1,5 @@
+import { KARAOKE_MODES } from '../model/karaoke';
+import type { KaraokeMode } from '../model/types';
 import { ClipEffects } from './EffectsPanel';
 import { useEffect, useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
@@ -261,6 +263,27 @@ export function Properties() {
               }, final)
             }
           />
+        )}
+        {active === 'text' && clip.text && (
+          <div className="card-box">
+            <label className="field">
+              <span>Karaoke</span>
+              <select
+                value={clip.text?.karaoke?.mode ?? ''}
+                onChange={(e) => setText({ karaoke: e.target.value ? { mode: e.target.value as KaraokeMode, color: clip.text?.karaoke?.color ?? '#FFD25E' } : undefined })}
+              >
+                <option value="">Off</option>
+                {KARAOKE_MODES.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+              </select>
+            </label>
+            {clip.text?.karaoke && (
+              <label className="field-row">
+                <span>Karaoke rang</span>
+                <input type="color" value={clip.text.karaoke.color} onChange={(e) => setText({ karaoke: { ...clip.text!.karaoke!, color: e.target.value } })} />
+              </label>
+            )}
+            {clip.text.karaoke && !clip.caption && <p className="hint" style={{ margin: 0 }}>Typed text: shabd clip ki lambai mein barabar baante jaate hain. Auto Captions mein asli timing aati hai.</p>}
+          </div>
         )}
         {clip.caption && (active === 'text' || active === 'basic') && (
           <div className="card-box">

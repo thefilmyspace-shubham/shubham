@@ -8,6 +8,7 @@ import { bakeAnim } from './animations';
 import { bakeGrade, cubeText, isGraded, Lut } from './color';
 import { curvePieces, normalized } from './speedcurve';
 import { activeEffects, effectGraph } from './effects';
+import { estimateMeasure, layoutWords, POP_SCALE, TextMeasure, wordStarts } from './karaoke';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -194,11 +195,37 @@ function opacityCommands(c: Clip, fps: number, target: string): string {
   return lines.join('\n') + '\n';
 }
 
+
+/**
+ * Karaoke caption: every word drawn on its own (base colour, or the highlight colour while lit),
+ * at the positions the preview's line layout gives. `cx`/`cy` are the block centre expressions,
+ * `S`/`E` the caption's time on this stream, `color` builds the fontcolor option.
+ */
+function karaokeDraws(c: Clip, lines: string, px: number, cx: string, cy: string, S: number, E: number, font: string, color: (col: string) => string, measure: TextMeasure, textFiles: string[]): string[] {
+  const k = c.text!.karaoke!;
+  const boxes = layoutWords(lines.split('\n'), c.text!.font, c.text!.bold, px, measure);
+  const starts = wordStarts(c, boxes.length).map((t) => S + t);
+  const border = c.text!.stroke ? [`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${c.text!.stroke}`] : [];
+  const out: string[] = [];
+  boxes.forEach((b, i) => {
+    const idx = textFiles.push(b.text) - 1;
+    const a = starts[i];
+    const z = k.mode === 'fill' ? E : (starts[i + 1] ?? E);
+    const lit = `gte(t,${f(a)})*lt(t,${f(z)})`;
+    const common = [`textfile=t${idx}.txt`, 'expansion=none', font, 'y_align=baseline', `y='${cy}+${f(b.baseline)}'`, ...border];
+    out.push(`drawtext=${[...common, `fontsize=${px}`, color(c.text!.color), `x='${cx}+${f(b.x)}'`, `enable='between(t,${f(S)},${f(E)})*not(${lit})'`].join(':')}`);
+    const big = k.mode === 'pop' ? POP_SCALE : 1;
+    const hx = b.x + (b.w - b.w * big) / 2;
+    out.push(`drawtext=${[...common, `fontsize=${Math.round(px * big)}`, color(k.color), `x='${cx}+${f(hx)}'`, `enable='${lit}'`].join(':')}`);
+  });
+  return out;
+}
+
 /** `luts`: the user's .cube LUTs by path (loaded by the caller; see loadLuts). */
 /** Draws a mask at a size as a base64 PNG (the UI uses a canvas; see lib/maskImage). */
 export type MaskPainter = (m: Mask, w: number, h: number) => string;
 
-export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}, paintMask?: MaskPainter): FfmpegJob {
+export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}, paintMask?: MaskPainter, measure: TextMeasure = estimateMeasure): FfmpegJob {
   // Animation presets become keyframes before anything is drawn.
   p = { ...p, clips: p.clips.map(bakeAnim) };
   const D = exportDuration(p);
@@ -275,10 +302,20 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
           ];
           if (c.text.background) opts.push('box=1', `boxcolor=${layerColor(c.text.background)}`, `boxborderw=${Math.round(H * 0.01 * smax)}`);
           if (c.text.stroke) opts.push(`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${c.text.stroke}`);
+          const kara = c.text.karaoke;
+          // Karaoke: the line itself only draws its box (if any); the words are drawn one by one.
+          if (kara) {
+            const i = opts.findIndex((o) => o.startsWith('fontcolor='));
+            opts[i] = `fontcolor=${c.text.color}@0`;
+            if (c.text.stroke) opts.splice(opts.length - 2, 2);
+          }
+          const draws = kara
+            ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...karaokeDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col) => `fontcolor=${col}`, measure, textFiles)]
+            : [`drawtext=${opts.join(':')}`];
           const chain = [
             `color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`,
             'format=yuva444p',
-            `drawtext=${opts.join(':')}`,
+            ...draws,
             perspectiveFor(c, sq, smax, s.fps),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
@@ -306,6 +343,18 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         ];
         if (c.text.background) opts.push('box=1', `boxcolor=${c.text.background}`, `boxborderw=${Math.round(H * 0.01)}`);
         if (c.text.stroke) opts.push(`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${c.text.stroke}`);
+        if (c.text.karaoke) {
+          const color = (col: string) =>
+            anim('opacity') ? `fontcolor=${col}:alpha='clip(${ffExpr(c, 'opacity', 't', c.start)},0,1)'` : `fontcolor=${col}@${f(tr.opacity)}`;
+          const cx = `w/2+${anim('x') ? `(${ffExpr(c, 'x', 't', c.start, W)})` : f(tr.x * W)}`;
+          const cy = `h/2+${anim('y') ? `(${ffExpr(c, 'y', 't', c.start, H)})` : f(tr.y * H)}`;
+          const boxOnly = c.text.background
+            ? [`drawtext=${opts.filter((o) => !o.startsWith('borderw=') && !o.startsWith('bordercolor=')).map((o) => (o.startsWith('fontcolor=') ? `fontcolor=${c.text!.color}@0` : o)).join(':')}`]
+            : [];
+          graph.push(`[${base}]${[...boxOnly, ...karaokeDraws(c, textFiles[idx], px, cx, cy, c.start, clipEnd(c), font, color, measure, textFiles)].join(',')}[${out}]`);
+          base = out;
+          continue;
+        }
         graph.push(`[${base}]drawtext=${opts.join(':')}[${out}]`);
         base = out;
         continue;
