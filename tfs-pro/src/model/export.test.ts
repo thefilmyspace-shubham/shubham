@@ -152,7 +152,14 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
     job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
     placeFonts(job, dir);
     const out = join(dir, `out.${job.extension}`);
-    const run = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], { cwd: dir, encoding: 'utf8' });
+    const args = ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out];
+    writeFileSync(join(dir, 'args.json'), JSON.stringify(args));
+    const run = spawnSync('ffmpeg', args, { cwd: dir, encoding: 'utf8' });
+    if (run.status !== 0) {
+      // Say why: run again with normal logging and show the end of it.
+      const again = spawnSync('ffmpeg', args.map((x) => (x === 'error' ? 'verbose' : x)), { cwd: dir, encoding: 'utf8' });
+      throw new Error(`ffmpeg failed (status ${run.status}, signal ${run.signal}):\n${again.stderr.split('\n').slice(-40).join('\n')}`);
+    }
     expect(run.stderr.split('\n').filter((l) => l && !/deprecated/i.test(l)).join('\n')).toBe('');
     // Average brightness of the whole frame: the white clip fades in and grows, so it must rise.
     const luma = (at: number) =>
