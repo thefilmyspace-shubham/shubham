@@ -105,6 +105,17 @@ export interface Clip {
   mask?: Mask;
   /** Motion tracking result (Track tab): the box's path through the clip, for Follow and Stabilize. */
   tracking?: Tracking;
+  /** Video effects (Effects tab), drawn in a fixed order after the colour grade. */
+  effects?: ClipEffect[];
+}
+
+export type EffectId = 'blur' | 'glow' | 'glitch' | 'rgb' | 'shake' | 'flash' | 'leak' | 'grain' | 'vignette' | 'vhs' | 'pixel' | 'sharpen' | 'oldfilm';
+export interface ClipEffect {
+  id: EffectId;
+  /** 0..1 */
+  amount: number;
+  /** Moving effects: 0.25..4 (1 = normal). */
+  speed?: number;
 }
 
 /** Box in 0..1 of the source frame: centre and size. */

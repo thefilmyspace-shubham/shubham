@@ -11,6 +11,7 @@ import { VoicePanel, AudioGen } from './VoicePanel';
 import { BrollPanel } from './BrollPanel';
 import { AutoEditPanel } from './AutoEditPanel';
 import { GeneratePanel } from './GeneratePanel';
+import { EffectsLibrary } from './EffectsPanel';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -375,16 +376,7 @@ export function LeftPanel() {
       );
       break;
     case 'effects':
-      body = (
-        <>
-          <div className="panel-head"><h2>Effects</h2></div>
-          <p className="hint">Sirf TFS ke apne presets. Abhi ke TFS presets: Transitions (Whip, Zoom through, Spin, Shake cut), Animation tab (Pop, Stamp, Drop…), Color looks.</p>
-          <div className="empty">
-            <div style={{ fontWeight: 600 }}>Video effects (glitch, blur, light leak) abhi nahi</div>
-            <div className="hint">Reference video dekh ke effect apne aap banana abhi possible nahi hai.</div>
-          </div>
-        </>
-      );
+      body = <EffectsLibrary />;
       break;
     case 'generate':
       body = <GeneratePanel />;

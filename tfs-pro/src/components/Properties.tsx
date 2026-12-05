@@ -1,3 +1,4 @@
+import { ClipEffects } from './EffectsPanel';
 import { useEffect, useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
 import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
@@ -20,7 +21,7 @@ import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
 
-type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track';
+type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | 'effects';
 
 /** Round to the step so the number box never shows 33.300000000000004. */
 function roundTo(v: number, step: number) {
@@ -173,7 +174,7 @@ export function Properties() {
       ? [['text', 'Text'], ['anim', 'Animation'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['color', 'Color'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track']]
+        : [['basic', 'Basic'], ['color', 'Color'], ['effects', 'Effects'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track']]
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
@@ -278,6 +279,7 @@ export function Properties() {
         )}
         {active === 'anim' && <AnimPanel clip={clip} />}
         {active === 'color' && <ColorPanel clip={clip} />}
+        {active === 'effects' && <ClipEffects clip={clip} />}
         {active === 'speed' && (
           <>
             <Slider

@@ -4,6 +4,7 @@ import { Project, newProject } from './model/types';
 import { EditSettings, pruneTracks } from './model/timeline';
 import { DEFAULT_KEYS, KeySettings } from './lib/keymap';
 import { emptyLibrary, Library, View } from './model/library';
+import { DEFAULT_PERF, Perf } from './lib/perf';
 
 export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
 export type Layout = 'auto' | 'vertical' | 'classic';
@@ -75,6 +76,8 @@ export interface State {
   skim: number | null;
   /** Auto Captions running: what it is doing and how far (0-100). */
   captionJob: { stage: 'download' | 'listen' | 'build'; pct: number; label: string } | null;
+  /** Preview quality and proxies (Settings › Performance). */
+  perf: Perf;
 }
 
 export interface MediaCache {
@@ -135,7 +138,18 @@ let state: State = {
   mediaConfirm: null,
   skim: null,
   captionJob: null,
+  perf: loadPerfSafe(),
 };
+
+function loadPerfSafe(): Perf {
+  try {
+    const raw = localStorage.getItem('tfs.perf');
+    if (raw) return { ...DEFAULT_PERF, ...JSON.parse(raw) };
+  } catch {
+    /* first run */
+  }
+  return { ...DEFAULT_PERF };
+}
 
 function loadKeys(): KeySettings {
   try {

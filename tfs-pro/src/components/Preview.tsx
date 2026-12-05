@@ -14,6 +14,8 @@ import { speedAt, srcAt } from '../model/speedcurve';
 import { bakeGrade, isGraded } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
+import { activeEffects, fxFrame } from '../model/effects';
+import { QUALITY_SIZE, setPerf } from '../lib/perf';
 import { maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
 import { pixelAt } from '../lib/frames';
@@ -95,6 +97,7 @@ function VisualClip({ c, m, project, selected, sound }: {
     [c.color, userLut.lut, bypass, highlight],
   );
   const [gradeFailed, setGradeFailed] = useState(false);
+  const quality = useStore((s) => s.perf.quality);
   const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
   const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
@@ -147,7 +150,10 @@ function VisualClip({ c, m, project, selected, sound }: {
   const fit = Math.min(W / mw, H / mh) * t.scale;
   const size = { width: `${((mw * fit) / W) * 100}%`, height: `${((mh * fit) / H) * 100}%` };
   const url = previewUrl(m, cache);
-  const showGrade = !!lut && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
+  // Video effects of this moment (clip time), same maths as the export.
+  const hasFx = activeEffects(c.effects).length > 0;
+  const fx = hasFx ? fxFrame(c.effects, playhead - c.start) : undefined;
+  const showGrade = (!!lut || (hasFx && !bypass)) && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
   // Mask: drawn small for the preview (the export draws it at full size, same shape).
   const k = Math.min(1, 480 / Math.max(mw, mh));
   const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
@@ -166,7 +172,7 @@ function VisualClip({ c, m, project, selected, sound }: {
         <video key={url} ref={ref} src={url} preload="auto" playsInline crossOrigin="anonymous" />
       )}
       {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
-      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut!} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
+      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
   );
 }
@@ -282,6 +288,7 @@ export function Preview({ vertical }: { vertical: boolean }) {
   const axis = useStore((s) => s.settings.previewAxis);
   const [aw, ah] = aspect.split(':').map(Number);
   const pick = useStore((s) => s.page === 'color' && s.colorPick);
+  const quality = useStore((s) => s.perf.quality);
 
   /** Color page picker: the colour under the click, from the selected clip's own picture. */
   const pickColor = (e: React.PointerEvent) => {
@@ -326,6 +333,11 @@ export function Preview({ vertical }: { vertical: boolean }) {
         <div className="seg accent" role="group" aria-label="Aspect ratio">
           {(['9:16', '16:9', '1:1', '4:5'] as Aspect[]).map((a) => (
             <button key={a} aria-pressed={aspect === a} onClick={() => commit((p) => ({ ...p, aspect: a }))}>{a}</button>
+          ))}
+        </div>
+        <div className="seg" role="group" aria-label="Preview quality" title="Preview quality: Half / Quarter laptop pe halka chalta hai (export pe asar nahi)">
+          {(['full', 'half', 'quarter'] as const).map((q) => (
+            <button key={q} aria-pressed={quality === q} onClick={() => setPerf({ quality: q })}>{q === 'full' ? 'Full' : q === 'half' ? 'Half' : 'Quarter'}</button>
           ))}
         </div>
         <button className="btn small" onClick={() => seek(0)}>Start</button>

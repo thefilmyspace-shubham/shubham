@@ -7,6 +7,7 @@ import { clipDuration, clipEnd, projectDuration } from './timeline';
 import { bakeAnim } from './animations';
 import { bakeGrade, cubeText, isGraded, Lut } from './color';
 import { curvePieces, normalized } from './speedcurve';
+import { activeEffects, effectGraph } from './effects';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -337,11 +338,19 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         : [];
       chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...grade);
       let head = `[${k}:v]`;
+      if (activeEffects(c.effects).length) {
+        // Video effects at the layer's own size, after the grade (same order as the preview).
+        graph.push(`${head}${chain.join(',')}[fxa${n}]`);
+        const len = clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0);
+        graph.push(...effectGraph(c.effects, { w: size.w, h: size.h, fps: s.fps, len, tag: `fx${n}`, addFile: (t) => textFiles.push(t) - 1 }, `fxa${n}`, `fxb${n}`));
+        head = `[fxb${n}]`;
+        chain.length = 0;
+      }
       if (c.mask && paintMask) {
         // Cut the clip with its mask picture (drawn once, repeated for every frame), before the flip so it flips along.
         const i = maskFiles.push(paintMask(c.mask, size.w, size.h)) - 1;
         const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
-        graph.push(`[${k}:v]${chain.join(',')},format=yuva444p[mka${n}]`);
+        graph.push(`${head}${[...chain, 'format=yuva444p'].join(',')}[mka${n}]`);
         graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[mkb${n}]`);
         head = `[mka${n}][mkb${n}]alphamerge,`;
         chain.length = 0;

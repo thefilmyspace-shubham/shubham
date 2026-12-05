@@ -633,3 +633,24 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
 .credit-bar { height: 6px; border-radius: 3px; background: var(--bg4); overflow: hidden; }
 .credit-bar span { display: block; height: 100%; }
 .later-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Effects tab: small moving previews of each effect. */
+.fx-demo .a { background: linear-gradient(135deg, #ff4d5e 0%, #ffd25e 45%, #2a3fa8 100%); }
+.fx-demo::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.fx-blur .a { filter: blur(3px); }
+.fx-sharpen .a { filter: contrast(1.4) saturate(1.2); }
+.fx-glow .a { filter: brightness(1.25) saturate(1.3); box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.6); }
+.fx-vignette::after { background: radial-gradient(circle, transparent 35%, rgba(0, 0, 0, 0.85) 100%); }
+.fx-grain::after, .fx-vhs::after { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 3px); }
+.fx-oldfilm .a { filter: sepia(0.9) contrast(1.1); }
+.fx-pixel .a { background: conic-gradient(from 0deg at 50% 50%, #ff4d5e 0 25%, #ffd25e 0 50%, #2a3fa8 0 75%, #a8264a 0); background-size: 12px 12px; }
+.fx-rgb .a, .fx-vhs .a { box-shadow: -3px 0 0 rgba(255, 0, 60, 0.7) inset, 3px 0 0 rgba(0, 120, 255, 0.7) inset; }
+.fx-leak::after { background: radial-gradient(circle at 30% 30%, rgba(255, 150, 60, 0.85), transparent 55%); }
+.tr-card:hover .fx-leak::after { animation: fx-drift 2s ease-in-out infinite alternate; }
+.tr-card:hover .fx-shake .a { animation: fx-shake 0.25s linear infinite; }
+.tr-card:hover .fx-glitch .a { animation: fx-glitch 0.6s steps(4) infinite; }
+.tr-card:hover .fx-flash .a { animation: fx-flash 0.6s ease-out infinite; }
+@keyframes fx-drift { from { transform: translate(-10%, -10%); } to { transform: translate(40%, 30%); } }
+@keyframes fx-shake { 0% { transform: translate(2px, 1px) scale(1.08); } 50% { transform: translate(-2px, -1px) scale(1.08); } 100% { transform: translate(1px, -2px) scale(1.08); } }
+@keyframes fx-glitch { 0% { transform: translateX(0); filter: none; } 25% { transform: translateX(6px); filter: hue-rotate(90deg); } 50% { transform: translateX(-4px); } 75% { transform: translateX(0); filter: saturate(3); } }
+@keyframes fx-flash { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }

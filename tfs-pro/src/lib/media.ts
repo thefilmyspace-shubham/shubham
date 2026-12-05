@@ -101,7 +101,8 @@ function startJobs(m: MediaItem) {
     pumpThumbs();
   }
   void decideProxy(m).then((need) => {
-    if (!need) return;
+    // Auto proxy off: files the webview plays as they are (8-bit H.264, even 4K) play from the original.
+    if (!need || (m.playable && !getState().perf.autoProxy)) return;
     patch(m.id, { proxy: 'waiting', pct: 0 });
     queue.push(m);
     pump();
