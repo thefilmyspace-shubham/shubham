@@ -1,6 +1,6 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { Clip, KfProp, MediaItem, Project } from './types';
+import { Clip, KfProp, Mask, MediaItem, Project } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
@@ -53,6 +53,8 @@ export interface FfmpegJob {
   textFiles: string[];
   /** Contents for l0.cube, l1.cube … the colour grade of each graded clip. */
   lutFiles: string[];
+  /** Base64 PNGs for m0.png, m1.png … the mask of each masked clip. */
+  maskFiles: string[];
   output: string[];
   extension: 'mp4' | 'mov' | 'mkv';
   duration: number;
@@ -192,7 +194,10 @@ function opacityCommands(c: Clip, fps: number, target: string): string {
 }
 
 /** `luts`: the user's .cube LUTs by path (loaded by the caller; see loadLuts). */
-export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}): FfmpegJob {
+/** Draws a mask at a size as a base64 PNG (the UI uses a canvas; see lib/maskImage). */
+export type MaskPainter = (m: Mask, w: number, h: number) => string;
+
+export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}, paintMask?: MaskPainter): FfmpegJob {
   // Animation presets become keyframes before anything is drawn.
   p = { ...p, clips: p.clips.map(bakeAnim) };
   const D = projectDuration(p);
@@ -207,6 +212,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
   const graph: string[] = [];
   const textFiles: string[] = [];
   const lutFiles: string[] = [];
+  const maskFiles: string[] = [];
   const fonts: FontRequest[] = [];
   const fontIndex = (req: FontRequest) => {
     const key = JSON.stringify(req);
@@ -329,7 +335,18 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       const grade = isGraded(c.color)
         ? [`lut3d=file=l${lutFiles.push(cubeText(bakeGrade(c.color!, c.color!.lut ? luts[c.color!.lut.path] : undefined))) - 1}.cube:interp=tetrahedral`]
         : [];
-      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...grade, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
+      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...grade);
+      let head = `[${k}:v]`;
+      if (c.mask && paintMask) {
+        // Cut the clip with its mask picture (drawn once, repeated for every frame), before the flip so it flips along.
+        const i = maskFiles.push(paintMask(c.mask, size.w, size.h)) - 1;
+        const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
+        graph.push(`[${k}:v]${chain.join(',')},format=yuva444p[mka${n}]`);
+        graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[mkb${n}]`);
+        head = `[mka${n}][mkb${n}]alphamerge,`;
+        chain.length = 0;
+      }
+      chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
@@ -344,7 +361,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       }
       chain.push(...opacityFilters(c, s.fps, `op${n}`, textFiles));
       chain.push(`setpts=PTS+${S}/TB`);
-      graph.push(`[${k}:v]${chain.join(',')}[c${out}]`);
+      graph.push(`${head}${chain.join(',')}[c${out}]`);
       const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
       const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
       graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
@@ -395,7 +412,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
 
   const output = ['-map', '[vout]', '-map', '[aout]', '-r', String(s.fps), '-t', f(D), ...codecArgs(s)];
   const extension = s.codec === 'prores4444xq' ? 'mov' : s.codec === 'ffv1' ? 'mkv' : 'mp4';
-  return { inputs, fonts, filter: graph.join(';\n'), textFiles, lutFiles, output, extension, duration: D };
+  return { inputs, fonts, filter: graph.join(';\n'), textFiles, lutFiles, maskFiles, output, extension, duration: D };
 }
 
 export function codecArgs(s: ExportSettings): string[] {

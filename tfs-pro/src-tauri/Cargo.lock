@@ -3574,6 +3574,7 @@ dependencies = [
 name = "tfs-pro"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "fontdb",
  "serde",
  "serde_json",

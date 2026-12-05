@@ -522,6 +522,9 @@ pub struct ExportJob {
     text_files: Vec<String>,
     #[serde(default)]
     lut_files: Vec<String>,
+    /// Base64 PNG of each clip mask.
+    #[serde(default)]
+    mask_files: Vec<String>,
     output: Vec<String>,
     duration: f64,
 }
@@ -555,6 +558,11 @@ pub fn export_video(app: AppHandle, state: tauri::State<'_, ExportState>, job: E
     }
     for (i, l) in job.lut_files.iter().enumerate() {
         std::fs::write(work.join(format!("l{i}.cube")), l).map_err(|e| e.to_string())?;
+    }
+    for (i, m) in job.mask_files.iter().enumerate() {
+        use base64::Engine;
+        let png = base64::engine::general_purpose::STANDARD.decode(m).map_err(|e| format!("mask {i}: {e}"))?;
+        std::fs::write(work.join(format!("m{i}.png")), png).map_err(|e| e.to_string())?;
     }
     // Copy each font in under a short name so the filter graph never has to escape Windows paths.
     for (i, req) in job.fonts.iter().enumerate() {

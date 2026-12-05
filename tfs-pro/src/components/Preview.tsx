@@ -14,6 +14,7 @@ import { speedAt, srcAt } from '../model/speedcurve';
 import { bakeGrade, isGraded } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
+import { maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -139,8 +140,14 @@ function VisualClip({ c, m, project, selected, sound }: {
   const size = { width: `${((mw * fit) / W) * 100}%`, height: `${((mh * fit) / H) * 100}%` };
   const url = previewUrl(m, cache);
   const showGrade = !!lut && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
+  // Mask: drawn small for the preview (the export draws it at full size, same shape).
+  const k = Math.min(1, 480 / Math.max(mw, mh));
+  const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
+  const maskStyle: React.CSSProperties = maskUrl
+    ? { maskImage: `url(${maskUrl})`, maskSize: '100% 100%', WebkitMaskImage: `url(${maskUrl})`, WebkitMaskSize: '100% 100%' }
+    : {};
   return (
-    <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
+    <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size, ...maskStyle }}>
       {!m.url || cache?.offline ? (
         <div className="offline">Media offline: {m.name}<br /><small>Media panel mein Relink dabao</small></div>
       ) : m.kind === 'image' ? (

@@ -101,6 +101,25 @@ export interface Clip {
   curve?: SpeedCurve;
   /** Slow motion between frames: blend (fast) or optical flow (smooth, slow to export). */
   smooth?: 'blend' | 'flow';
+  /** Shape mask (CapCut Mask), in the clip's own frame: it moves, scales and turns with the clip. */
+  mask?: Mask;
+}
+
+export type MaskShape = 'linear' | 'mirror' | 'circle' | 'rect' | 'heart' | 'star';
+export interface Mask {
+  shape: MaskShape;
+  /** Centre, offset from the clip's centre as a fraction of its width / height. */
+  x: number;
+  y: number;
+  /** Size as a fraction of the clip's width / height (mirror: h is the band). */
+  w: number;
+  h: number;
+  rotation: number;
+  /** Soft edge, 0..1. */
+  feather: number;
+  /** Rectangle corner roundness, 0..1. */
+  round: number;
+  invert: boolean;
 }
 
 /** Speed at points across the clip (x 0..1 along the clip, v a multiplier, scaled so the average is 1). */

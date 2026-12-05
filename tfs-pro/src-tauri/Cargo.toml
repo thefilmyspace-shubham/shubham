@@ -21,6 +21,7 @@ fontdb = "0.24"
 ttf-parser = "0.25"
 whisper-rs = "0.16"
 ureq = "2"
+base64 = "0.22"
 
 [profile.release]
 codegen-units = 1

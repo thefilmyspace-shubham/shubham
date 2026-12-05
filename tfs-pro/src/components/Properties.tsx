@@ -9,6 +9,7 @@ import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
 import { AnimPanel } from './AnimPanel';
+import { MaskPanel } from './MaskPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
@@ -380,9 +381,10 @@ export function Properties() {
             <button className="btn" onClick={() => removeTransition(clip.id)}>Transition hatao</button>
           </>
         )}
-        {(active === 'mask' || active === 'track' || active === '3d') && (
+        {active === 'mask' && <MaskPanel clip={clip} W={W} H={H} />}
+        {(active === 'track' || active === '3d') && (
           <div className="empty">
-            <div style={{ fontWeight: 600 }}>{active === 'mask' ? 'AI object mask' : active === 'track' ? 'Point / planar / object tracking' : '2.5D layers aur camera'}</div>
+            <div style={{ fontWeight: 600 }}>{active === 'track' ? 'Point / planar / object tracking' : '2.5D layers aur camera'}</div>
             <div className="hint">Ye tool Phase 2 mein aayega. Project file abhi se iske liye ready hai.</div>
           </div>
         )}

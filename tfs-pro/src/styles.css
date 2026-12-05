@@ -459,3 +459,4 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .curve-graph line.head { stroke: var(--text2); stroke-width: 1; opacity: 0.6; }
 .curve-graph circle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: ns-resize; }
 .curve-graph text { fill: var(--muted); font-size: 9px; }
+.mask-panel { display: flex; flex-direction: column; gap: 6px; }
