@@ -4,6 +4,7 @@ import { goHome } from '../home';
 import { IconHome, IconKeyboard, IconRedo, IconUndo } from './Icons';
 import { useKeyHint } from './ShortcutsDialog';
 import { isDesktop } from '../lib/platform';
+import { LangSwitch } from './LangSwitch';
 
 const LAYOUTS = [['auto', 'Auto'], ['vertical', 'Vertical'], ['classic', 'Classic']] as const;
 
@@ -51,6 +52,7 @@ export function Header() {
         <span className="inline"><IconKeyboard /> Shortcuts</span>
       </button>
       <button className="btn small" title="Pexels, Pixabay, Freepik, ElevenLabs, AudD, ComfyUI: apni keys (sirf is computer pe)" onClick={() => setState({ keysOpen: true, playing: false })}>API keys</button>
+      <LangSwitch />
       <div className="spacer" />
       <span style={{ color: 'var(--muted)' }}>Layout</span>
       <div className="seg" role="group" aria-label="Layout">
