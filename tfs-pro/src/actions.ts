@@ -8,8 +8,8 @@ import { Clip, MediaItem, Project, Track, TransitionType, uid } from './model/ty
 import { fmtShort } from './lib/time';
 import { canTransition, maxTransition, previousClip, transitionLength, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
-import { BEAT_PRESETS, BeatPreset, beatsOnTimeline, cutToBeats, Density, punchClip } from './model/beats';
-import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
+import { BEAT_PRESETS, BeatPreset, beatsOnTimeline, copyRhythm, cutToBeats, Density, punchClip, shotLengths } from './model/beats';
+import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile, sceneCuts } from './lib/platform';
 import { resetMedia } from './lib/media';
 import { duckKeyframes, speechRanges, VoiceSource } from './model/ducking';
 import {
@@ -878,4 +878,21 @@ export function beatPreset(preset: BeatPreset, density: Density) {
   const ids = new Set(targets.map((c) => c.id));
   commit((p) => ({ ...p, clips: p.clips.map((c) => (ids.has(c.id) ? punchClip(c, r.times, preset) : c)) }));
   toast(`${BEAT_PRESETS.find(([id]) => id === preset)![1]}: ${targets.length} clip${targets.length > 1 ? 's' : ''} pe har beat pe`);
+}
+
+/** Reference edit: find its cuts and cut the main track to the same shot lengths. */
+export async function copyReferenceRhythm(mediaId: string) {
+  tally('copyRhythm');
+  const m = getState().project.media.find((x) => x.id === mediaId);
+  if (!m?.path) return toast('Reference video ka file path nahi mila');
+  try {
+    const cuts = await sceneCuts(m.path);
+    const shots = shotLengths(cuts, m.duration);
+    if (shots.length < 2) return toast('Reference mein cuts nahi mile (ek hi lamba shot lagta hai)');
+    commit((p) => copyRhythm(p, shots, settings()));
+    const avg = shots.reduce((a, b) => a + b, 0) / shots.length;
+    toast(`Reference: ${shots.length} shots, ~${avg.toFixed(1)}s each. Main track usi rhythm pe cut ho gaya (Ctrl+Z = wapas)`);
+  } catch (e) {
+    toast(String((e as Error).message ?? e));
+  }
 }

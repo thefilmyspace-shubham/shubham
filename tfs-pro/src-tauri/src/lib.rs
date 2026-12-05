@@ -57,6 +57,7 @@ pub fn run() {
             media::make_waveform,
             media::missing_files,
             beats::detect_beats,
+            ffmpeg::scene_cuts,
             captions::captions_models,
             captions::captions_download,
             captions::captions_cancel,

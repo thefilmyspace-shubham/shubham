@@ -810,3 +810,50 @@ mod tests {
         assert_eq!(parse_rate("0/0"), 0.0);
     }
 }
+
+/// Times (seconds) where the picture changes shot: FFmpeg's scene score over a small copy of the video.
+pub fn parse_scene_times(stderr: &str) -> Vec<f64> {
+    let mut out: Vec<f64> = stderr
+        .lines()
+        .filter(|l| l.contains("Parsed_showinfo"))
+        .filter_map(|l| l.split("pts_time:").nth(1))
+        .filter_map(|r| r.split_whitespace().next())
+        .filter_map(|v| v.parse::<f64>().ok())
+        .collect();
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // Two cuts closer than 0.2 s are one cut (flashes, fades).
+    out.dedup_by(|b, a| *b - *a < 0.2);
+    out
+}
+
+/// Reference video → its cut times, so an edit can copy its rhythm.
+#[tauri::command(async)]
+pub fn scene_cuts(app: AppHandle, path: String, threshold: Option<f64>) -> Result<Vec<f64>, String> {
+    let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
+    let t = threshold.unwrap_or(0.3).clamp(0.05, 0.9);
+    let out = command(&ff)
+        .args(["-hide_banner", "-nostats", "-i"])
+        .arg(&path)
+        .args(["-an", "-sn", "-vf", &format!("scale=240:-2,select='gt(scene,{t:.3})',showinfo"), "-f", "null", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    let err = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(err.lines().last().unwrap_or("scene detect fail").to_string());
+    }
+    Ok(parse_scene_times(&err))
+}
+
+#[cfg(test)]
+mod scene_tests {
+    use super::parse_scene_times;
+    #[test]
+    fn reads_cut_times() {
+        let log = "[Parsed_showinfo_2 @ 0x1] n:   0 pts:  3000 pts_time:1.5     duration: 1\n\
+                   [Parsed_showinfo_2 @ 0x1] n:   1 pts:  3100 pts_time:1.55    duration: 1\n\
+                   other line pts_time:9\n\
+                   [Parsed_showinfo_2 @ 0x1] n:   2 pts:  8000 pts_time:4       duration: 1\n";
+        assert_eq!(parse_scene_times(log), vec![1.5, 4.0]);
+    }
+}

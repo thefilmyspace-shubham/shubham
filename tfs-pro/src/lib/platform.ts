@@ -266,6 +266,13 @@ export async function detectBeats(m: MediaItem): Promise<{ bpm: number; times: n
   return invoke<{ bpm: number; times: number[] }>('detect_beats', { path: m.path });
 }
 
+/** Reference video (desktop): times where its shots change. */
+export async function sceneCuts(path: string, threshold = 0.3): Promise<number[]> {
+  if (!isDesktop) throw new Error('Reference ke cuts dhundhna desktop app mein chalta hai');
+  const { invoke } = await core();
+  return invoke<number[]>('scene_cuts', { path, threshold });
+}
+
 export async function waveform(m: MediaItem): Promise<Uint8Array | undefined> {
   if (isDesktop && m.path) {
     const { invoke } = await core();

@@ -5,6 +5,7 @@ import { beatMontage, beatsFromBpm, DEFAULT_MONTAGE, MontageOptions } from '../m
 import { TRANSITIONS } from '../model/transitions';
 import { detectBeats, isDesktop } from '../lib/platform';
 import { mainTrack } from '../model/timeline';
+import { copyReferenceRhythm } from '../actions';
 import { Slider } from './Properties';
 
 const LAST = 'tfs.autoedit';
@@ -108,8 +109,31 @@ export function AutoEditPanel() {
           <button className="btn primary" disabled={busy || !shots.length || !song} onClick={() => void make()}>{busy ? 'Ban raha hai…' : 'Montage banao'}</button>
         </div>
       )}
-      <p className="hint dim">Reference reel dekh ke usi jaisa edit karna, aur client style se edit ideas: abhi nahi (aage ka kaam).</p>
+      <ReferenceRhythm />
+      <p className="hint dim">Reference ka look / text / effects copy karna aur client style se edit ideas: AI chahiye, abhi nahi. Upar wala sirf cuts ki timing copy karta hai.</p>
       <button className="link hint" onClick={() => setState({ tab: 'transitions' })}>TFS transitions dekho</button>
     </>
+  );
+}
+
+/** Reference reel → its cut rhythm (shot lengths) on the main track. Timing only, no AI. */
+function ReferenceRhythm() {
+  const media = useStore((s) => s.project.media);
+  const vids = media.filter((m) => m.kind === 'video');
+  const [refId, setRefId] = useState(() => vids.find((m) => m.reference)?.id ?? vids[0]?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  if (!vids.length) return null;
+  const id = vids.some((m) => m.id === refId) ? refId : vids[0].id;
+  return (
+    <div className="card-box">
+      <b>Reference jaisa rhythm</b>
+      <p className="hint" style={{ margin: 0 }}>Reference reel ke cuts dhundh ke, main track ki clips (order mein) usi length pe kaat deta hai. Guide Track se import ki reel bhi chalegi.</p>
+      <select value={id} onChange={(e) => setRefId(e.target.value)} aria-label="Reference video">
+        {vids.map((m) => <option key={m.id} value={m.id}>{m.reference ? 'Ref · ' : ''}{m.name}</option>)}
+      </select>
+      <button className="btn" disabled={busy || !isDesktop} title={isDesktop ? undefined : 'Desktop app mein chalta hai'} onClick={async () => { setBusy(true); await copyReferenceRhythm(id); setBusy(false); }}>
+        {busy ? 'Cuts dhundh raha hai…' : 'Reference jaisa cut karo'}
+      </button>
+    </div>
   );
 }

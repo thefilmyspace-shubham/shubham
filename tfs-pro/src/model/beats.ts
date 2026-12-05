@@ -43,32 +43,25 @@ const MIN_SHOT = 0.3;
  * start in the source and ends on the beat nearest its current length (never longer than the file).
  * Clips are packed from the first clip's start; clips past the last beat keep their length.
  */
-export function cutToBeats(p: Project, beats: number[], s: EditSettings): Project {
+/** Re-time the main track: each clip (in order) gets the end `pickEnd` gives; linked sound follows, gaps close. */
+function recut(p: Project, s: EditSettings, pickEnd: (i: number, cursor: number, len: number, maxLen: number, fixed: boolean) => number): Project {
   const main = mainTrack(p);
-  if (!main || !beats.length) return p;
+  if (!main) return p;
   const clips = p.clips.filter((c) => c.trackId === main.id && !c.disabled).sort((a, b) => a.start - b.start);
   if (!clips.length) return p;
   const media = (c: Clip) => p.media.find((m) => m.id === c.mediaId);
   let cursor = clips[0].start;
   const changed = new Map<string, { start: number; out: number; old: Clip }>();
-  for (const c of clips) {
+  clips.forEach((c, i) => {
     const m = media(c);
     const len = clipDuration(c);
     const fixed = c.freeze !== undefined || !!c.curve;
     // How long the clip could be: to the end of the file (photos and text: as long as needed).
     const maxLen = fixed ? len : m && m.kind === 'video' ? Math.max(len, (m.duration - c.in) / c.speed) : 60;
-    const want = cursor + len;
-    let best: number | undefined;
-    for (const b of beats) {
-      const d = b - cursor;
-      if (d < MIN_SHOT - 1e-6 || d > maxLen + 1e-6) continue;
-      if (fixed && Math.abs(d - len) > 1e-6) continue;
-      if (best === undefined || Math.abs(b - want) < Math.abs(best - want)) best = b;
-    }
-    const end = best ?? want;
+    const end = pickEnd(i, cursor, len, maxLen, fixed);
     changed.set(c.id, { start: cursor, out: c.in + (end - cursor) * c.speed, old: c });
     cursor = end;
-  }
+  });
   // Linked clips (separated sound) move and trim with their main clip.
   const byLink = new Map<string, { start: number; out: number; old: Clip }>();
   for (const v of changed.values()) if (v.old.linkId) byLink.set(v.old.linkId, v);
@@ -84,6 +77,38 @@ export function cutToBeats(p: Project, beats: number[], s: EditSettings): Projec
     return c;
   });
   return normalize({ ...p, clips: clipsNext }, s);
+}
+
+export function cutToBeats(p: Project, beats: number[], s: EditSettings): Project {
+  if (!beats.length) return p;
+  return recut(p, s, (_i, cursor, len, maxLen, fixed) => {
+    const want = cursor + len;
+    let best: number | undefined;
+    for (const b of beats) {
+      const d = b - cursor;
+      if (d < MIN_SHOT - 1e-6 || d > maxLen + 1e-6) continue;
+      if (fixed && Math.abs(d - len) > 1e-6) continue;
+      if (best === undefined || Math.abs(b - want) < Math.abs(best - want)) best = b;
+    }
+    return best ?? want;
+  });
+}
+
+/** Shot lengths of a reference video from its cut times. */
+export function shotLengths(cuts: number[], duration: number): number[] {
+  const t = [0, ...cuts.filter((x) => x > 0.05 && x < duration - 0.05).sort((a, b) => a - b), duration];
+  const out: number[] = [];
+  for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > 0.05) out.push(t[i] - t[i - 1]);
+  return out;
+}
+
+/**
+ * Copy a reference edit's rhythm: main-track clip 1 gets the reference's first shot length, clip 2
+ * the second … (repeating if there are more clips). A clip never runs past its file.
+ */
+export function copyRhythm(p: Project, shots: number[], s: EditSettings): Project {
+  if (!shots.length) return p;
+  return recut(p, s, (i, cursor, len, maxLen, fixed) => (fixed ? cursor + len : cursor + Math.min(maxLen, Math.max(MIN_SHOT, shots[i % shots.length]))));
 }
 
 export type BeatPreset = 'zoom' | 'pulse' | 'shake';

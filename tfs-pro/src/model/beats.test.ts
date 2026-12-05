@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatKinds, beatsOnTimeline, cutToBeats, pickBeats, punchClip } from './beats';
+import { beatKinds, beatsOnTimeline, copyRhythm, cutToBeats, pickBeats, punchClip, shotLengths } from './beats';
 import { Beats, MediaItem, newProject } from './types';
 import { addMedia, clipEnd, mainTrack } from './timeline';
 import { valueAt } from './keyframes';
@@ -68,5 +68,22 @@ describe('guide track', () => {
     const job = buildExport(p, { width: 540, height: 960, fps: 30, codec: 'h264', quality: 20, audioKbps: 192, loudness: false });
     expect(job.duration).toBeCloseTo(4);
     expect(job.inputs).not.toContain('/s.mp3');
+  });
+});
+
+describe('copy a reference edit rhythm', () => {
+  it('shot lengths from cut times', () => {
+    expect(shotLengths([1.2, 2, 0.01], 3.5).map((x) => +x.toFixed(3))).toEqual([1.2, 0.8, 1.5]);
+    expect(shotLengths([], 4)).toEqual([4]);
+  });
+  it('main-track clips take the reference shot lengths in order, never past their file', () => {
+    let p = { ...newProject(), media: [vid('a', 10), vid('b', 10), vid('c', 0.5), vid('d', 10)] };
+    for (const m of p.media) p = addMedia(p, m, 100, S, 'tr_main').project;
+    p = copyRhythm(p, [1.2, 0.8, 1.5], S);
+    const main = mainTrack(p);
+    const clips = p.clips.filter((c) => c.trackId === main.id).sort((a, b) => a.start - b.start);
+    expect(clips.map((c) => +(clipEnd(c) - c.start).toFixed(3))).toEqual([1.2, 0.8, 0.5, 1.2]);
+    // No gaps.
+    for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBeCloseTo(clipEnd(clips[i - 1]), 6);
   });
 });
