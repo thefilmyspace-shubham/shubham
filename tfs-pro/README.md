@@ -36,6 +36,7 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Song Finder (Phase 3) | Audio tab › Song Finder: clip select karo → 15 sec AudD ko → gaana, artist, label (copyright kiska), Spotify / Apple link. Gungunana se nahi. |
 | TFS transitions (Phase 3) | Transitions tab mein **TFS presets**: Whip left / right, Zoom through, Spin, Shake cut (+ Slide down). Preview aur export same. |
 | Auto Edit v1 (Phase 3) | Shots + gaana chuno → **beat montage**: har 1 / 2 / 4 / 8 beat pe cut, 15 / 30 / 60 s ya poora gaana, gaana kahan se shuru, transition (TFS presets bhi), shuffle, frame bharo. Clip dobara aaye to aage ka hissa. Undo se wapas. Reference reel jaisa edit aur "edit ideas" abhi nahi. |
+| Generate (Phase 4) | **Local ComfyUI (free, aapke GPU pe)**: ComfyUI chalu karo → checkpoint chuno → prompt → image Overlay track pe. Apna workflow bhi (ComfyUI › Export (API) wali JSON): prompt, seed aur project ka size (9:16 → 768×1344) apne aap bharte hain; video workflow (VideoCombine / SaveVideo) bhi. Roko button. **Magnific / Freepik AI** (Freepik key, credits): Mystic text → image (1K / 2K / 4K), Magnific upscale 2× / 4× (photo se). Har paid kaam se pehle poochta hai. Higgsfield aur Canva abhi nahi. |
 | Spelling (Phase 2) | Text / caption mein galat English shabd pe peela box: ek click mein sahi shabd, ya "+ Dictionary". Hinglish (kya, doston, bhujia…), Hindi (देवनागरी), @handle, #tag, link, number galat nahi maane jaate. Client ke brand / product naam Client Kit dictionary mein. Captions list mein galat wale pe laal line. Export se pehle poore project ka spelling check (click = us text pe jao). Sab computer pe, internet nahi. |
 | Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
 | Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
@@ -48,7 +49,7 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Export | Simple (CapCut jaisa), Advanced (codec, CRF, audio), Zero Loss (ProRes 4444 XQ / FFV1 lossless). 720p se 8K. NVIDIA GPU (NVENC) apne aap detect hota hai. -14 LUFS loudness. Progress bar aur Cancel. |
 | Pre-export check | Pending markers, default text, missing media, safe zone ke bahar text, hidden tracks. Sirf warning deta hai, "Ignore & Export" se export phir bhi hota hai. |
 
-Abhi nahi: 3D / 2.5D camera, AI object mask, reference se edit / effects, font finder, local free voice, co-editing, Android. Generate tab (Phase 4) neeche.
+Abhi nahi: 3D / 2.5D camera, AI object mask, reference se edit / effects, font finder, local free voice, co-editing, Android. Higgsfield / Canva generate bhi abhi nahi.
 
 ## Shortcuts (TFS default: CapCut + C blade)
 

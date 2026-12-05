@@ -10,6 +10,7 @@ import { CaptionsPanel } from './CaptionsPanel';
 import { VoicePanel, AudioGen } from './VoicePanel';
 import { BrollPanel } from './BrollPanel';
 import { AutoEditPanel } from './AutoEditPanel';
+import { GeneratePanel } from './GeneratePanel';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -303,16 +304,6 @@ function DropZone({ accept }: { accept: string }) {
   );
 }
 
-function Feature({ name, meta, badge, color }: { name: string; meta: string; badge: string; color: string }) {
-  return (
-    <div className="feature">
-      <div className="sw" style={{ background: `linear-gradient(135deg, ${color}, #111)` }} />
-      <div className="t"><div>{name}</div><div>{meta}</div></div>
-      <span className="badge soon">{badge}</span>
-    </div>
-  );
-}
-
 const TEXT_PRESETS = [
   { name: 'Title', meta: 'Bada, bold, beech mein', style: { size: 0.075, bold: true, color: '#ffffff' } },
   { name: 'Subtitle', meta: 'Medium, safe zone ke andar', style: { size: 0.045, bold: false, color: '#ffffff' } },
@@ -396,16 +387,7 @@ export function LeftPanel() {
       );
       break;
     case 'generate':
-      body = (
-        <>
-          <div className="panel-head"><h2>Generate</h2></div>
-          <p className="hint">Har paid generation approval ke baad hi chalegi.</p>
-          <Feature name="Local (free)" meta="ComfyUI · aapke RTX pe" badge="Phase 4" color="#2A7D50" />
-          <Feature name="Higgsfield" meta="Official API · credits" badge="Phase 4" color="#2B5FB8" />
-          <Feature name="Magnific" meta="Official API · credits" badge="Phase 4" color="#6B4CC9" />
-          <Feature name="Canva" meta="Official API" badge="Phase 4" color="#187368" />
-        </>
-      );
+      body = <GeneratePanel />;
       break;
     case 'voice':
       body = <VoicePanel />;
