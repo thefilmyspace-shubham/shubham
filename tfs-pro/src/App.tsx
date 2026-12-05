@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getState, loadProject, setState, useStore } from './store';
+import { getState, setState, toast as showToast, useStore } from './store';
 import { Header } from './components/Header';
 import { LeftPanel, ToolRail } from './components/LeftPanel';
 import { Preview } from './components/Preview';
@@ -10,7 +10,9 @@ import { Resizer } from './components/Resizer';
 import { actionFor, effectiveMap } from './lib/keymap';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
-import { autosave, importFiles, loadLatestAutosave, onDesktopFileDrop, setDropProgress } from './lib/platform';
+import { importFiles, onDesktopFileDrop, setDropProgress } from './lib/platform';
+import { initLibrary, persistProject } from './home';
+import { Home } from './components/Home';
 import { listenProxyProgress, processMedia } from './lib/media';
 
 /** CapCut-style: portrait projects put the preview in a tall right column. */
@@ -49,7 +51,7 @@ function useShortcuts() {
       const s = getState();
       if (s.exportOpen || s.shortcutsOpen) return;
       const action = actionFor(e, effectiveMap(s.keys));
-      if (!action) return;
+      if (!action || (s.screen === 'home' && action !== 'shortcuts')) return;
       e.preventDefault();
       // A focused slider, dropdown or button would otherwise also react to the key (Space clicks a button).
       if (el !== document.body && el.matches('input, select, button')) el.blur();
@@ -61,24 +63,25 @@ function useShortcuts() {
   }, []);
 }
 
-/** Save 1.5 s after the last change, like CapCut; also reopen the last project on start. */
+/** Save 1.5 s after the last change, like CapCut. On start, read the library and show Home. */
 function useAutosave() {
   const project = useStore((s) => s.project);
   const dirty = useStore((s) => s.dirty);
+  const screen = useStore((s) => s.screen);
   useEffect(() => {
-    loadLatestAutosave().then((p) => {
-      if (p && !getState().project.clips.length && !getState().project.media.length) loadProject(p, null);
-    });
+    void initLibrary();
   }, []);
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || screen !== 'edit') return;
     const t = setTimeout(() => {
-      autosave(project)
-        .then(() => setState({ dirty: false, lastSaved: Date.now() }))
+      persistProject(project)
+        .then(() => {
+          if (getState().project === project) setState({ dirty: false, lastSaved: Date.now() });
+        })
         .catch(() => undefined);
     }, 1500);
     return () => clearTimeout(t);
-  }, [project, dirty]);
+  }, [project, dirty, screen]);
 }
 
 function useDesktopDrop() {
@@ -88,6 +91,7 @@ function useDesktopDrop() {
     setDropProgress(importProgress);
     onDesktopFileDrop((items, x, y) => {
       endImport();
+      if (getState().screen !== 'edit') return showToast('Pehle project kholo, phir files drop karo');
       addMediaItems(items);
       dropOnTimeline(items, x, y);
     }).then((f) => (cancelled ? f() : (off = f)));
@@ -123,6 +127,16 @@ export default function App() {
   useAutosave();
   useDesktopDrop();
   useMediaWorker();
+  const screen = useStore((s) => s.screen);
+
+  if (screen === 'home')
+    return (
+      <div className="app">
+        <Home />
+        {shortcutsOpen && <ShortcutsDialog />}
+        {toast && <div className="toast" role="status">{toast}</div>}
+      </div>
+    );
 
   return (
     <div

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { Project, newProject } from './model/types';
 import { EditSettings, pruneTracks } from './model/timeline';
 import { DEFAULT_KEYS, KeySettings } from './lib/keymap';
+import { emptyLibrary, Library, View } from './model/library';
 
 export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
 export type Layout = 'auto' | 'vertical' | 'classic';
@@ -47,6 +48,11 @@ export interface State {
   /** Keyboard shortcut preset and the user's changes. Saved on this computer. */
   keys: KeySettings;
   shortcutsOpen: boolean;
+  /** Home (clients and projects) or the editor. */
+  screen: 'home' | 'edit';
+  library: Library;
+  libraryReady: boolean;
+  homeView: View;
 }
 
 export interface MediaCache {
@@ -91,6 +97,10 @@ let state: State = {
   tool: 'select',
   keys: loadKeys(),
   shortcutsOpen: false,
+  screen: 'home',
+  library: emptyLibrary(),
+  libraryReady: false,
+  homeView: { kind: 'all' },
 };
 
 function loadKeys(): KeySettings {

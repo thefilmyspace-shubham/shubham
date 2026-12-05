@@ -22,7 +22,10 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
 | Properties | Scale, position, rotation, opacity, speed (0.1× – 10×), volume. Text: content, size, colour, bold, background box, font. |
 | Text | 4 presets (Title, Subtitle, Caption box, Highlight). |
-| Save | Auto-save (har change ke 1.5 sec baad), Save / Open `.tfsproj`, app khulte hi last project wapas. Media copy nahi hota: sirf path save hota hai. |
+| Home screen | App khulte hi Home: har client ka folder (logo / color), andar sub-folders (jaise "Dec 2026", "Reels"). Naya project: Reel / YouTube / Post / Feed. Project cards pe thumbnail, duration, kab edit hua. Search (project ya client naam). Card ko client ya folder pe drag karo = move. ⋯ menu: kholo, naam badlo, copy, move, delete. Delete kiya project 30 din "Recently deleted" mein rehta hai. Editor mein Home button aur client ka naam. |
+| Client Kit | Har client ki settings: naam, logo, color, naye project ka size aur fps, footage folder (Import wahin khulta hai), notes. Fonts, LUT, Telegram group, spelling dictionary Phase 2 mein. |
+| Auto Edit notes | Har project ka editing style (shot length, transitions, text, kaunse tools kitni baar, kitni der edit hua) client ke saath record hota hai, sirf is computer pe. Auto Edit wale phase mein kaam aayega. |
+| Save | Auto-save (har change ke 1.5 sec baad) Home library mein. Save as file = `.tfsproj` kahin bhi (share / backup), Open se bahar ki file library mein aa jaati hai. Purane auto-save projects pehli baar Home pe apne aap aa jaate hain. Media copy nahi hota: sirf path save hota hai. |
 | Export | Simple (CapCut jaisa), Advanced (codec, CRF, audio), Zero Loss (ProRes 4444 XQ / FFV1 lossless). 720p se 8K. NVIDIA GPU (NVENC) apne aap detect hota hai. -14 LUFS loudness. Progress bar aur Cancel. |
 | Pre-export check | Pending markers, default text, missing media, safe zone ke bahar text, hidden tracks. Sirf warning deta hai, "Ignore & Export" se export phir bhi hota hai. |
 
@@ -92,12 +95,14 @@ src/model/timeline.ts   magnet, snapping, split, trim, move, linkage (pure funct
 src/model/export.ts     project -> FFmpeg filter graph (tested with a real render)
 src/store.ts            state + undo/redo
 src/actions.ts          commands (buttons aur shortcuts dono yahi use karte hain)
+src/home.ts             Home screen: clients, folders, projects, Auto Edit notes
+src/model/library.ts    library data (clients, sub-folders, Client Kit, trash)
 src/components/         Header, LeftPanel, Preview, Properties, Timeline, ExportDialog
 src/lib/platform.ts     desktop (Tauri) vs browser ka fark
 src-tauri/src/ffmpeg.rs probe, GPU encoder detection, export with progress/cancel
 src-tauri/src/files.rs  save/open, auto-save (atomic write)
 ```
 
-## Agla kaam (Phase 1 ke baaki hisse)
+## Agla kaam
 
-- Client folders aur Home screen
+Phase 1 poora ho gaya. Agla: Phase 2 (pehle kya chahiye, wo Shubham decide karega).

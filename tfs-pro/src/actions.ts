@@ -1,14 +1,15 @@
 // Editor commands shared by buttons, menus and keyboard shortcuts.
-import { commit, getState, loadProject, redo, setState, toast, undo } from './store';
+import { commit, getState, redo, setState, toast, undo } from './store';
 import {
   addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
 } from './model/timeline';
-import { Clip, MediaItem, newProject, Project, TransitionType, uid } from './model/types';
+import { Clip, MediaItem, Project, TransitionType, uid } from './model/types';
 import { fmtShort } from './lib/time';
 import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
-import { autosave, fileUrl, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
+import { fileUrl, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
+import { adoptProject, currentClient, newProjectHere, persistProject, tally } from './home';
 
 const settings = () => getState().settings;
 
@@ -109,6 +110,7 @@ function transitionTarget(): Clip | undefined {
 }
 
 export function applyTransition(type: TransitionType, everywhere = false) {
+  tally('transition');
   const p = getState().project;
   const name = TRANSITIONS.find((t) => t.type === type)?.name ?? type;
   if (everywhere) {
@@ -143,10 +145,13 @@ export function removeTransition(id: string) {
   commit((q) => ({ ...q, clips: q.clips.map((c) => (c.id === id ? { ...c, transition: undefined } : c)) }));
 }
 
-export const importMedia = () => importWith(pickMedia);
-export const importFolder = () => importWith(pickFolder);
+/** Import opens in the client's footage folder when the Client Kit has one. */
+const kitFolder = () => currentClient()?.kit.mediaFolder;
+export const importMedia = () => importWith((pr) => pickMedia(pr, kitFolder()));
+export const importFolder = () => importWith((pr) => pickFolder(pr, kitFolder()));
 
 export function addToTimeline(media: MediaItem, trackId?: string, at?: number) {
+  tally('addClip');
   let created = '';
   commit((p, s) => {
     const r = addMedia(p, media, at ?? s.playhead, settings(), trackId);
@@ -190,6 +195,7 @@ export function dropOnTimeline(items: MediaItem[], clientX: number, clientY: num
 }
 
 export function addTextClip(text = 'Apna text likho', style?: Partial<NonNullable<Clip['text']>>) {
+  tally('text');
   let created = '';
   commit((p, s) => {
     const r = addText(p, s.playhead, text);
@@ -201,6 +207,7 @@ export function addTextClip(text = 'Apna text likho', style?: Partial<NonNullabl
 }
 
 export function split() {
+  tally('split');
   const s = getState();
   let created: string[] = [];
   commit((p) => {
@@ -213,6 +220,7 @@ export function split() {
 
 /** Blade tool: cut the clicked clip (and its linked audio) at time t; with all=true, every track. */
 export function bladeCut(clipId: string, t: number, all = false) {
+  tally('blade');
   const s = getState();
   const fps = s.project.fps;
   const at = Math.round(t * fps) / fps;
@@ -266,12 +274,14 @@ function detachSelected() {
 }
 
 export function removeSelected() {
+  tally('delete');
   const s = getState();
   if (!s.selection.length) return;
   commit((p) => deleteClips(p, s.selection, settings()), { selection: [] });
 }
 
 export function trimSide(side: 'left' | 'right') {
+  tally('trimSide');
   const s = getState();
   const under = (c: Clip) => s.playhead > c.start && s.playhead < clipEnd(c);
   // The selected clip if the playhead is on it, otherwise the main-track clip under the playhead.
@@ -287,6 +297,7 @@ export function trimSide(side: 'left' | 'right') {
 }
 
 export function addMarker() {
+  tally('marker');
   const s = getState();
   if (s.project.markers.some((m) => Math.abs(m.time - s.playhead) < FRAME)) return;
   commit((p) => ({
@@ -300,6 +311,7 @@ export function removeMarker(id: string) {
 }
 
 export function detachAudio(id: string) {
+  tally('detachAudio');
   commit((p) => separateAudio(p, id));
 }
 
@@ -311,6 +323,7 @@ function copy() {
 }
 
 function paste() {
+  tally('paste');
   if (!clipboard.length) return;
   const created: string[] = [];
   const first = Math.min(...clipboard.map((c) => c.start));
@@ -331,17 +344,30 @@ function paste() {
   setState({ selection: created });
 }
 
-export function newBlankProject() {
-  const s = getState();
-  loadProject(newProject('Untitled project', s.project.aspect), null);
-}
+export const newBlankProject = () => void newProjectHere();
 
+/** Ctrl+S: save into the library, and to the project's .tfsproj file if it has one. */
 export async function save() {
   const s = getState();
   try {
-    const path = await saveProjectFile(s.project, s.filePath);
-    await autosave(s.project);
-    setState({ filePath: path ?? s.filePath, dirty: false, lastSaved: Date.now() });
+    if (s.filePath) await saveProjectFile(s.project, s.filePath);
+    await persistProject(s.project);
+    setState({ dirty: false, lastSaved: Date.now() });
+    toast(s.filePath ? `Saved: ${s.filePath}` : 'Saved (Home pe milega)');
+  } catch (e) {
+    toast(`Save nahi hua: ${String(e)}`);
+  }
+}
+
+/** Write the project to a .tfsproj file anywhere (to share or back up). */
+export async function saveAs() {
+  const s = getState();
+  try {
+    const path = await saveProjectFile(s.project, null);
+    if (path) {
+      await persistProject(s.project, path);
+      setState({ filePath: path, dirty: false, lastSaved: Date.now() });
+    }
     toast(path ? `Saved: ${path}` : 'Project file download ho gayi');
   } catch (e) {
     toast(`Save nahi hua: ${String(e)}`);
@@ -352,7 +378,7 @@ export async function open() {
   try {
     const r = await openProjectFile();
     if (r) {
-      loadProject(r.project, r.path);
+      await adoptProject(r.project, r.path);
       const missing = r.project.media.filter((m) => !m.url).length;
       toast(missing ? `${missing} media file nahi mili (offline). Desktop app mein Relink aayega.` : 'Project khul gaya');
     }

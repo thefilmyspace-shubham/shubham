@@ -52,3 +52,6 @@ export const IconBlade = () => (
 export const IconKeyboard = () => (
   <svg {...P}><path d="M1.5 4h13v8h-13z" /><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M5 9.5h6" /></svg>
 );
+export const IconHome = () => (
+  <svg {...P}><path d="M2 7.5L8 2.5l6 5M3.5 6.5v7h3.5v-4h2v4h3.5v-7" /></svg>
+);

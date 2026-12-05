@@ -1,6 +1,7 @@
 import { commit, DEFAULT_SIZES, redo, setState, undo, useStore } from '../store';
-import { newBlankProject, open, save } from '../actions';
-import { IconKeyboard, IconRedo, IconUndo } from './Icons';
+import { newBlankProject, open, save, saveAs } from '../actions';
+import { goHome } from '../home';
+import { IconHome, IconKeyboard, IconRedo, IconUndo } from './Icons';
 import { useKeyHint } from './ShortcutsDialog';
 import { isDesktop } from '../lib/platform';
 
@@ -13,9 +14,15 @@ export function Header() {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const hint = useKeyHint();
+  const client = useStore((s) => {
+    const e = s.library.projects.find((x) => x.id === s.project.id);
+    return s.library.clients.find((c) => c.id === e?.clientId);
+  });
   return (
     <header className="header">
+      <button className="btn icon" title="Home: saare clients aur projects" aria-label="Home" onClick={() => void goHome()}><IconHome /></button>
       <div className="brand">TFS <span>Pro</span></div>
+      {client && <span className="crumb" title="Client">{client.name} /</span>}
       <input
         className="project-name"
         aria-label="Project name"
@@ -30,9 +37,10 @@ export function Header() {
       <span className={`pill ${dirty ? 'warn' : 'ok'}`}>{dirty ? 'Saving…' : 'Saved'}</span>
       {!isDesktop && <span className="pill info" title="Browser preview: export aur file paths desktop app mein chalenge">Browser preview</span>}
       <div className="inline">
-        <button className="btn small" onClick={newBlankProject}>New</button>
+        <button className="btn small" onClick={newBlankProject} title="Isi client / folder mein naya project">New</button>
         <button className="btn small" onClick={() => void open()}>Open</button>
-        <button className="btn small" onClick={() => void save()}>Save</button>
+        <button className="btn small" onClick={() => void save()} title={hint('Save (apne aap bhi hota hai)', 'save')}>Save</button>
+        <button className="btn small" onClick={() => void saveAs()} title=".tfsproj file kahin bhi save karo (share / backup)">Save as file</button>
       </div>
       <div className="inline">
         <button className="btn icon" aria-label="Undo" title={hint('Undo', 'undo')} disabled={!canUndo} onClick={undo}><IconUndo /></button>

@@ -1,5 +1,6 @@
 // Everything that differs between the desktop app (Tauri) and the browser preview lives here.
 import { MediaItem, MediaKind, Project, uid } from '../model/types';
+import { Library, parseLibrary } from '../model/library';
 import type { FfmpegJob } from '../model/export';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -150,10 +151,10 @@ export type ImportProgress = (done: number, total: number) => void;
 const MEDIA_FILTER = [{ name: 'Media', extensions: [...VIDEO, ...AUDIO, ...IMAGE, ...VIDEO.map((x) => x.toUpperCase())] }];
 
 /** Ask for files and return them as media items. */
-export async function pickMedia(progress?: ImportProgress): Promise<MediaItem[]> {
+export async function pickMedia(progress?: ImportProgress, defaultPath?: string): Promise<MediaItem[]> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const picked = await open({ multiple: true, filters: MEDIA_FILTER, title: 'Files chuno (Ctrl+A = sab, Ctrl/Shift = kai)' });
+    const picked = await open({ multiple: true, filters: MEDIA_FILTER, title: 'Files chuno (Ctrl+A = sab, Ctrl/Shift = kai)', defaultPath });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
     return importPaths(paths, progress);
   }
@@ -161,11 +162,11 @@ export async function pickMedia(progress?: ImportProgress): Promise<MediaItem[]>
 }
 
 /** Ask for one or more folders and import every media file inside (sub-folders too). */
-export async function pickFolder(progress?: ImportProgress): Promise<MediaItem[]> {
+export async function pickFolder(progress?: ImportProgress, defaultPath?: string): Promise<MediaItem[]> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
     // Windows shows only sub-folders here, never files: that is normal.
-    const picked = await open({ directory: true, multiple: true, title: 'Folder chuno — files yahan nahi dikhti, bas folder pe click karke "Select Folder" dabao' });
+    const picked = await open({ directory: true, multiple: true, defaultPath, title: 'Folder chuno — files yahan nahi dikhti, bas folder pe click karke "Select Folder" dabao' });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
     return importPaths(paths, progress);
   }
@@ -346,6 +347,113 @@ export async function loadLatestAutosave(): Promise<Project | null> {
   } catch {
     return null;
   }
+}
+
+// Home screen library. Desktop: files in the app data folder. Browser preview: localStorage.
+
+export async function readLibrary(): Promise<Library | null> {
+  try {
+    const raw = isDesktop ? await (await core()).invoke<string | null>('library_read') : localStorage.getItem('tfs.library');
+    return raw ? parseLibrary(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeLibrary(lib: Library): Promise<void> {
+  const json = JSON.stringify(lib);
+  if (isDesktop) await (await core()).invoke('library_write', { json });
+  else localStorage.setItem('tfs.library', json);
+}
+
+/** Save a project into the library (and keep a rolling backup copy on desktop). */
+export async function writeProject(p: Project): Promise<void> {
+  const json = serialize(p);
+  if (isDesktop) {
+    const { invoke } = await core();
+    await invoke('project_write', { id: p.id, json });
+    await invoke('autosave', { id: p.id, json }).catch(() => undefined);
+  } else {
+    localStorage.setItem(`tfs.proj.${p.id}`, json);
+  }
+}
+
+export async function readProject(id: string): Promise<Project> {
+  const raw = isDesktop ? await (await core()).invoke<string>('project_read', { id }) : localStorage.getItem(`tfs.proj.${id}`);
+  if (!raw) throw new Error('project file nahi mili');
+  return relinkUrls(JSON.parse(raw));
+}
+
+export async function removeProject(id: string): Promise<void> {
+  if (isDesktop) await (await core()).invoke('project_remove', { id });
+  else localStorage.removeItem(`tfs.proj.${id}`);
+}
+
+export async function readEditLog(id: string): Promise<string | null> {
+  try {
+    return isDesktop ? await (await core()).invoke<string | null>('editlog_read', { id }) : localStorage.getItem(`tfs.log.${id}`);
+  } catch {
+    return null;
+  }
+}
+
+export async function writeEditLog(id: string, json: string): Promise<void> {
+  if (isDesktop) await (await core()).invoke('editlog_write', { id, json });
+  else localStorage.setItem(`tfs.log.${id}`, json);
+}
+
+/** Projects auto-saved before the library existed, so the first Home screen isn't empty. */
+export async function legacyProjects(): Promise<Project[]> {
+  try {
+    const raws = isDesktop ? await (await core()).invoke<string[]>('legacy_autosaves') : [localStorage.getItem('tfs.autosave')].filter((x): x is string => !!x);
+    const out: Project[] = [];
+    for (const raw of raws) {
+      try {
+        const p = JSON.parse(raw) as Project;
+        if (p.version === 1 && p.id && !out.some((x) => x.id === p.id)) out.push(await relinkUrls(p));
+      } catch {
+        /* skip broken file */
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Pick one folder and return its path (Client Kit media location). */
+export async function pickDirectory(title: string): Promise<string | null> {
+  if (!isDesktop) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const picked = await open({ directory: true, multiple: false, title });
+  return typeof picked === 'string' ? picked : null;
+}
+
+/** Pick an image and shrink it to a small square data URL (client logo). */
+export function pickLogo(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      const img = new Image();
+      img.onload = () => {
+        const size = 96;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const ctx = c.getContext('2d')!;
+        const k = Math.max(size / img.width, size / img.height);
+        ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
+        URL.revokeObjectURL(img.src);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(null);
+      img.src = URL.createObjectURL(file);
+    };
+    input.click();
+  });
 }
 
 /** Save As / Save to a .tfsproj file. Returns the path, or null when cancelled or in the browser. */

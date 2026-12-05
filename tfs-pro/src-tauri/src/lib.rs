@@ -44,6 +44,14 @@ pub fn run() {
             files::read_text,
             files::autosave,
             files::latest_autosave,
+            files::project_write,
+            files::project_read,
+            files::project_remove,
+            files::library_read,
+            files::library_write,
+            files::legacy_autosaves,
+            files::editlog_write,
+            files::editlog_read,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TFS Pro");
