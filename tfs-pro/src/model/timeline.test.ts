@@ -15,6 +15,7 @@ import {
   trackClips,
   trimClip,
 } from './timeline';
+import { clipDuration, freezeAt } from './timeline';
 
 const S = { magnet: true, snapping: true, linkage: true };
 const media = (id: string, kind: MediaItem['kind'], duration: number): MediaItem => ({
@@ -142,5 +143,25 @@ describe('other tracks', () => {
   it('snaps within the threshold only', () => {
     expect(snap(4.95, [0, 5, 10], 0.1)).toBe(5);
     expect(snap(4.5, [0, 5, 10], 0.1)).toBe(4.5);
+  });
+});
+
+describe('freeze frame', () => {
+  it('cuts at the playhead, adds a silent still and pushes the rest (with linked audio) right', () => {
+    const v: MediaItem = { id: 'v', name: 'v', kind: 'video', path: '', url: '', duration: 10, width: 1080, height: 1920, fps: 30, hasAudio: true };
+    const s = { magnet: true, snapping: true, linkage: true };
+    let p = { ...newProject(), media: [v] };
+    p = addMedia(p, v, 0, s).project;
+    p = separateAudio(p, p.clips[0].id);
+    const video = p.clips.find((c) => c.trackId === 'tr_main')!;
+    const r = freezeAt(p, video.id, 4, s, 2);
+    const main = r.project.clips.filter((c) => c.trackId === 'tr_main').sort((a, b) => a.start - b.start);
+    expect(main.map((c) => [c.start, clipDuration(c), c.freeze])).toEqual([[0, 4, undefined], [4, 2, 4], [6, 6, undefined]]);
+    const audio = r.project.clips.filter((c) => c.trackId !== 'tr_main').sort((a, b) => a.start - b.start);
+    expect(audio.map((c) => c.start)).toEqual([0, 6]);
+    expect(main[1].volume).toBe(0);
+    // A still can be stretched past the source length.
+    const long = trimClip(r.project, main[1].id, 'end', 30, s);
+    expect(clipDuration(long.clips.find((c) => c.id === main[1].id)!)).toBeCloseTo(26);
   });
 });

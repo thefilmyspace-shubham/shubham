@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allBins, binForPath, binForRelative, childBins, deleteMedia, deletePlan, mediaIn, moveBin } from './bins';
-import { MediaItem, newProject } from './types';
+import { MediaItem, newProject, Project } from './types';
 
 const m = (id: string, bin?: string) => ({ id, name: id, kind: 'video', path: '', url: '', duration: 5, width: 1, height: 1, fps: 30, hasAudio: true, bin }) as MediaItem;
 
@@ -14,7 +14,7 @@ describe('media folders', () => {
   });
 
   it('lists folders, renames with contents, deletes with timeline clips', () => {
-    let p = { ...newProject(), media: [m('a', 'Trip/Day 1'), m('b', 'Trip'), m('c')], bins: ['Empty'] };
+    let p: Project = { ...newProject(), media: [m('a', 'Trip/Day 1'), m('b', 'Trip'), m('c')], bins: ['Empty'] };
     expect(allBins(p).sort()).toEqual(['Empty', 'Trip', 'Trip/Day 1']);
     expect(childBins(p, '')).toEqual(['Empty', 'Trip']);
     expect(mediaIn(p, 'Trip').map((x) => x.id)).toEqual(['b']);

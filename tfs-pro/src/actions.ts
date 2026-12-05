@@ -1,14 +1,16 @@
 // Editor commands shared by buttons, menus and keyboard shortcuts.
 import { commit, getState, redo, setState, toast, undo } from './store';
 import {
-  addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
+  addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, freezeAt, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
+  withLinked,
 } from './model/timeline';
 import { Clip, MediaItem, Project, TransitionType, uid } from './model/types';
 import { fmtShort } from './lib/time';
 import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
-import { fileUrl, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
+import { detectBeats, fileUrl, isDesktop, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
+import { duckKeyframes, speechRanges, VoiceSource } from './model/ducking';
 import {
   addBin, allBins, binName, childBins, deleteMedia, deletePlan, freeBinName, inBin, joinBin, moveBin, mediaIn, moveMediaTo, parentBin,
 } from './model/bins';
@@ -352,6 +354,212 @@ function detachSelected() {
   for (const id of videos) detachAudio(id);
 }
 
+/** The clip the toolbar acts on: a selected clip under the playhead, else the main-track clip there. */
+function targetClip(kind?: (c: Clip) => boolean): Clip | undefined {
+  const s = getState();
+  const t = s.playhead;
+  const ok = (c: Clip) => (!kind || kind(c)) && !s.project.tracks.find((x) => x.id === c.trackId)?.locked;
+  const under = (c: Clip) => t >= c.start - 1e-6 && t <= clipEnd(c) + 1e-6;
+  return (
+    s.project.clips.find((c) => s.selection.includes(c.id) && under(c) && ok(c)) ??
+    s.project.clips.find((c) => s.selection.includes(c.id) && ok(c)) ??
+    s.project.clips.find((c) => c.trackId === mainTrack(s.project).id && under(c) && ok(c))
+  );
+}
+
+const isVideo = (c: Clip) => getState().project.media.find((m) => m.id === c.mediaId)?.kind === 'video';
+
+/** CapCut Freeze: a 3 s still of the frame under the playhead. */
+export function freezeFrame() {
+  tally('freeze');
+  const c = targetClip(isVideo);
+  if (!c) return toast('Freeze ke liye video clip pe playhead rakho');
+  let made: string | null = null;
+  commit((p) => {
+    const r = freezeAt(p, c.id, getState().playhead, settings());
+    made = r.clipId;
+    return r.project;
+  });
+  if (made) setState({ selection: [made] });
+  toast(made ? 'Freeze frame: 3 sec (kinara kheench ke chhota / bada karo)' : 'Yahan freeze nahi ho sakta');
+}
+
+/** Selected picture clips (or the one under the playhead). */
+function pictureTargets(): string[] {
+  const s = getState();
+  const pic = (c: Clip) => !!c.text || ['video', 'image'].includes(s.project.media.find((m) => m.id === c.mediaId)?.kind ?? '');
+  const sel = s.project.clips.filter((c) => s.selection.includes(c.id) && pic(c)).map((c) => c.id);
+  if (sel.length) return sel;
+  const c = targetClip(pic);
+  return c ? [c.id] : [];
+}
+
+export function mirror() {
+  tally('mirror');
+  const ids = pictureTargets();
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (ids.includes(c.id) ? { ...c, transform: { ...c.transform, flip: !c.transform.flip } } : c)) }));
+}
+
+/** CapCut Rotate: 90° clockwise (animated rotation turns with it). */
+export function rotate90() {
+  tally('rotate');
+  const ids = pictureTargets();
+  const turn = (v: number) => ((((v + 90 + 180) % 360) + 360) % 360) - 180;
+  commit((p) => ({
+    ...p,
+    clips: p.clips.map((c) => {
+      if (!ids.includes(c.id)) return c;
+      const keys = c.keyframes?.rotation;
+      return {
+        ...c,
+        transform: { ...c.transform, rotation: turn(c.transform.rotation) },
+        keyframes: keys ? { ...c.keyframes, rotation: keys.map((k) => ({ ...k, v: k.v + 90 })) } : c.keyframes,
+      };
+    }),
+  }));
+}
+
+/** CapCut V: switch clips off (not seen or heard) or back on. */
+export function toggleClipsOn() {
+  const s = getState();
+  const ids = withLinked(s.project, s.selection, s.settings);
+  if (!ids.length) return toast('Pehle clip select karo');
+  const off = !s.project.clips.find((c) => c.id === ids[0])?.disabled;
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (ids.includes(c.id) ? { ...c, disabled: off || undefined } : c)) }));
+  toast(off ? 'Clip off (dikhegi / sunegi nahi)' : 'Clip on');
+}
+
+export function splitAll() {
+  tally('split');
+  commit((p) => splitAt(p, getState().playhead, [], settings()).project);
+}
+
+/** CapCut [ and ]: select every clip left / right of the playhead. */
+export function selectSide(side: 'left' | 'right') {
+  const s = getState();
+  const ids = s.project.clips.filter((c) => (side === 'left' ? c.start < s.playhead : clipEnd(c) > s.playhead)).map((c) => c.id);
+  setState({ selection: ids, mediaSelection: [] });
+}
+
+function jumpMarker(dir: 1 | -1) {
+  const s = getState();
+  const eps = 0.5 / s.project.fps;
+  const ts = s.project.markers.map((m) => m.time).sort((a, b) => a - b);
+  const t = dir > 0 ? ts.find((x) => x > s.playhead + eps) : [...ts].reverse().find((x) => x < s.playhead - eps);
+  if (t !== undefined) seek(t);
+}
+
+// Copy attributes / paste attributes (CapCut right-click): look, volume and animation, not timing.
+let attrs: Pick<Clip, 'transform' | 'volume' | 'keyframes'> & { text?: Clip['text'] } | null = null;
+export function copyAttributes(id: string) {
+  const c = getState().project.clips.find((x) => x.id === id);
+  if (!c) return;
+  attrs = { transform: { ...c.transform }, volume: c.volume, keyframes: c.keyframes, text: c.text ? { ...c.text } : undefined };
+  toast('Attributes copy hue');
+}
+export const hasAttributes = () => !!attrs;
+export function pasteAttributes() {
+  const a = attrs;
+  const s = getState();
+  if (!a || !s.selection.length) return;
+  commit((p) => ({
+    ...p,
+    clips: p.clips.map((c) => {
+      if (!s.selection.includes(c.id)) return c;
+      const text = c.text && a.text ? { ...a.text, text: c.text.text } : c.text;
+      return { ...c, transform: { ...a.transform }, volume: a.volume, keyframes: a.keyframes, text };
+    }),
+  }));
+  toast(`${s.selection.length} clip pe attributes lage`);
+}
+
+/** Link the selected clips so they move together, or unlink them. */
+export function setLinked(link: boolean) {
+  const s = getState();
+  const ids = link ? s.selection : withLinked(s.project, s.selection, { ...s.settings, linkage: true });
+  if (link && ids.length < 2) return toast('Link ke liye 2 ya zyada clips select karo');
+  const id = uid('lnk');
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (ids.includes(c.id) ? { ...c, linkId: link ? id : undefined } : c)) }));
+}
+
+// Phase 2: Auto Beats and Auto ducking.
+
+const mediaOfClip = (c: Clip) => getState().project.media.find((m) => m.id === c.mediaId);
+const hasSound = (c: Clip) => {
+  const m = mediaOfClip(c);
+  return !!m && (m.kind === 'audio' || (m.kind === 'video' && m.hasAudio));
+};
+
+/** The music the Auto Beats / ducking buttons act on: selected, else under the playhead, else the first. */
+function musicClip(): Clip | undefined {
+  const s = getState();
+  const audio = (c: Clip) => mediaOfClip(c)?.kind === 'audio';
+  const under = (c: Clip) => s.playhead >= c.start && s.playhead < clipEnd(c);
+  return (
+    s.project.clips.find((c) => s.selection.includes(c.id) && hasSound(c)) ??
+    s.project.clips.find((c) => audio(c) && under(c)) ??
+    s.project.clips.find(audio)
+  );
+}
+
+/** Auto Beats: mark the beat of the music; clips then snap to it. Press again to remove. */
+export async function autoBeats(clipId?: string) {
+  tally('autoBeats');
+  const c = clipId ? getState().project.clips.find((x) => x.id === clipId) : musicClip();
+  const m = c && mediaOfClip(c);
+  if (!c || !m) return toast('Pehle music timeline pe daalo (ya select karo)');
+  if (m.beats) {
+    commit((p) => ({ ...p, media: p.media.map((x) => (x.id === m.id ? { ...x, beats: undefined } : x)) }));
+    return toast('Beats hata diye');
+  }
+  if (!isDesktop || !m.path) return toast('Auto Beats desktop app mein chalta hai (browser preview mein nahi)');
+  toast(`Beats dhundh raha hoon: ${m.name}…`);
+  try {
+    const beats = await detectBeats(m);
+    commit((p) => ({ ...p, media: p.media.map((x) => (x.id === m.id ? { ...x, beats } : x)) }));
+    toast(`${beats.times.length} beats mile · ${Math.round(beats.bpm)} BPM · ab clips beat pe chipakti hain (Snapping on ho to)`);
+  } catch (e) {
+    toast(`Beats nahi mile: ${String(e instanceof Error ? e.message : e)}`);
+  }
+}
+
+/** Auto ducking: volume keyframes that lower this clip while other sound (speech) plays. */
+export async function autoDuck(clipId: string, db = -12) {
+  tally('autoDuck');
+  const s = getState();
+  const music = s.project.clips.find((c) => c.id === clipId);
+  if (!music) return;
+  const muted = (c: Clip) => s.project.tracks.find((t) => t.id === c.trackId)?.muted;
+  const voices = s.project.clips.filter(
+    (c) => c.id !== clipId && !c.disabled && c.freeze === undefined && c.volume > 0 && hasSound(c) && !muted(c) &&
+      c.start < clipEnd(music) && clipEnd(c) > music.start,
+  );
+  if (!voices.length) return toast('Is music ke saath koi aur awaaz (V.O. ya video ki awaaz) nahi mili');
+  toast('Awaaz dhundh raha hoon…');
+  const sources: VoiceSource[] = [];
+  for (const c of voices) {
+    const m = mediaOfClip(c);
+    const peaks = m && (await waveform(m));
+    if (peaks) sources.push({ clip: c, peaks, perSec: PEAKS_PER_SEC });
+  }
+  const ranges = speechRanges(music.start, clipEnd(music), sources);
+  if (!ranges.length) return toast('Music ke neeche koi bolne ki awaaz nahi mili');
+  const keys = duckKeyframes(music, ranges, db);
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clipId ? { ...c, keyframes: { ...c.keyframes, volume: keys } } : c)) }));
+  toast(`Ducking laga: ${ranges.length} jagah music ${Math.abs(db)} dB dheema · timeline pe ◆ se badal sakte ho`);
+}
+
+export function removeDuck(clipId: string) {
+  commit((p) => ({
+    ...p,
+    clips: p.clips.map((c) => {
+      if (c.id !== clipId || !c.keyframes?.volume) return c;
+      const { volume: _drop, ...rest } = c.keyframes;
+      return { ...c, keyframes: Object.keys(rest).length ? rest : undefined };
+    }),
+  }));
+}
+
 export function removeSelected() {
   tally('delete');
   const s = getState();
@@ -395,13 +603,13 @@ export function detachAudio(id: string) {
 }
 
 let clipboard: Clip[] = [];
-function copy() {
+export function copy() {
   const s = getState();
   clipboard = s.project.clips.filter((c) => s.selection.includes(c.id));
   if (clipboard.length) toast(`${clipboard.length} clip copy hui`);
 }
 
-function paste() {
+export function paste() {
   tally('paste');
   if (!clipboard.length) return;
   const created: string[] = [];
@@ -479,6 +687,18 @@ export function run(action: Action) {
     case 'cut': copy(); return removeSelected();
     case 'detachAudio': return detachSelected();
     case 'shortcuts': return setState({ shortcutsOpen: true, playing: false });
+    case 'splitAll': return splitAll();
+    case 'freeze': return freezeFrame();
+    case 'mirror': return mirror();
+    case 'rotate': return rotate90();
+    case 'toggleClip': return toggleClipsOn();
+    case 'selectLeft': return selectSide('left');
+    case 'selectRight': return selectSide('right');
+    case 'nextMarker': return jumpMarker(1);
+    case 'prevMarker': return jumpMarker(-1);
+    case 'toggleLinkage': return setState({ settings: { ...s.settings, linkage: !s.settings.linkage } });
+    case 'toggleSkim': return setState({ settings: { ...s.settings, skimming: !s.settings.skimming }, skim: null });
+    case 'autoBeats': return void autoBeats();
     case 'split': return split();
     case 'delete': return s.mediaSelection.length ? askDeleteMedia() : removeSelected();
     case 'deleteLeft': return trimSide('left');

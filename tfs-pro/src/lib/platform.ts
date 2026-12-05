@@ -256,6 +256,13 @@ export async function filmstrip(m: MediaItem): Promise<{ url: string; frames: nu
 export const PEAKS_PER_SEC = 50;
 
 /** Waveform peaks: FFmpeg in the desktop app, Web Audio in the browser preview. */
+/** Auto Beats (desktop): tempo and beat times of a music file. */
+export async function detectBeats(m: MediaItem): Promise<{ bpm: number; times: number[] }> {
+  if (!isDesktop || !m.path) throw new Error('Auto Beats desktop app mein chalta hai');
+  const { invoke } = await core();
+  return invoke<{ bpm: number; times: number[] }>('detect_beats', { path: m.path });
+}
+
 export async function waveform(m: MediaItem): Promise<Uint8Array | undefined> {
   if (isDesktop && m.path) {
     const { invoke } = await core();

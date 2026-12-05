@@ -4,7 +4,7 @@ import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
 import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, valueAt } from '../model/keyframes';
 import { clipEnd } from '../model/timeline';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
-import { applyTransition, detachAudio, removeTransition, seek, withTransitionDuration } from '../actions';
+import { applyTransition, autoBeats, autoDuck, detachAudio, removeDuck, removeTransition, seek, withTransitionDuration } from '../actions';
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
@@ -149,6 +149,7 @@ export function Properties() {
   const settings = useStore((s) => s.settings);
   const playhead = useStore((s) => s.playhead);
   const [tab, setTab] = useState<PTab>('basic');
+  const [duck, setDuck] = useState(-12);
   const transitionFocus = useStore((s) => s.transitionFocus);
   useEffect(() => {
     if (transitionFocus) setTab('transition');
@@ -297,6 +298,26 @@ export function Properties() {
               <button className="btn" disabled={!media.hasAudio || clip.volume === 0} onClick={() => detachAudio(clip.id)}>
                 Audio alag karo (Separate audio)
               </button>
+            )}
+            {media && (media.kind === 'audio' || media.hasAudio) && clip.freeze === undefined && (
+              <div className="card-box">
+                <div className="field-row"><b>Auto Beats</b>{media.beats && <span className="pill info">{Math.round(media.beats.bpm)} BPM · {media.beats.times.length} beats</span>}</div>
+                <p className="hint" style={{ margin: 0 }}>Music ki har beat pe peela nishaan. Snapping on ho to clips aur kinare beat pe chipakte hain.</p>
+                <button className="btn" onClick={() => void autoBeats(clip.id)}>{media.beats ? 'Beats hatao' : 'Beats dhundho'}</button>
+              </div>
+            )}
+            {media?.kind === 'audio' && (
+              <div className="card-box">
+                <b>Auto ducking</b>
+                <p className="hint" style={{ margin: 0 }}>Jab koi bole (voice-over ya video ki awaaz), ye music apne aap dheema ho jaata hai. Volume keyframes bante hain, haath se badal sakte ho.</p>
+                <div className="inline">
+                  <select aria-label="Ducking kitna" value={duck} onChange={(e) => setDuck(Number(e.target.value))}>
+                    {[-6, -9, -12, -15, -18, -24].map((d) => <option key={d} value={d}>{d} dB</option>)}
+                  </select>
+                  <button className="btn" onClick={() => void autoDuck(clip.id, duck)}>Ducking lagao</button>
+                  {clip.keyframes?.volume && <button className="btn" onClick={() => removeDuck(clip.id)}>Hatao</button>}
+                </div>
+              </div>
             )}
             <p className="hint">Export mein loudness -14 LUFS pe set hoti hai (Instagram / YouTube).</p>
           </>

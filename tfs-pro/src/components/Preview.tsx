@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { commit, getState, setState, useStore } from '../store';
+import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
 import { clipEnd, projectDuration } from '../model/timeline';
 import { wrapText } from '../model/export';
@@ -46,19 +46,21 @@ function usePlaybackClock() {
 /** Keeps one <video>/<audio> element in step with the timeline. */
 function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: boolean, volume: number) {
   const active = playhead >= c.start && playhead < clipEnd(c);
+  const still = c.freeze !== undefined;
   // Transitions can reach before the file's first frame: hold the first frame there.
-  const want = Math.max(0, c.in + Math.max(0, playhead - c.start) * c.speed);
+  const want = still ? Math.max(0, c.freeze!) : Math.max(0, c.in + Math.max(0, playhead - c.start) * c.speed);
   el.playbackRate = Math.min(16, Math.max(0.0625, c.speed));
   el.volume = Math.max(0, Math.min(1, volume));
   el.muted = volume <= 0;
   if (!active) {
     if (!el.paused) el.pause();
     // Pre-roll: park the upcoming clip on its first frame so the cut is seamless.
-    if (Math.abs(el.currentTime - Math.max(0, c.in)) > 0.05 && el.readyState > 0) el.currentTime = Math.max(0, c.in);
+    const park = still ? want : Math.max(0, c.in);
+    if (Math.abs(el.currentTime - park) > 0.05 && el.readyState > 0) el.currentTime = park;
     return;
   }
   const drift = Math.abs(el.currentTime - want);
-  if (!playing) {
+  if (!playing || still) {
     if (!el.paused) el.pause();
     if (drift > 0.02) el.currentTime = want;
     return;
@@ -73,7 +75,7 @@ function VisualClip({ c, m, project, selected, sound }: {
   sound: [number, number];
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const playhead = useStore((s) => s.playhead);
+  const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
   const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
   const track = project.tracks.find((t) => t.id === c.trackId)!;
@@ -91,7 +93,7 @@ function VisualClip({ c, m, project, selected, sound }: {
     left: `calc(50% + ${t.x * 100}%)`,
     top: `calc(50% + ${t.y * 100}%)`,
     opacity: t.opacity,
-    transform: `translate(-50%, -50%) rotate(${t.rotation}deg)`,
+    transform: `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
     visibility: active && !track.hidden ? 'visible' : 'hidden',
   } as React.CSSProperties;
 
@@ -140,7 +142,7 @@ function VisualClip({ c, m, project, selected, sound }: {
 function AudioClip({ c, m, muted }: { c: Clip; m: MediaItem; muted: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
   const cache = useStore((s) => s.mediaCache[m.id]);
-  const playhead = useStore((s) => s.playhead);
+  const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
   useEffect(() => {
     const el = ref.current;
@@ -157,7 +159,7 @@ const WINDOW_AFTER = 4;
 
 function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   const project = useStore((s) => s.project);
-  const playhead = useStore((s) => Math.floor(s.playhead));
+  const playhead = useStore((s) => Math.floor(viewTime(s)));
   const selection = useStore((s) => s.selection);
   const near = (c: Clip) => clipEnd(c) > playhead - WINDOW_BEFORE && c.start < playhead + 1 + WINDOW_AFTER;
   // Picture clips as drawn, stretched over their transitions.
@@ -214,7 +216,7 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
     >
       {visual.flatMap((t) =>
         drawn
-          .filter((c) => c.trackId === t.id && near(c))
+          .filter((c) => c.trackId === t.id && near(c) && !c.disabled)
           .sort((a, b) => a.start - b.start)
           .map((c) => {
             const own = project.clips.find((x) => x.id === c.id)!;
@@ -227,7 +229,7 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         .filter((t) => t.kind === 'audio')
         .flatMap((t) =>
           project.clips
-            .filter((c) => c.trackId === t.id && near(c))
+            .filter((c) => c.trackId === t.id && near(c) && !c.disabled)
             .map((c) => {
               const m = media(c);
               return m ? <AudioClip key={c.id} c={c} m={m} muted={t.muted} /> : null;
@@ -242,7 +244,7 @@ export function Preview({ vertical }: { vertical: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const aspect = useStore((s) => s.project.aspect);
   const playing = useStore((s) => s.playing);
-  const playhead = useStore((s) => s.playhead);
+  const playhead = useStore(viewTime);
   const duration = useStore((s) => projectDuration(s.project));
   const fps = useStore((s) => s.project.fps);
   const axis = useStore((s) => s.settings.previewAxis);
@@ -278,6 +280,14 @@ export function Preview({ vertical }: { vertical: boolean }) {
           ))}
         </div>
         <button className="btn small" onClick={() => seek(0)}>Start</button>
+        <button
+          className={`btn small${axis ? ' on' : ''}`}
+          aria-pressed={axis}
+          title="Preview mein centre lines"
+          onClick={() => setState((st) => ({ settings: { ...st.settings, previewAxis: !st.settings.previewAxis } }))}
+        >
+          Guides
+        </button>
       </div>
       {vertical && <Resizer size="previewW" axis="x" sign={-1} min={320} max={900} label="Resize preview width" style={{ left: -3 }} />}
     </main>

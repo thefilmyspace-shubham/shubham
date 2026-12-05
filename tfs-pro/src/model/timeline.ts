@@ -221,6 +221,7 @@ export function deleteSide(p: Project, id: string, t: number, side: 'left' | 'ri
 }
 
 function sourceLimit(p: Project, c: Clip): number {
+  if (c.freeze !== undefined) return Infinity;
   const m = c.mediaId ? p.media.find((x) => x.id === c.mediaId) : undefined;
   return m && m.kind !== 'image' ? m.duration : Infinity;
 }
@@ -357,7 +358,57 @@ export function snap(t: number, points: number[], threshold: number): number {
 export function snapPoints(p: Project, exclude: string[], playhead: number): number[] {
   const pts = [0, playhead, ...p.markers.map((m) => m.time)];
   for (const c of p.clips) if (!exclude.includes(c.id)) pts.push(c.start, clipEnd(c));
+  // Auto Beats: clips snap to the beats of music on the timeline.
+  for (const t of beatTimes(p)) pts.push(t);
   return pts;
+}
+
+/** Timeline times of every beat inside clips whose media has Auto Beats. */
+export function beatTimes(p: Project, only?: Clip): number[] {
+  const out: number[] = [];
+  for (const c of only ? [only] : p.clips) {
+    const m = c.mediaId ? p.media.find((x) => x.id === c.mediaId) : undefined;
+    if (!m?.beats || c.freeze !== undefined) continue;
+    for (const b of m.beats.times) if (b >= c.in && b <= c.out) out.push(c.start + (b - c.in) / c.speed);
+  }
+  return out;
+}
+
+const rippleFrom = (p: Project, trackId: string, t: number, by: number, s: EditSettings, skip: string[]): Project => {
+  const moved = p.clips.filter((c) => c.trackId === trackId && c.start >= t - EPS && !skip.includes(c.id));
+  const links = new Set(moved.map((c) => c.linkId).filter(Boolean));
+  return {
+    ...p,
+    clips: p.clips.map((c) =>
+      skip.includes(c.id)
+        ? c
+        : moved.includes(c) || (s.linkage && c.linkId && links.has(c.linkId) && c.trackId !== trackId && c.start >= t - EPS)
+          ? { ...c, start: c.start + by }
+          : c,
+    ),
+  };
+};
+
+/**
+ * CapCut Freeze: cut the clip at t and put a still of that frame (default 3 s) there;
+ * everything after it on the track moves right.
+ */
+export function freezeAt(p: Project, id: string, t: number, s: EditSettings, length = 3): { project: Project; clipId: string | null } {
+  const c = p.clips.find((x) => x.id === id);
+  const m = c?.mediaId ? p.media.find((x) => x.id === c.mediaId) : undefined;
+  if (!c || !m || m.kind !== 'video' || c.text || t < c.start - EPS || t > clipEnd(c) + EPS || !unlockedIds(p, [id]).length) return { project: p, clipId: null };
+  const frame = c.freeze ?? Math.min(c.out, Math.max(c.in, c.in + (t - c.start) * c.speed));
+  // Split only this clip (and its linked audio) when the playhead is inside it.
+  const inside = t > c.start + FRAME / 2 && t < clipEnd(c) - FRAME / 2;
+  let q = inside ? splitAt(p, t, [id], s).project : p;
+  const at = inside || t > c.start + EPS ? Math.min(t, clipEnd(c)) : c.start;
+  const still: Clip = {
+    id: uid('clip'), trackId: c.trackId, mediaId: c.mediaId, start: at, in: 0, out: length, speed: 1, volume: 0,
+    transform: { ...c.transform }, freeze: frame,
+  };
+  q = rippleFrom(q, c.trackId, at, length, s, []);
+  q = { ...q, clips: [...q.clips, still] };
+  return { project: normalize(q, s), clipId: still.id };
 }
 
 /** Remove empty non-default tracks so the timeline doesn't fill with blank rows. */

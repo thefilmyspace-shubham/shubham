@@ -1,22 +1,33 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { commit, endLive, getState, live, setState, useStore } from '../store';
+import { commit, endLive, getState, live, redo, setState, undo, useStore } from '../store';
 import { Clip, MediaItem, Project, Track } from '../model/types';
 import {
   clipDuration, clipEnd, kindFor, moveClip, projectDuration, snap, snapPoints, trimClip, withLinked,
 } from '../model/timeline';
-import { addMarker, addMediaItems, bladeCut, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
+import {
+  addMarker, addMediaItems, autoBeats, autoDuck, bladeCut, copy, copyAttributes, detachAudio, dropOnTimeline, freezeFrame,
+  hasAttributes, mirror, paste, pasteAttributes, removeDuck, removeMarker, removeSelected, rotate90, run, seek, setLinked,
+  split, toggleClipsOn, trimSide, zoomFit,
+} from '../actions';
 import { useKeyHint } from './ShortcutsDialog';
 import { importFiles } from '../lib/platform';
 import { requestPeaks, requestStrip, thumbOf } from '../lib/media';
 import { PEAKS_PER_SEC } from '../lib/platform';
+import { Action } from '../lib/keymap';
 import { keyTimes } from '../model/keyframes';
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
-import { IconAxis, IconBlade, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconPointer, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
+import {
+  IconBeats, IconBlade, IconCaptions, IconDeleteLeft, IconDeleteRight, IconEye, IconFit, IconFreeze, IconLink, IconLock,
+  IconMagnet, IconMarker, IconMirror, IconPointer, IconRedo, IconRotate, IconSkim, IconSnap, IconSpeaker, IconSplit,
+  IconTrash, IconUndo, IconZoomIn, IconZoomOut,
+} from './Icons';
 import { Resizer } from './Resizer';
 
 const HEAD = 132;
 const HEIGHT: Record<string, number> = { main: 70, video: 52, text: 34, audio: 46 };
 const heightOf = (t: Track) => (t.main ? HEIGHT.main : HEIGHT[t.kind]);
+const MIN_ZOOM = 4;
+const MAX_ZOOM = 600;
 
 function tickStep(zoom: number): number {
   const steps = [1 / 30, 2 / 30, 5 / 30, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
@@ -32,16 +43,45 @@ function tickLabel(t: number): string {
 
 type Drag =
   | { kind: 'move' | 'trim-l' | 'trim-r'; id: string; x0: number; y0: number; orig: Clip; before: Project; started: boolean }
-  | { kind: 'scrub' };
+  | { kind: 'scrub' }
+  /** Box select on empty timeline: a plain click seeks instead. */
+  | { kind: 'box'; x0: number; y0: number; t: number; add: boolean; base: string[]; started: boolean };
+
+type Menu = { x: number; y: number; clipId?: string; t: number };
+
+/** Selection box in screen coordinates. */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+const sliderOf = (zoom: number) => Math.round((Math.log(zoom / MIN_ZOOM) / Math.log(MAX_ZOOM / MIN_ZOOM)) * 100);
+const zoomOf = (v: number) => MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, v / 100);
+
+/** Zoom while keeping the time under `anchorX` (screen x) where it is. */
+function zoomAround(z: number, anchorX?: number) {
+  const el = document.querySelector('.tl-body') as HTMLElement | null;
+  const s = getState();
+  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+  if (!el) return setState({ zoom: next });
+  const r = el.getBoundingClientRect();
+  // Default anchor: the playhead if it is on screen, else the left edge.
+  const px = s.playhead * s.zoom - el.scrollLeft;
+  const offset = anchorX !== undefined ? anchorX - r.left - HEAD : px >= 0 && px <= r.width - HEAD ? px : 0;
+  const t = (el.scrollLeft + offset) / s.zoom;
+  setState({ zoom: next });
+  requestAnimationFrame(() => (el.scrollLeft = Math.max(0, t * next - offset)));
+}
 
 export function Timeline() {
   const project = useStore((s) => s.project);
   const zoom = useStore((s) => s.zoom);
   const settings = useStore((s) => s.settings);
   const selection = useStore((s) => s.selection);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
   const body = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [snapAt, setSnapAt] = useState<number | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const tool = useStore((s) => s.tool);
   const hint = useKeyHint();
   /** Blade tool: where a click would cut, and over which track (null = not over a clip). */
@@ -69,8 +109,22 @@ export function Timeline() {
         return;
       }
       if (!d.started) {
-        if (Math.abs(e.clientX - d.x0) < 3 && Math.abs(e.clientY - d.y0) < 3) return;
+        if (Math.abs(e.clientX - d.x0) < 4 && Math.abs(e.clientY - d.y0) < 4) return;
         d.started = true;
+      }
+      if (d.kind === 'box') {
+        const b = { x0: d.x0, y0: d.y0, x1: e.clientX, y1: e.clientY };
+        setBox(b);
+        const [l, r] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)];
+        const [t, bt] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
+        const hit: string[] = [];
+        document.querySelectorAll<HTMLElement>('.tl-body .clip[data-clip]').forEach((el) => {
+          const q = el.getBoundingClientRect();
+          if (q.right > l && q.left < r && q.bottom > t && q.top < bt) hit.push(el.dataset.clip!);
+        });
+        const sel = d.add ? [...new Set([...d.base, ...hit])] : hit;
+        setState({ selection: withLinked(s.project, sel, s.settings) });
+        return;
       }
       const dt = (e.clientX - d.x0) / s.zoom;
       const threshold = 8 / s.zoom;
@@ -111,7 +165,13 @@ export function Timeline() {
       const d = drag.current;
       drag.current = null;
       setSnapAt(null);
-      if (d && d.kind !== 'scrub' && d.started) endLive(d.before);
+      setBox(null);
+      if (d?.kind === 'box' && !d.started) {
+        // A plain click on empty timeline: deselect and move the playhead there.
+        if (!d.add) setState({ selection: [] });
+        seek(d.t);
+      }
+      if (d && (d.kind === 'move' || d.kind === 'trim-l' || d.kind === 'trim-r') && d.started) endLive(d.before);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -132,6 +192,24 @@ export function Timeline() {
     if (x > el.scrollLeft + visible - 60 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 60);
   }, [playhead, playing, zoom]);
 
+  // Wheel: plain = up/down, Ctrl = zoom at the pointer, Shift or Alt = left/right (like CapCut).
+  // Added by hand so preventDefault works (React wheel listeners are passive).
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomAround(getState().zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX);
+      } else if (e.shiftKey || e.altKey) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY || e.deltaX;
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
   /** Blade position under the pointer: on a frame, and pulled onto the playhead when close. */
   const bladeTime = (clientX: number) => {
     const s = getState();
@@ -143,6 +221,7 @@ export function Timeline() {
   const startClipDrag = (e: React.PointerEvent, c: Clip, kind: 'move' | 'trim-l' | 'trim-r') => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    setMenu(null);
     const s = getState();
     if (s.tool === 'blade') {
       setState({ playing: false });
@@ -151,11 +230,21 @@ export function Timeline() {
     }
     const track = s.project.tracks.find((t) => t.id === c.trackId);
     let sel = s.selection;
-    if (e.shiftKey || e.ctrlKey || e.metaKey) sel = sel.includes(c.id) ? sel.filter((x) => x !== c.id) : [...sel, c.id];
+    // Alt-click picks one half of a linked video + audio pair.
+    if (e.altKey) sel = [c.id];
+    else if (e.shiftKey || e.ctrlKey || e.metaKey) sel = sel.includes(c.id) ? sel.filter((x) => x !== c.id) : [...sel, c.id];
     else if (!sel.includes(c.id) || sel.length > 1) sel = [c.id];
-    setState({ selection: sel, playing: false, mediaSelection: [] });
+    setState({ selection: sel, playing: false, mediaSelection: [], skim: null });
     if (track?.locked) return;
     drag.current = { kind, id: c.id, x0: e.clientX, y0: e.clientY, orig: c, before: s.project, started: false };
+  };
+
+  const openMenu = (e: React.MouseEvent, c?: Clip) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (c && !getState().selection.includes(c.id)) setState({ selection: [c.id], mediaSelection: [] });
+    setState({ playing: false });
+    setMenu({ x: e.clientX, y: e.clientY, clipId: c?.id, t: timeAt(e.clientX) });
   };
 
   // Browser preview: files dragged from the computer. (The desktop app gets file drops from Tauri.)
@@ -169,69 +258,94 @@ export function Timeline() {
     dropOnTimeline(items, clientX, clientY);
   };
 
-  const toggles: [keyof typeof settings, string, React.ReactNode, string][] = [
-    ['magnet', 'Magnet', <IconMagnet />, hint('Main track gap-free', 'toggleMagnet')],
-    ['snapping', 'Snapping', <IconSnap />, hint('Edges chipakte hain', 'toggleSnap')],
-    ['linkage', 'Linkage', <IconLink />, 'Linked video + audio saath chalte hain'],
-    ['previewAxis', 'Preview axis', <IconAxis />, 'Preview mein centre lines'],
+  const toggles: [keyof typeof settings, React.ReactNode, string][] = [
+    ['magnet', <IconMagnet />, hint('Magnet: main track mein gap nahi rehta', 'toggleMagnet')],
+    ['snapping', <IconSnap />, hint('Snapping: edges, playhead, markers aur beats pe chipakti hain', 'toggleSnap')],
+    ['linkage', <IconLink />, hint('Linkage: linked video + audio saath chalte hain', 'toggleLinkage')],
+    ['skimming', <IconSkim />, hint('Preview axis: mouse timeline pe ghumao to preview wahi frame dikhaye', 'toggleSkim')],
   ];
+  const hasSel = selection.length > 0;
+  const tb = (label: string, icon: React.ReactNode, onClick: () => void, opts: { disabled?: boolean; text?: string } = {}) => (
+    <button className="tb" title={label} aria-label={label.replace(/ \(.*\)$/, '')} disabled={opts.disabled} onClick={onClick}>
+      {icon}
+      {opts.text && <span>{opts.text}</span>}
+    </button>
+  );
+  const beatsOn = project.clips.some((c) => project.media.find((m) => m.id === c.mediaId)?.beats);
 
   return (
     <section className="timeline" aria-label="Timeline" style={{ gridArea: 'tl' }}>
       <Resizer size="tlH" axis="y" sign={-1} min={150} max={600} label="Resize timeline height" style={{ top: -3 }} />
-      <div className="tl-toolbar">
-        <div className="seg" role="group" aria-label="Tool">
-          <button aria-pressed={tool === 'select'} title={hint('Select: clip chuno, khiskao, trim karo', 'toolSelect')} onClick={() => setState({ tool: 'select' })}>
-            <span className="inline"><IconPointer /> Select</span>
+      <div className="tl-toolbar" role="toolbar" aria-label="Timeline tools">
+        <div className="seg icons" role="group" aria-label="Tool">
+          <button aria-pressed={tool === 'select'} aria-label="Select" title={hint('Select: clip chuno, khiskao, trim karo', 'toolSelect')} onClick={() => setState({ tool: 'select' })}>
+            <IconPointer />
           </button>
-          <button aria-pressed={tool === 'blade'} title={hint('Blade: clip pe click = wahan cut, Shift+click = saare tracks', 'toolBlade')} onClick={() => setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-            <span className="inline"><IconBlade /> Blade</span>
+          <button aria-pressed={tool === 'blade'} aria-label="Blade" title={hint('Split mode (blade): clip pe click = wahan cut, Shift+click = saare tracks', 'toolBlade')} onClick={() => setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
+            <IconBlade />
           </button>
         </div>
-        <button className="btn small" onClick={split} title={hint('Playhead pe cut', 'split')}><span className="inline"><IconSplit /> Split</span></button>
-        <button className="btn small" onClick={removeSelected} disabled={!selection.length} title={hint('Delete', 'delete')}><span className="inline"><IconTrash /> Delete</span></button>
-        <button className="btn small" onClick={addMarker} title={hint('Marker', 'marker')}><span className="inline"><IconMarker /> Marker</span></button>
-        <button className="btn small" disabled title="Phase 2">Auto Beats</button>
-        <button className="btn small" disabled title="Phase 2">Auto Captions</button>
         <span className="sep" />
-        {toggles.map(([key, label, icon, tip]) => (
+        {tb(hint('Undo', 'undo'), <IconUndo />, undo, { disabled: !canUndo })}
+        {tb(hint('Redo', 'redo'), <IconRedo />, redo, { disabled: !canRedo })}
+        <span className="sep" />
+        {tb(hint('Split: playhead pe cut', 'split'), <IconSplit />, split)}
+        {tb(hint('Delete left: playhead se pehle ka hissa hatao', 'deleteLeft'), <IconDeleteLeft />, () => trimSide('left'))}
+        {tb(hint('Delete right: playhead ke baad ka hissa hatao', 'deleteRight'), <IconDeleteRight />, () => trimSide('right'))}
+        {tb(hint('Delete', 'delete'), <IconTrash />, removeSelected, { disabled: !hasSel })}
+        <span className="sep" />
+        {tb(hint('Freeze: playhead wala frame 3 sec ruk jaaye', 'freeze'), <IconFreeze />, freezeFrame)}
+        {tb(hint('Mirror: ulta (left-right) karo', 'mirror'), <IconMirror />, mirror)}
+        {tb(hint('Rotate 90°', 'rotate'), <IconRotate />, rotate90)}
+        {tb(hint('Marker', 'marker'), <IconMarker />, addMarker)}
+        <span className="sep" />
+        <button className={`btn small${beatsOn ? ' on' : ''}`} title={hint('Auto Beats: music ki beat pe nishaan, clips beat pe chipakti hain. Dobara dabao = hatao', 'autoBeats')} onClick={() => void autoBeats()}>
+          <span className="inline"><IconBeats /> Beats</span>
+        </button>
+        <button className="tb" disabled aria-label="Auto Captions" title="Auto Captions: Phase 2 ka agla kaam">
+          <IconCaptions />
+        </button>
+        <span className="spacer" />
+        {toggles.map(([key, icon, tip]) => (
           <button
             key={key}
-            className={`btn small${settings[key] ? ' on' : ''}`}
+            className={`tb toggle${settings[key] ? ' on' : ''}`}
             aria-pressed={settings[key]}
+            aria-label={tip.split(':')[0]}
             title={tip}
-            onClick={() => setState({ settings: { ...settings, [key]: !settings[key] } })}
+            onClick={() => setState({ settings: { ...settings, [key]: !settings[key] }, ...(key === 'skimming' ? { skim: null } : {}) })}
           >
-            <span className="inline">{icon} {label}</span>
+            {icon}
           </button>
         ))}
-        <span className="spacer" />
-        <label className="inline" style={{ color: 'var(--muted)' }}>
-          Zoom
-          <input type="range" min={0} max={100} style={{ width: 120 }} aria-label="Timeline zoom"
-            value={Math.round((Math.log(zoom / 4) / Math.log(150)) * 100)}
-            onChange={(e) => setState({ zoom: 4 * Math.pow(150, Number(e.target.value) / 100) })}
-          />
-        </label>
+        <span className="sep" />
+        {tb(hint('Zoom out', 'zoomOut'), <IconZoomOut />, () => zoomAround(zoom / 1.25))}
+        <input type="range" min={0} max={100} className="zoom-slider" aria-label="Timeline zoom" title="Zoom (Ctrl + scroll)"
+          value={sliderOf(zoom)}
+          onChange={(e) => zoomAround(zoomOf(Number(e.target.value)))}
+        />
+        {tb(hint('Zoom in', 'zoomIn'), <IconZoomIn />, () => zoomAround(zoom * 1.25))}
+        {tb(hint('Zoom to fit: poora project dikhao', 'zoomFit'), <IconFit />, zoomFit)}
       </div>
       <div
         ref={body}
         className={`tl-body${tool === 'blade' ? ' blade' : ''}`}
         onPointerMove={(e) => {
-          if (tool !== 'blade') return;
-          const onClip = (e.target as HTMLElement).closest('.clip');
-          setBlade(onClip ? { t: bladeTime(e.clientX), all: e.shiftKey } : null);
+          if (tool === 'blade') {
+            const onClip = (e.target as HTMLElement).closest('.clip');
+            setBlade(onClip ? { t: bladeTime(e.clientX), all: e.shiftKey } : null);
+          }
+          const s = getState();
+          if (!s.settings.skimming || s.playing || drag.current) return;
+          const r = body.current!.getBoundingClientRect();
+          const inHead = e.clientX - r.left < HEAD || !!(e.target as HTMLElement).closest('.track-head, .tl-corner');
+          setState({ skim: inHead ? null : timeAt(e.clientX) });
         }}
-        onPointerLeave={() => setBlade(null)}
-        onWheel={(e) => {
-          if (!(e.ctrlKey || e.metaKey)) return;
-          e.preventDefault();
-          const el = body.current!;
-          const t = timeAt(e.clientX);
-          const z = Math.max(4, Math.min(600, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-          setState({ zoom: z });
-          requestAnimationFrame(() => (el.scrollLeft = Math.max(0, t * z - (e.clientX - el.getBoundingClientRect().left - HEAD))));
+        onPointerLeave={() => {
+          setBlade(null);
+          if (getState().skim !== null) setState({ skim: null });
         }}
+        onContextMenu={(e) => openMenu(e)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => void onDrop(e)}
       >
@@ -241,7 +355,8 @@ export function Timeline() {
             <div
               className="tl-ticks"
               onPointerDown={(e) => {
-                setState({ playing: false });
+                if (e.button !== 0) return;
+                setState({ playing: false, skim: null });
                 drag.current = { kind: 'scrub' };
                 seek(timeAt(e.clientX));
               }}
@@ -258,6 +373,7 @@ export function Timeline() {
                   onClick={() => seek(m.time)}
                   onContextMenu={(e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     removeMarker(m.id);
                   }}
                 />
@@ -272,19 +388,134 @@ export function Timeline() {
               zoom={zoom}
               selection={selection}
               onClipDown={startClipDrag}
+              onClipMenu={openMenu}
               onLaneDown={(e) => {
-                setState({ selection: [], playing: false });
-                drag.current = { kind: 'scrub' };
-                seek(timeAt(e.clientX));
+                setMenu(null);
+                const s = getState();
+                setState({ playing: false, skim: null });
+                const add = e.shiftKey || e.ctrlKey || e.metaKey;
+                drag.current = { kind: 'box', x0: e.clientX, y0: e.clientY, t: timeAt(e.clientX), add, base: s.selection, started: false };
               }}
             />
           ))}
           <Playhead zoom={zoom} />
+          <SkimLine zoom={zoom} />
           {snapAt !== null && <div className="snap-line" style={{ left: HEAD + snapAt * zoom }} />}
           {blade && <div className={`blade-line${blade.all ? ' all' : ''}`} style={{ left: HEAD + blade.t * zoom }} />}
         </div>
       </div>
+      {box && (
+        <div
+          className="tl-box"
+          style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }}
+        />
+      )}
+      {menu && <ClipMenu menu={menu} onClose={() => setMenu(null)} />}
     </section>
+  );
+}
+
+/** Right-click menu, like CapCut's: on a clip, or on empty timeline. */
+function ClipMenu({ menu, onClose }: { menu: Menu; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hint = useKeyHint();
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const [pos, setPos] = useState({ left: menu.x, top: menu.y });
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', close, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', close, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [onClose]);
+  // Keep the menu on screen.
+  useEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    setPos({ left: Math.min(menu.x, window.innerWidth - r.width - 6), top: Math.max(6, Math.min(menu.y, window.innerHeight - r.height - 6)) });
+    ref.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
+  }, [menu]);
+
+  const c = menu.clipId ? project.clips.find((x) => x.id === menu.clipId) : undefined;
+  const m = c && project.media.find((x) => x.id === c.mediaId);
+  const keyOf = (a: Action) => {
+    const h = hint('', a);
+    return h ? h.replace(/^ \(|\)$/g, '') : '';
+  };
+  type Item = { label: string; act: () => void; action?: Action; disabled?: boolean; danger?: boolean } | 'sep';
+  const items: Item[] = [];
+  const add = (label: string, act: () => void, action?: Action, disabled?: boolean, danger?: boolean) => items.push({ label, act, action, disabled, danger });
+
+  if (c) {
+    const linked = selection.some((id) => project.clips.find((x) => x.id === id)?.linkId);
+    const isPicture = !!c.text || m?.kind === 'video' || m?.kind === 'image';
+    const sound = m && (m.kind === 'audio' || (m.kind === 'video' && m.hasAudio)) && c.volume > 0 && c.freeze === undefined;
+    add('Copy', copy, 'copy');
+    add('Cut', () => run('cut'), 'cut');
+    add('Paste', paste, 'paste');
+    add('Delete', removeSelected, 'delete', false, true);
+    items.push('sep');
+    add('Split', split, 'split');
+    if (m?.kind === 'video' && c.freeze === undefined) add('Freeze frame', freezeFrame, 'freeze');
+    if (isPicture) {
+      add('Mirror', mirror, 'mirror');
+      add('Rotate 90°', rotate90, 'rotate');
+    }
+    add(c.disabled ? 'Clip on karo' : 'Clip off karo (chhupao)', toggleClipsOn, 'toggleClip');
+    items.push('sep');
+    if (m?.kind === 'video' && m.hasAudio && c.volume > 0 && c.freeze === undefined) add('Audio alag karo', () => detachAudio(c.id), 'detachAudio');
+    if (linked) add('Unlink', () => setLinked(false));
+    else if (selection.length > 1) add('Link (saath chalein)', () => setLinked(true));
+    add('Copy attributes', () => copyAttributes(c.id));
+    add(`Paste attributes${selection.length > 1 ? ` (${selection.length} clips)` : ''}`, pasteAttributes, undefined, !hasAttributes());
+    if (sound) {
+      items.push('sep');
+      add(m?.beats ? 'Auto Beats hatao' : 'Auto Beats (beat pe nishaan)', () => void autoBeats(c.id), 'autoBeats');
+      if (m?.kind === 'audio') {
+        add('Auto ducking: awaaz pe music dheema', () => void autoDuck(c.id));
+        if (c.keyframes?.volume) add('Ducking / volume keyframes hatao', () => removeDuck(c.id));
+      }
+    }
+  } else {
+    add('Paste', paste, 'paste');
+    add('Yahan marker', () => {
+      seek(menu.t);
+      addMarker();
+    }, 'marker');
+    add('Sab select karo', () => run('selectAll'), 'selectAll');
+    add('Zoom to fit', zoomFit, 'zoomFit');
+  }
+  while (items[items.length - 1] === 'sep') items.pop();
+
+  return (
+    <div ref={ref} className="ctx-menu" role="menu" aria-label={c ? 'Clip menu' : 'Timeline menu'} style={pos} onContextMenu={(e) => e.preventDefault()}>
+      {items.map((it, i) =>
+        it === 'sep' ? (
+          <hr key={i} />
+        ) : (
+          <button
+            key={it.label}
+            role="menuitem"
+            className={it.danger ? 'danger' : undefined}
+            disabled={it.disabled}
+            onClick={() => {
+              onClose();
+              it.act();
+            }}
+          >
+            <span>{it.label}</span>
+            {it.action && <kbd>{keyOf(it.action)}</kbd>}
+          </button>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -305,12 +536,20 @@ function Playhead({ zoom }: { zoom: number }) {
   return <div className="playhead" style={{ left: HEAD + t * zoom }} />;
 }
 
-const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onClipDown, onLaneDown }: {
+/** Preview axis (skimming): where the mouse is; the preview shows that frame. */
+function SkimLine({ zoom }: { zoom: number }) {
+  const t = useStore((s) => (s.playing ? null : s.skim));
+  if (t === null) return null;
+  return <div className="skim-line" style={{ left: HEAD + t * zoom }} />;
+}
+
+const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onClipDown, onClipMenu, onLaneDown }: {
   track: Track;
   project: Project;
   zoom: number;
   selection: string[];
   onClipDown: (e: React.PointerEvent, c: Clip, kind: 'move' | 'trim-l' | 'trim-r') => void;
+  onClipMenu: (e: React.MouseEvent, c: Clip) => void;
   onLaneDown: (e: React.PointerEvent) => void;
 }) {
   const clips = project.clips.filter((c) => c.trackId === track.id);
@@ -341,6 +580,7 @@ const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onCli
             zoom={zoom}
             selected={selection.includes(c.id)}
             onDown={onClipDown}
+            onMenu={onClipMenu}
           />
         ))}
         {clips
@@ -373,12 +613,13 @@ const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onCli
   );
 });
 
-function ClipView({ c, media, zoom, selected, onDown }: {
+function ClipView({ c, media, zoom, selected, onDown, onMenu }: {
   c: Clip;
   media: MediaItem | undefined;
   zoom: number;
   selected: boolean;
   onDown: (e: React.PointerEvent, c: Clip, kind: 'move' | 'trim-l' | 'trim-r') => void;
+  onMenu: (e: React.MouseEvent, c: Clip) => void;
 }) {
   const kind = c.text ? 'text' : media?.kind ?? 'video';
   const label = c.text ? c.text.text : media?.name ?? 'Missing media';
@@ -387,9 +628,14 @@ function ClipView({ c, media, zoom, selected, onDown }: {
   useEffect(() => {
     if (!media) return;
     if (kind === 'audio') requestPeaks(media);
-    else requestStrip(media);
+    else {
+      requestStrip(media);
+      // Video with sound shows its waveform along the bottom, like CapCut.
+      if (kind === 'video') requestPeaks(media);
+    }
   }, [media, kind]);
-  const strip = kind === 'video' ? cache?.strip : undefined;
+  const frozen = c.freeze !== undefined;
+  const strip = kind === 'video' && !frozen ? cache?.strip : undefined;
   // The strip covers the whole source file; slide it so the clip shows its own part.
   const picture: React.CSSProperties = strip && media
     ? {
@@ -401,7 +647,8 @@ function ClipView({ c, media, zoom, selected, onDown }: {
     : { backgroundImage: thumb && kind !== 'audio' ? `url(${thumb})` : undefined };
   return (
     <div
-      className={`clip ${kind}${selected ? ' selected' : ''}${cache?.offline ? ' offline' : ''}`}
+      className={`clip ${kind}${selected ? ' selected' : ''}${cache?.offline ? ' offline' : ''}${c.disabled ? ' off' : ''}${frozen ? ' frozen' : ''}`}
+      data-clip={c.id}
       style={{
         left: c.start * zoom,
         width: Math.max(4, clipDuration(c) * zoom),
@@ -409,9 +656,15 @@ function ClipView({ c, media, zoom, selected, onDown }: {
         opacity: c.volume === 0 && kind === 'audio' ? 0.5 : 1,
       }}
       onPointerDown={(e) => onDown(e, c, 'move')}
-      title={label}
+      onContextMenu={(e) => onMenu(e, c)}
+      title={c.disabled ? `${label} (off)` : label}
     >
       {kind === 'audio' && (cache?.peaks ? <Waveform peaks={cache.peaks} c={c} zoom={zoom} /> : <div className="wave" />)}
+      {kind === 'video' && !frozen && c.volume > 0 && cache?.peaks && <Waveform peaks={cache.peaks} c={c} zoom={zoom} small />}
+      {media?.beats && !frozen && <BeatDots beats={media.beats.times} c={c} zoom={zoom} />}
+      {frozen && <span className="badge-tag">❄ Freeze</span>}
+      {c.disabled && <span className="badge-tag off">Off</span>}
+      {c.transform.flip && <span className="badge-tag flip" title="Mirror">⇋</span>}
       {cache?.offline && <span className="offline-tag">Offline</span>}
       {c.speed !== 1 && <span className="speed">{c.speed.toFixed(2)}×</span>}
       <span className="label">{c.linkId && <IconLink />} {label}</span>
@@ -438,7 +691,7 @@ function ClipView({ c, media, zoom, selected, onDown }: {
 }
 
 /** Waveform of the part of the source this clip plays, drawn at the clip's on-screen width. */
-function Waveform({ peaks, c, zoom }: { peaks: Uint8Array; c: Clip; zoom: number }) {
+function Waveform({ peaks, c, zoom, small }: { peaks: Uint8Array; c: Clip; zoom: number; small?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // Canvas pixels are capped; very long clips are drawn smaller and stretched.
   const width = Math.max(1, Math.min(8000, Math.round(clipDuration(c) * zoom)));
@@ -448,7 +701,7 @@ function Waveform({ peaks, c, zoom }: { peaks: Uint8Array; c: Clip; zoom: number
     if (!cv || !ctx) return;
     const h = cv.height;
     ctx.clearRect(0, 0, width, h);
-    ctx.fillStyle = '#6fd39b';
+    ctx.fillStyle = small ? 'rgba(111, 211, 155, 0.9)' : '#6fd39b';
     const secPerPx = clipDuration(c) / width;
     const gain = Math.min(2, c.volume);
     for (let x = 0; x < width; x++) {
@@ -462,6 +715,20 @@ function Waveform({ peaks, c, zoom }: { peaks: Uint8Array; c: Clip; zoom: number
       const bar = Math.max(1, level * h);
       ctx.fillRect(x, h - bar, 1, bar);
     }
-  }, [peaks, c.in, c.speed, c.volume, c.out, width, c]);
-  return <canvas ref={ref} className="waveform" width={width} height={48} aria-hidden />;
+  }, [peaks, c.in, c.speed, c.volume, c.out, width, c, small]);
+  return <canvas ref={ref} className={`waveform${small ? ' small' : ''}`} width={width} height={48} aria-hidden />;
+}
+
+/** Auto Beats: a dot on each beat inside the clip (thinned out when zoomed far out). */
+function BeatDots({ beats, c, zoom }: { beats: number[]; c: Clip; zoom: number }) {
+  const out: React.ReactNode[] = [];
+  let last = -Infinity;
+  for (const b of beats) {
+    if (b < c.in || b > c.out) continue;
+    const x = ((b - c.in) / c.speed) * zoom;
+    if (x - last < 6) continue;
+    last = x;
+    out.push(<span key={b} className="beat" style={{ left: x }} />);
+  }
+  return <div className="beats" aria-hidden>{out}</div>;
 }

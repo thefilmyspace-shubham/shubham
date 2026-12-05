@@ -183,9 +183,12 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   // Clips with the same source range share an input; a clip stretched by a transition gets its own.
   const addInput = (c: Clip, m: MediaItem) => {
     const from = Math.max(0, c.in);
-    const key = m.kind === 'image' ? `${c.id}:${f(clipDuration(c))}` : `${m.id}:${f(from)}:${f(c.out)}:${c.id}`;
+    const key = c.freeze !== undefined ? `${c.id}:freeze:${f(c.freeze)}` : m.kind === 'image' ? `${c.id}:${f(clipDuration(c))}` : `${m.id}:${f(from)}:${f(c.out)}:${c.id}`;
     if (inputFor.has(key)) return inputFor.get(key)!;
-    if (m.kind === 'image') {
+    if (c.freeze !== undefined && m.kind === 'video') {
+      // Freeze frame: read just a moment from that point; the filter keeps one frame and holds it.
+      inputs.push('-ss', f(Math.max(0, c.freeze)), '-t', '1', '-i', m.path);
+    } else if (m.kind === 'image') {
       inputs.push('-loop', '1', '-framerate', String(s.fps), '-t', f(clipDuration(c)), '-i', m.path);
     } else {
       inputs.push('-ss', f(from), '-t', f(c.out - from), '-i', m.path);
@@ -195,7 +198,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   };
 
   // Picture clips as drawn: stretched over transitions, with the transition effect as keyframes.
-  const visualClips: RenderClip[] = renderClips(p, s.fps);
+  const visualClips: RenderClip[] = renderClips(p, s.fps).filter((c) => !c.disabled);
 
   // Visual layers: bottom track first. p.tracks is ordered top to bottom as shown in the timeline.
   let base = '0:v';
@@ -264,16 +267,18 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
       // Animated scale: render once at the largest size, then shrink per frame at the end of the chain.
       const smax = Math.max(0.01, range(c, 'scale')[1]);
       const size = fitSize(m, W, H, anim('scale') ? smax : tr.scale);
-      const chain = [
-        m.kind === 'image' ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
-        `fps=${s.fps}`,
-        // Frozen first / last frame where a transition needs more than the file has.
-        ...(m.kind !== 'image' && ((c.padStart ?? 0) > 0 || (c.padEnd ?? 0) > 0)
-          ? [`tpad=start_mode=clone:start_duration=${f(c.padStart ?? 0)}:stop_mode=clone:stop_duration=${f(c.padEnd ?? 0)}`]
-          : []),
-        `scale=${size.w}:${size.h}:flags=lanczos`,
-        'format=yuva444p',
-      ];
+      const frozen = c.freeze !== undefined && m.kind === 'video';
+      const chain = frozen
+        ? ['trim=end_frame=1', 'setpts=PTS-STARTPTS', `tpad=stop_mode=clone:stop_duration=${f(clipDuration(c) + 1)}`, `fps=${s.fps}`, `trim=duration=${f(clipDuration(c))}`]
+        : [
+            m.kind === 'image' ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
+            `fps=${s.fps}`,
+            // Frozen first / last frame where a transition needs more than the file has.
+            ...(m.kind !== 'image' && ((c.padStart ?? 0) > 0 || (c.padEnd ?? 0) > 0)
+              ? [`tpad=start_mode=clone:start_duration=${f(c.padStart ?? 0)}:stop_mode=clone:stop_duration=${f(c.padEnd ?? 0)}`]
+              : []),
+          ];
+      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
@@ -302,7 +307,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   for (const c of p.clips) {
     const m = mediaOf(c);
     const track = trackOf(c);
-    if (!m || track.muted || (c.volume <= 0 && !isAnimated(c, 'volume')) || track.kind === 'text') continue;
+    if (!m || track.muted || c.disabled || c.freeze !== undefined || (c.volume <= 0 && !isAnimated(c, 'volume')) || track.kind === 'text') continue;
     if (m.kind === 'image' || (m.kind === 'video' && !m.hasAudio)) continue;
     if (m.kind === 'video' && track.hidden) continue;
     const k = addInput(c, m);

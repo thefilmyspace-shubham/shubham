@@ -1,6 +1,7 @@
 mod ffmpeg;
 mod files;
 mod media;
+mod beats;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -40,6 +41,7 @@ pub fn run() {
             media::make_filmstrip,
             media::make_waveform,
             media::missing_files,
+            beats::detect_beats,
             files::write_text,
             files::read_text,
             files::autosave,

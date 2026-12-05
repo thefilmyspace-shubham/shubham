@@ -45,6 +45,7 @@ export function transformAt(c: Clip, T: number): Transform {
     y: valueAt(c, 'y', T),
     rotation: valueAt(c, 'rotation', T),
     opacity: valueAt(c, 'opacity', T),
+    flip: c.transform.flip,
   };
 }
 

@@ -116,7 +116,7 @@ h2 { margin: 0; font: 600 15px var(--display); }
 
 /* Timeline */
 .timeline { position: relative; min-width: 0; min-height: 0; border-top: 1px solid var(--line); background: var(--bg1); display: flex; flex-direction: column; }
-.tl-toolbar { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
+.tl-toolbar { display: flex; flex-wrap: nowrap; gap: 3px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
 .tl-toolbar > * { flex: none; }
 .tl-toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .tl-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
@@ -372,3 +372,34 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .media-selbar span { flex: 1; color: var(--accent-text); }
 .media-confirm { display: flex; flex-direction: column; gap: 8px; background: #2a1c20; border: 1px solid #5a2a31; border-radius: 8px; padding: 10px; font-size: 12px; }
 .media-confirm .row { display: flex; gap: 6px; }
+
+/* CapCut-style timeline toolbar, menu, box select, skimming */
+.tl-toolbar .tb { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-width: 28px; justify-content: center; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; font-size: 12px; }
+.tl-toolbar .tb svg { width: 16px; height: 16px; }
+.tl-toolbar .tb:hover:not(:disabled) { background: var(--bg4); }
+.tl-toolbar .tb:disabled { opacity: 0.35; cursor: default; }
+.tl-toolbar .tb.toggle { color: var(--muted); }
+.tl-toolbar .tb.toggle.on { color: var(--accent-text); background: var(--accent-soft); }
+.seg.icons button { padding: 4px 8px; display: inline-flex; align-items: center; }
+.seg.icons button svg { width: 16px; height: 16px; }
+.tl-toolbar input.zoom-slider { width: 84px; min-width: 0; }
+.tl-toolbar > .spacer { flex: 1 1 0; min-width: 8px; }
+.skim-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 214, 10, 0.75); pointer-events: none; z-index: 5; }
+.tl-box { position: fixed; border: 1px solid #fff; background: rgba(255, 255, 255, 0.08); pointer-events: none; z-index: 30; border-radius: 2px; }
+.ctx-menu { position: fixed; z-index: 60; min-width: 230px; background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; }
+.ctx-menu button { display: flex; justify-content: space-between; gap: 18px; border: 0; background: none; color: var(--text); text-align: left; padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 12.5px; }
+.ctx-menu button:hover:not(:disabled), .ctx-menu button:focus-visible { background: var(--bg4); outline: none; }
+.ctx-menu button:disabled { opacity: 0.4; cursor: default; }
+.ctx-menu button.danger { color: #ff8c97; }
+.ctx-menu kbd { font: inherit; color: var(--muted); font-size: 11px; }
+.ctx-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.clip.off { opacity: 0.45; filter: grayscale(0.8); }
+.clip .badge-tag { position: absolute; top: 2px; right: 4px; font-size: 10px; background: rgba(0, 0, 0, 0.65); padding: 0 4px; border-radius: 3px; pointer-events: none; }
+.clip .badge-tag.off { right: auto; left: 50%; transform: translateX(-50%); background: #000; }
+.clip .badge-tag.flip { right: auto; left: 4px; top: auto; bottom: 18px; }
+.clip.frozen { background-color: #2a3d52; box-shadow: inset 0 0 0 1px rgba(140, 200, 255, 0.5); }
+.clip .waveform.small { height: 32%; opacity: 0.75; background: rgba(0, 0, 0, 0.35); }
+.clip .beats { position: absolute; left: 0; right: 0; bottom: 1px; height: 6px; pointer-events: none; z-index: 1; }
+.clip .beat { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.card-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.feature.live { cursor: default; }

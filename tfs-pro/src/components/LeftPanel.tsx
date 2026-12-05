@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getState, setState, Tab, useStore } from '../store';
 import {
-  addMediaItems, addTextClip, addToTimeline, applyTransition, askDeleteMedia, confirmDeleteMedia, dropOnTimeline, importFolder, importMedia,
+  addMediaItems, addTextClip, autoBeats, addToTimeline, applyTransition, askDeleteMedia, confirmDeleteMedia, dropOnTimeline, importFolder, importMedia,
   mediaForKeys, moveMediaKeys, newMediaFolder, openBin, relinkMedia, renameMediaFolder, selectMediaCard,
 } from '../actions';
 import { allBins, binName, childBins, mediaIn, mediaUnder } from '../model/bins';
@@ -335,7 +335,11 @@ export function LeftPanel() {
           <Feature name="AI Music" meta="ElevenLabs / ACE-Step" badge="Phase 3" color="#A8621F" />
           <Feature name="SFX Generator" meta="Whoosh, hit, crowd…" badge="Phase 3" color="#2A7D50" />
           <Feature name="Song Finder" meta="Gungunao ya file do" badge="Phase 3" color="#2B5FB8" />
-          <Feature name="Auto ducking · Beats" meta="V.O. pe music apne aap dheema" badge="Phase 2" color="#3A3F4A" />
+          <div className="feature live">
+            <div className="sw" style={{ background: 'linear-gradient(135deg, #3A3F4A, #111)' }} />
+            <div className="t"><div>Auto Beats · Auto ducking</div><div>Music select karo → Properties › Audio, ya right-click</div></div>
+            <button className="btn small" onClick={() => void autoBeats()}>Beats</button>
+          </div>
         </>
       );
       break;

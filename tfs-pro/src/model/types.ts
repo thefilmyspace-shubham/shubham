@@ -22,6 +22,8 @@ export interface MediaItem {
   playable?: boolean;
   /** Media panel folder, like "Kedarnath/Day 1". Empty = top level. */
   bin?: string;
+  /** Auto Beats: tempo and beat times (source seconds). */
+  beats?: { bpm: number; times: number[] };
 }
 
 export type TrackKind = 'video' | 'audio' | 'text';
@@ -45,6 +47,8 @@ export interface Transform {
   y: number;
   rotation: number;
   opacity: number;
+  /** Mirror (left-right flip). */
+  flip?: boolean;
 }
 
 export interface TextStyle {
@@ -77,6 +81,10 @@ export interface Clip {
   transition?: Transition;
   /** Clips that share a link id move, trim and delete together (Linkage). */
   linkId?: string;
+  /** Freeze frame: shows this source time as a still for the clip's whole length (in..out is just its length). */
+  freeze?: number;
+  /** Switched off (CapCut V): stays on the timeline but is not seen or heard. */
+  disabled?: boolean;
 }
 
 export type TransitionType = 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out';

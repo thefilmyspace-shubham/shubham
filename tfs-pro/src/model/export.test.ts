@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MediaItem, newProject } from './types';
-import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip } from './timeline';
+import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip, clipEnd, freezeAt } from './timeline';
 import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
 import { setValueAt, toggleKey } from './keyframes';
 import { Clip } from './types';
@@ -265,5 +265,44 @@ describe.skipIf(!hasFfmpeg)('ffmpeg transitions', () => {
     // At the cut both are half way: left half red, right half blue.
     expect(rgb(out, 2, 'crop=iw*0.3:ih:0:0,')[0]).toBeGreaterThan(200);
     expect(rgb(out, 2, 'crop=iw*0.3:ih:iw*0.7:0,')[2]).toBeGreaterThan(200);
+  }, 60000);
+});
+
+describe.skipIf(!hasFfmpeg)('ffmpeg freeze, mirror, switched-off clips', () => {
+  const rgb = (file: string, at: number, crop = '') =>
+    [...execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', `${crop}scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])];
+
+  it('holds the frozen frame, mirrors, and leaves out a switched-off clip', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-fz-'));
+    // 2 s clip: red for the first second, blue after; left half green / right half red throughout is not needed.
+    const src = join(dir, 'rb.mp4');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=540x960:r=30:d=1', '-f', 'lavfi', '-i', 'color=c=blue:s=540x960:r=30:d=1',
+      '-filter_complex', '[0:v][1:v]concat=n=2:v=1[v]', '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+    const half = join(dir, 'half.png');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=270x960,pad=540:960:0:0:color=blue', '-frames:v', '1', half]);
+    const media: MediaItem[] = [
+      { id: 'v', name: 'v', kind: 'video', path: src, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false },
+      { id: 'i', name: 'i', kind: 'image', path: half, url: '', duration: 0, width: 540, height: 960, fps: 30, hasAudio: false },
+    ];
+    let p = { ...newProject(), media };
+    p = addMedia(p, media[0], 0, S).project;
+    // Freeze the red frame at 0.5 s for 3 s: red 0-3.5 (still from 0.5 on), red 3.5-4, blue 4-5.
+    p = freezeAt(p, p.clips[0].id, 0.5, S, 3).project;
+    // Mirrored half-red/half-blue image after it on the main track (5-8 s): left side shows blue.
+    const img = addMedia(p, media[1], 0, S);
+    p = { ...img.project, clips: img.project.clips.map((c) => (c.id === img.clipId ? { ...c, transform: { ...c.transform, flip: true } } : c)) };
+    expect(clipEnd(p.clips.find((c) => c.id === img.clipId)!)).toBeCloseTo(8);
+    // A switched-off copy on the overlay track would cover 0-8 s if it were drawn.
+    const over = addMedia(p, media[1], 0, S, 'tr_overlay');
+    p = { ...over.project, clips: over.project.clips.map((c) => (c.id === over.clipId ? { ...c, out: 8, disabled: true } : c)) };
+    const out = render(p, dir).out;
+    const at = (t: number, crop = '') => rgb(out, t, crop);
+    expect(at(0.2)[0]).toBeGreaterThan(200);
+    expect(at(2)[0]).toBeGreaterThan(200); // frozen red, and the overlay is not drawn
+    expect(at(2)[2]).toBeLessThan(40);
+    expect(at(3.7)[0]).toBeGreaterThan(200); // the clip goes on after the still
+    expect(at(4.5)[2]).toBeGreaterThan(200);
+    expect(at(6.5, 'crop=iw*0.3:ih:0:0,')[2]).toBeGreaterThan(200); // mirrored
+    expect(at(6.5, 'crop=iw*0.3:ih:iw*0.7:0,')[0]).toBeGreaterThan(200);
   }, 60000);
 });

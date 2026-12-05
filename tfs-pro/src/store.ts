@@ -24,7 +24,7 @@ export interface State {
   playing: boolean;
   /** Timeline zoom in pixels per second. */
   zoom: number;
-  settings: EditSettings & { previewAxis: boolean };
+  settings: EditSettings & { previewAxis: boolean; skimming: boolean };
   tab: Tab;
   layout: Layout;
   sizes: UiSizes;
@@ -57,6 +57,8 @@ export interface State {
   mediaBin: string;
   mediaSelection: string[];
   mediaConfirm: { ids: string[]; bins: string[]; media: number; clips: number } | null;
+  /** Preview axis (CapCut): timeline time under the mouse; the player shows that frame while not playing. */
+  skim: number | null;
 }
 
 export interface MediaCache {
@@ -84,7 +86,7 @@ let state: State = {
   playhead: 0,
   playing: false,
   zoom: 60,
-  settings: { magnet: true, snapping: true, linkage: true, previewAxis: false },
+  settings: { magnet: true, snapping: true, linkage: true, previewAxis: false, skimming: true },
   tab: 'media',
   layout: 'auto',
   sizes: loadSizes(),
@@ -108,6 +110,7 @@ let state: State = {
   mediaBin: '',
   mediaSelection: [],
   mediaConfirm: null,
+  skim: null,
 };
 
 function loadKeys(): KeySettings {
@@ -133,6 +136,9 @@ function loadSizes(): UiSizes {
 const listeners = new Set<() => void>();
 
 export const getState = () => state;
+
+/** The time the player shows: the hovered time (Preview axis) unless playing. */
+export const viewTime = (s: State) => (s.playing || s.skim === null ? s.playhead : s.skim);
 
 export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === 'function' ? patch(state) : patch;

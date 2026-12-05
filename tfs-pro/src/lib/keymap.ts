@@ -5,7 +5,9 @@ export type Action =
   | 'undo' | 'redo' | 'save' | 'export' | 'import' | 'selectAll' | 'deselect'
   | 'frameBack' | 'frameFwd' | 'secBack' | 'secFwd' | 'prevEdit' | 'nextEdit' | 'home' | 'end'
   | 'zoomIn' | 'zoomOut' | 'zoomFit' | 'toggleSnap' | 'toggleMagnet' | 'addText'
-  | 'copy' | 'cut' | 'paste' | 'detachAudio' | 'shortcuts';
+  | 'copy' | 'cut' | 'paste' | 'detachAudio' | 'shortcuts'
+  | 'splitAll' | 'freeze' | 'mirror' | 'rotate' | 'toggleClip' | 'selectLeft' | 'selectRight'
+  | 'nextMarker' | 'prevMarker' | 'toggleLinkage' | 'toggleSkim' | 'autoBeats';
 
 export type Group = 'Playback' | 'Edit' | 'Timeline' | 'File';
 
@@ -23,6 +25,11 @@ export const ACTIONS: { id: Action; label: string; group: Group }[] = [
   { id: 'toolSelect', label: 'Select tool', group: 'Edit' },
   { id: 'toolBlade', label: 'Blade tool (click karke cut)', group: 'Edit' },
   { id: 'split', label: 'Playhead pe cut (split)', group: 'Edit' },
+  { id: 'splitAll', label: 'Saare tracks pe cut', group: 'Edit' },
+  { id: 'freeze', label: 'Freeze frame (3 sec)', group: 'Edit' },
+  { id: 'mirror', label: 'Mirror', group: 'Edit' },
+  { id: 'rotate', label: 'Rotate 90°', group: 'Edit' },
+  { id: 'toggleClip', label: 'Clip on / off', group: 'Edit' },
   { id: 'deleteLeft', label: 'Playhead ke left ka hissa hatao', group: 'Edit' },
   { id: 'deleteRight', label: 'Playhead ke right ka hissa hatao', group: 'Edit' },
   { id: 'delete', label: 'Delete', group: 'Edit' },
@@ -31,11 +38,18 @@ export const ACTIONS: { id: Action; label: string; group: Group }[] = [
   { id: 'paste', label: 'Paste (playhead pe)', group: 'Edit' },
   { id: 'selectAll', label: 'Sab select', group: 'Edit' },
   { id: 'deselect', label: 'Selection hatao', group: 'Edit' },
+  { id: 'selectLeft', label: 'Playhead ke left wali sab clips select', group: 'Edit' },
+  { id: 'selectRight', label: 'Playhead ke right wali sab clips select', group: 'Edit' },
   { id: 'addText', label: 'Text add karo', group: 'Edit' },
   { id: 'detachAudio', label: 'Audio alag karo', group: 'Edit' },
   { id: 'undo', label: 'Undo', group: 'Edit' },
   { id: 'redo', label: 'Redo', group: 'Edit' },
   { id: 'marker', label: 'Marker', group: 'Timeline' },
+  { id: 'nextMarker', label: 'Agla marker', group: 'Timeline' },
+  { id: 'prevMarker', label: 'Pichhla marker', group: 'Timeline' },
+  { id: 'autoBeats', label: 'Auto Beats', group: 'Timeline' },
+  { id: 'toggleLinkage', label: 'Linkage on / off', group: 'Timeline' },
+  { id: 'toggleSkim', label: 'Preview axis (hover pe frame) on / off', group: 'Timeline' },
   { id: 'zoomIn', label: 'Zoom in', group: 'Timeline' },
   { id: 'zoomOut', label: 'Zoom out', group: 'Timeline' },
   { id: 'zoomFit', label: 'Poori timeline fit', group: 'Timeline' },
@@ -66,7 +80,19 @@ const CAPCUT: KeyMap = {
   export: ['Ctrl+E'],
   import: ['Ctrl+I'],
   selectAll: ['Ctrl+A'],
-  deselect: ['Escape'],
+  deselect: ['Escape', 'Alt+X'],
+  selectLeft: ['['],
+  selectRight: [']'],
+  splitAll: ['Ctrl+Shift+B'],
+  freeze: [],
+  mirror: [],
+  rotate: [],
+  toggleClip: ['V'],
+  nextMarker: ['Shift+M'],
+  prevMarker: ['Alt+Shift+M'],
+  autoBeats: [],
+  toggleLinkage: ['Shift+`'],
+  toggleSkim: ['S'],
   frameBack: ['ArrowLeft'],
   frameFwd: ['ArrowRight'],
   secBack: ['Shift+ArrowLeft'],
@@ -79,12 +105,12 @@ const CAPCUT: KeyMap = {
   zoomOut: ['Ctrl+-'],
   zoomFit: ['Shift+Z'],
   toggleSnap: ['N'],
-  toggleMagnet: ['Ctrl+Shift+M'],
+  toggleMagnet: ['P'],
   addText: ['T'],
   copy: ['Ctrl+C'],
   cut: ['Ctrl+X'],
   paste: ['Ctrl+V'],
-  detachAudio: [],
+  detachAudio: ['Ctrl+Shift+S'],
   shortcuts: ['Ctrl+/'],
 };
 
@@ -104,6 +130,13 @@ const PREMIERE: KeyMap = {
   toggleMagnet: [],
   addText: ['Ctrl+T'],
   shortcuts: ['Ctrl+Alt+K', 'Ctrl+/'],
+  toggleClip: ['Shift+E'],
+  toggleSkim: [],
+  selectLeft: [],
+  selectRight: [],
+  splitAll: ['Ctrl+Shift+K'],
+  prevMarker: ['Ctrl+Shift+M'],
+  nextMarker: ['Shift+M'],
 };
 
 const DAVINCI: KeyMap = {
@@ -117,6 +150,10 @@ const DAVINCI: KeyMap = {
   toggleMagnet: [],
   addText: [],
   shortcuts: ['Ctrl+Alt+K', 'Ctrl+/'],
+  toggleClip: ['D'],
+  toggleSkim: [],
+  selectLeft: [],
+  selectRight: [],
 };
 
 /** TFS default: CapCut keys, plus Premiere's C (blade) and Ctrl+K (split) that editors expect. */
@@ -125,7 +162,8 @@ const TFS: KeyMap = {
   toolSelect: ['A', 'V'],
   toolBlade: ['C', 'B'],
   split: ['Ctrl+B', 'Ctrl+K'],
-  detachAudio: ['Ctrl+Shift+S'],
+  toggleClip: ['Shift+V'],
+  freeze: ['Shift+F'],
 };
 
 export const PRESETS: { id: PresetId; name: string; map: KeyMap }[] = [

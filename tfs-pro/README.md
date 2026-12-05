@@ -17,7 +17,11 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Relink | File move / rename / drive nikal di: card aur clip pe laal "Offline". Relink dabao, nayi file chuno: usi folder mein baaki offline files bhi apne aap jud jaati hain. Export se pehle warning. |
 | Keyframes | Scale, Position, Rotation, Opacity aur Volume pe ◆ keyframe (CapCut jaisa). Preview aur export dono mein animate. Timeline clip pe peele ◆ nishaan, click = wahan jao. |
 | Properties | Har slider ke saath number box (CapCut jaisa): Scale %, Position px, Rotation °, Opacity %, Speed ×, Volume dB, Text size px. Enter = apply, Esc = cancel, ↑/↓ = step (Shift = ×10). |
-| Timeline | Main track **Magnet** (gap nahi rehta, clips reorder hoti hain), **Snapping** (edges, playhead, markers), **Linkage** (video + uski alag audio saath chalti hai). Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap bante hain. Lock, hide, mute. Zoom (slider ya Ctrl+scroll). |
+| Timeline (CapCut jaisa) | Icon toolbar: Select / Blade, Undo, Redo, Split, Delete left, Delete right, Delete, Freeze, Mirror, Rotate, Marker, Beats. Right side: **Magnet** (main track gap-free), **Snapping** (edges, playhead, markers, beats), **Linkage** (video + audio saath), **Preview axis** (mouse timeline pe ghumao = preview wahi frame dikhata hai), Zoom − / slider / + / fit. Har button pe tooltip mein uska shortcut. |
+| Timeline mouse | **Right-click** clip pe: Copy, Cut, Paste, Delete, Split, Freeze, Mirror, Rotate, Clip off/on, Audio alag karo, Link / Unlink, Copy / Paste attributes, Auto Beats, Auto ducking. Khaali jagah right-click: Paste, Marker, Sab select, Fit. Khaali jagah se **kheencho = box select** (Shift ke saath = selection mein jodo), sirf click = playhead wahan. Alt+click = linked jodi mein se sirf ek. Scroll = upar/neeche, Ctrl+scroll = zoom (mouse wali jagah pe), Shift ya Alt+scroll = left/right. |
+| Clip tools | **Freeze** (playhead wala frame 3 sec, baaki clip aage khisakti hai), **Mirror**, **Rotate 90°**, **Clip off** (V: na dikhe na sune, export mein bhi nahi). Video clip ke neeche uski awaaz ka waveform. Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap. Lock, hide, mute. |
+| Auto Beats (Phase 2) | Music clip pe Beats dabao: app khud gaane ki beat dhundhta hai (sab computer pe, internet nahi). Clip pe peele dot, BPM dikhta hai, aur Snapping on ho to clips / kinare beat pe chipakte hain. Dobara dabao = hatao. Desktop app mein. |
+| Auto ducking (Phase 2) | Music select karo → Properties › Audio › Ducking lagao (−6 se −24 dB). Jahan V.O. ya video ki awaaz hai wahan music apne aap dheema, 0.25 sec mein neeche aur 0.5 sec mein wapas. Volume keyframes bante hain: timeline pe ◆ dikhte hain, haath se badal sakte ho, Hatao se wapas. |
 | Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
 | Preview | Playback (video + audio sync). Aspect 9:16 / 16:9 / 1:1 / 4:5. Portrait project pe preview right mein bada (CapCut jaisa). Layout Auto / Vertical / Classic, aur saare panels resize ho sakte hain. Reels safe zone, preview axis. Clip ko preview mein drag karke move kar sakte ho. |
 | Properties | Scale, position, rotation, opacity, speed (0.1× – 10×), volume. Text: content, size, colour, bold, background box, font. |
@@ -46,6 +50,11 @@ Baaki saare features (color page, tracking, 3D, AI captions, Auto Edit, Telegram
 | Ctrl+= / Ctrl+- | Zoom | T | Text add |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / Cut / Paste | Ctrl+A / Esc | Sab select / deselect (Esc blade se bhi bahar) |
 | Ctrl+Shift+S | Audio alag karo | Ctrl+/ | Shortcuts screen |
+| P | Magnet on/off | S | Preview axis (skimming) on/off |
+| Shift+V | Clip off / on | Shift+F | Freeze frame |
+| [ / ] | Playhead ke left / right ki saari clips select | Alt+X | Deselect |
+| Shift+M / Alt+Shift+M | Agla / pichhla marker | Ctrl+Shift+B | Saare tracks pe cut |
+| Shift+` | Linkage on/off | | |
 
 Header mein **Shortcuts** button: preset chuno (TFS, CapCut, Premiere Pro, DaVinci Resolve), kisi bhi kaam pe + dabake naya key lagao, × se hatao, ↺ se preset wala wapas. Badlaav is computer pe save rehte hain. Keys physical button se padhi jaati hain, isliye Caps Lock ya Hindi keyboard on hone par bhi chalti hain. Slider ya dropdown chhoone ke baad bhi shortcuts chalte hain; sirf text likhne wale box mein band rehte hain.
 
@@ -93,6 +102,7 @@ cd src-tauri && cargo test
 src/model/types.ts      project, track, clip, media ka data model
 src/model/timeline.ts   magnet, snapping, split, trim, move, linkage (pure functions, tested)
 src/model/export.ts     project -> FFmpeg filter graph (tested with a real render)
+src/model/ducking.ts    Auto ducking: awaaz kahan hai -> music ke volume keyframes
 src/store.ts            state + undo/redo
 src/actions.ts          commands (buttons aur shortcuts dono yahi use karte hain)
 src/home.ts             Home screen: clients, folders, projects, Auto Edit notes
@@ -101,8 +111,9 @@ src/components/         Header, LeftPanel, Preview, Properties, Timeline, Export
 src/lib/platform.ts     desktop (Tauri) vs browser ka fark
 src-tauri/src/ffmpeg.rs probe, GPU encoder detection, export with progress/cancel
 src-tauri/src/files.rs  save/open, auto-save (atomic write)
+src-tauri/src/beats.rs  Auto Beats: onset (FFT) -> tempo -> beat tracking, tested on click tracks
 ```
 
 ## Agla kaam
 
-Phase 1 poora ho gaya. Agla: Phase 2 (pehle kya chahiye, wo Shubham decide karega).
+Phase 1 poora. Phase 2 shuru: Auto Beats aur Auto ducking ho gaye. Agla Phase 2 kaam: **Auto Captions** (Whisper, Hindi / English / Hinglish, computer pe). Uske baad: spelling checker, Client Kit (fonts, LUT, Telegram, default export), speed curve + smooth slow-mo, mask / tracking / 2.5D, Color page, text animation presets.

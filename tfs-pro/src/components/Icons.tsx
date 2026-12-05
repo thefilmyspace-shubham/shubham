@@ -55,3 +55,36 @@ export const IconKeyboard = () => (
 export const IconHome = () => (
   <svg {...P}><path d="M2 7.5L8 2.5l6 5M3.5 6.5v7h3.5v-4h2v4h3.5v-7" /></svg>
 );
+export const IconDeleteLeft = () => (
+  <svg {...P}><path d="M10 2v12" /><path d="M2 5h5v6H2z" strokeDasharray="2 1.5" /><path d="M12.5 6 14 8l-1.5 2" /></svg>
+);
+export const IconDeleteRight = () => (
+  <svg {...P}><path d="M6 2v12" /><path d="M9 5h5v6H9z" strokeDasharray="2 1.5" /><path d="M3.5 6 2 8l1.5 2" /></svg>
+);
+export const IconFreeze = () => (
+  <svg {...P}><path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4" /><path d="M6.5 2.5 8 4l1.5-1.5M6.5 13.5 8 12l1.5 1.5" /></svg>
+);
+export const IconMirror = () => (
+  <svg {...P}><path d="M8 1.5v13" strokeDasharray="1.5 1.5" /><path d="M6 4 2 12h4zM10 4l4 8h-4z" /></svg>
+);
+export const IconRotate = () => (
+  <svg {...P}><path d="M13 8a5 5 0 1 1-1.5-3.6" /><path d="M12 1.5v3h-3" /></svg>
+);
+export const IconBeats = () => (
+  <svg {...P}><path d="M1.5 8h2l1.5-4 2 8 2-10 2 9 1.5-3h2" /></svg>
+);
+export const IconZoomIn = () => (
+  <svg {...P}><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14M5 7h4M7 5v4" /></svg>
+);
+export const IconZoomOut = () => (
+  <svg {...P}><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14M5 7h4" /></svg>
+);
+export const IconFit = () => (
+  <svg {...P}><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" /><path d="M5 8h6" /></svg>
+);
+export const IconSkim = () => (
+  <svg {...P}><path d="M8 1.5v13" /><path d="M5.5 3h5" /><path d="M2 8.5l2-2M14 8.5l-2-2" /></svg>
+);
+export const IconCaptions = () => (
+  <svg {...P}><rect x="1.5" y="3" width="13" height="10" rx="2" /><path d="M7 6.5a2 2 0 1 0 0 3M12 6.5a2 2 0 1 0 0 3" /></svg>
+);
