@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { setState, useStore } from '../store';
+import { commit, setState, useStore } from '../store';
+import { Check, estimateSeconds, fmtEta, learnRate, preExportChecks } from '../model/precheck';
+import { bumpVersion, editorName, fillCaption, loadSend, saveSend } from '../lib/sendPrefs';
 import { ASPECT_SIZE, Project } from '../model/types';
 import { buildExport, Codec, ExportSettings, QUALITY_LEVELS } from '../model/export';
 import { loadLuts } from '../lib/luts';
@@ -13,27 +15,8 @@ import { fmtTime } from '../lib/time';
 
 type Level = keyof typeof QUALITY_LEVELS;
 const RES: [number, string][] = [[720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K'], [4320, '8K']];
-const PLACEHOLDER = ['Apna text likho', 'Add text', 'Title', 'Subtitle', 'Caption box', 'Highlight'];
-
-interface Check { ok: boolean; text: string }
-
-/** Pre-export check: warns only, never blocks the export. */
-export function preExportChecks(p: Project, offlineIds: Set<string> = new Set()): Check[] {
-  const out: Check[] = [];
-  if (p.markers.length) out.push({ ok: false, text: `${p.markers.length} marker timeline pe baaki hain. Kaam pending to nahi?` });
-  const placeholders = p.clips.filter((c) => c.text && PLACEHOLDER.includes(c.text.text.trim()));
-  if (placeholders.length) out.push({ ok: false, text: `${placeholders.length} text clip mein abhi default text hai ("${placeholders[0].text!.text}").` });
-  const offline = p.media.filter((m) => (!m.path || offlineIds.has(m.id)) && p.clips.some((c) => c.mediaId === m.id));
-  if (offline.length) out.push({ ok: false, text: `${offline.length} media file ka path nahi mila: ${offline.map((m) => m.name).slice(0, 3).join(', ')}` });
-  if (p.aspect === '9:16') {
-    const outside = p.clips.filter((c) => c.text && (c.transform.y < -0.38 || c.transform.y > 0.28 || Math.abs(c.transform.x) > 0.42));
-    if (outside.length) out.push({ ok: false, text: `${outside.length} text Reels safe zone ke bahar hai (UI ke neeche chhup sakta hai).` });
-  }
-  const empty = p.tracks.filter((t) => t.hidden && p.clips.some((c) => c.trackId === t.id));
-  if (empty.length) out.push({ ok: false, text: `${empty.length} track hidden hai, wo export mein nahi aayega.` });
-  if (!out.length) out.push({ ok: true, text: 'Sab theek: koi warning nahi.' });
-  return out;
-}
+// Kept for older imports: the checks live in model/precheck.
+export { preExportChecks } from '../model/precheck';
 
 function sizeFor(p: Project, short: number) {
   const { w, h } = ASPECT_SIZE[p.aspect];
@@ -69,7 +52,18 @@ export function ExportDialog() {
   const cancel = useRef<(() => void) | null>(null);
   const mediaCache = useStore((s) => s.mediaCache);
   const offlineIds = useMemo(() => new Set(Object.keys(mediaCache).filter((id) => mediaCache[id].offline)), [mediaCache]);
-  const checks = useMemo(() => preExportChecks(project, offlineIds), [project, offlineIds]);
+  const checks = useMemo(() => preExportChecks(project, offlineIds, spelling ?? []), [project, offlineIds, spelling]);
+  const [ignored, setIgnored] = useState<Set<string>>(new Set());
+  const open = checks.filter((c) => !c.ok && !ignored.has(c.id));
+  const fixable = open.filter((c) => c.fix && !c.manual);
+  const fix = (list: Check[]) => commit((p) => list.reduce((q, c) => (c.fix ? c.fix(q) : q), p));
+  const [send, setSend] = useState(loadSend);
+  const changeSend = (patch: Partial<typeof send>) => {
+    saveSend(patch);
+    setSend((x) => ({ ...x, ...patch }));
+  };
+  const started = useRef(0);
+  const sentFor = useRef('');
   const duration = exportDuration(project);
 
   useEffect(() => {
@@ -92,6 +86,8 @@ export function ExportDialog() {
     : (settings.width * settings.height * settings.fps * 0.15 * Math.pow(0.88, settings.quality - 18)) / 1e6;
   const sizeMb = (mbps * duration) / 8 + (audioKbps * duration) / 8000;
 
+  const eta = estimateSeconds(project, settings.codec, settings.width, settings.height, settings.fps, duration);
+  const caption = fillCaption(send.caption, { client: kit ? currentClient()?.name : undefined, project: project.name, version: 0, editor: editorName() });
   const nvenc = info?.encoders.includes('h264_nvenc');
   const busy = progress !== null && !progress.done;
   const start = async () => {
@@ -105,8 +101,32 @@ export function ExportDialog() {
     const out = await chooseExportPath(project.name, job.extension);
     if (!out) return;
     setProgress({ seconds: 0, done: false, error: null, output: out });
+    started.current = Date.now();
     cancel.current = await runExport(job, out, setProgress);
   };
+
+  const toTelegram = async (output: string) => {
+    if (!kit?.telegram) return;
+    if (!telegramToken()) return setTg('Settings mein Telegram bot token daalo');
+    setTg('Telegram pe bhej rahe hain…');
+    try {
+      await telegramSend(kit.telegram.chatId, output, sentCaption.current, send.document);
+      setTg(`Telegram pe chala gaya${send.document ? ' (document)' : ''} ✓`);
+    } catch (e) {
+      setTg(`Telegram: ${e}`);
+    }
+  };
+  const sentCaption = useRef('');
+  // Finished: remember this PC's speed, number the version, send on if asked.
+  useEffect(() => {
+    if (!progress?.done || progress.error || sentFor.current === progress.output) return;
+    sentFor.current = progress.output;
+    learnRate(project, settings.codec, settings.width, settings.height, settings.fps, duration, (Date.now() - started.current) / 1000);
+    const version = bumpVersion(project.id);
+    sentCaption.current = fillCaption(send.caption, { client: currentClient()?.name, project: project.name, version, editor: editorName() });
+    if (send.autoSend && kit?.telegram) void toTelegram(progress.output);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progress]);
 
   const close = () => {
     if (busy) return;
@@ -198,32 +218,52 @@ export function ExportDialog() {
 
         <div className="field-row">
           <span>Length {fmtTime(duration, fps)} · {settings.width}×{settings.height} · {settings.codec}</span>
-          <span className="val">~{sizeMb >= 1024 ? `${(sizeMb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(sizeMb))} MB`}</span>
+          <span className="val" title="Andaza: is computer pe pichhle exports se seekhta hai">~{sizeMb >= 1024 ? `${(sizeMb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(sizeMb))} MB`} · {fmtEta(eta)}</span>
         </div>
+        {sizeMb > 1024 && level !== 'zero' && <p className="hint warn-text">File bahut badi banegi ({(sizeMb / 1024).toFixed(1)} GB) aur {fmtEta(eta)} lagenge. Upload ke liye Simple 1080p theek hai.</p>}
 
         <div className="field">
-          <strong>Pre-export check</strong>
-          {checks.filter((c) => !(c.ok && spelling?.length && c.text.startsWith('Sab theek'))).map((c, i) => (
-            <div key={i} className={`check ${c.ok ? 'ok' : 'warn'}`}>{c.text}</div>
-          ))}
-          {spelling === null ? (
-            <div className="check ok">Spelling check ho raha hai…</div>
-          ) : spelling.length ? (
-            <div className="check warn">
-              {spelling.length} spelling galti ho sakti hai:{' '}
-              {spelling.slice(0, 8).map((i, k) => (
-                <button key={k} className="link" title="Us text pe jao" onClick={() => {
-                  const c = project.clips.find((x) => x.id === i.clipId);
-                  if (c) seek(c.start + 0.01);
-                  setState({ selection: [i.clipId], mediaSelection: [], exportOpen: false });
-                }}>{i.word}{i.suggestions[0] ? ` → ${i.suggestions[0]}` : ''}</button>
-              ))}
-            </div>
-          ) : (
-            <div className="check ok">Spelling theek (English + Hinglish{kit?.dictionary?.length ? ` + client ke ${kit.dictionary.length} shabd` : ''}).</div>
-          )}
-          {checks.some((c) => !c.ok) && <p className="hint">Ye sirf warning hai. Aap phir bhi export kar sakte ho.</p>}
+          <div className="field-row">
+            <strong>Pre-export check</strong>
+            {fixable.length > 1 && <button className="btn small" onClick={() => fix(fixable)}>Fix All ({fixable.length})</button>}
+          </div>
+          {spelling === null && <div className="check ok">Spelling check ho raha hai…</div>}
+          {checks.map((c) => {
+            const done = ignored.has(c.id);
+            return (
+              <div key={c.id} className={`check ${c.ok || done ? 'ok' : 'warn'} pre-row`}>
+                <span>{c.text}{done ? ' · ignore kiya' : ''}</span>
+                {!c.ok && !done && (
+                  <span className="inline">
+                    {c.id === 'spelling' && spelling?.[0] && (
+                      <button className="btn small" title="Us text pe jao" onClick={() => {
+                        const clip = project.clips.find((x) => x.id === spelling[0].clipId);
+                        if (clip) seek(clip.start + 0.01);
+                        setState({ selection: [spelling[0].clipId], mediaSelection: [], exportOpen: false });
+                      }}>Dekho</button>
+                    )}
+                    {c.fix && <button className="btn small" title={c.fixLabel} onClick={() => fix([c])}>Fix</button>}
+                    <button className="btn small" onClick={() => setIgnored((x) => new Set(x).add(c.id))}>Ignore</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {open.length > 0 && <p className="hint">Ye sirf warning hai. Ignore karke bhi export ho jayega.</p>}
         </div>
+
+        {kit?.telegram && (
+          <div className="card-box">
+            <div className="field-row"><b>Send to Telegram</b><span className="pill">{kit.telegram.chatId}</span></div>
+            <label className="check"><input type="checkbox" checked={send.autoSend} onChange={(e) => changeSend({ autoSend: e.target.checked })} /> Export hote hi bhejo</label>
+            <label className="check"><input type="checkbox" checked={send.document} onChange={(e) => changeSend({ document: e.target.checked })} /> Send as document (no compression)</label>
+            <label className="field">
+              <span>Caption · {'{client} {project} {version} {editor} {date}'}</span>
+              <input value={send.caption} onChange={(e) => changeSend({ caption: e.target.value })} />
+            </label>
+            <small className="hint">Aisa jayega: {caption.replace('v0', `v${'{agla}'}`)}</small>
+          </div>
+        )}
 
         {progress && (
           <div className="field">
@@ -245,19 +285,10 @@ export function ExportDialog() {
         <div className="inline" style={{ justifyContent: 'flex-end' }}>
           {busy && <button className="btn" onClick={() => cancel.current?.()}>Cancel</button>}
           {progress?.done && !progress.error && kit?.telegram && (
-            <button className="btn" disabled={tg === 'Telegram pe bhej rahe hain…'} title={telegramToken() ? kit.telegram.chatId : 'Client Kit mein bot token daalo'} onClick={async () => {
-              if (!telegramToken()) return setTg('Client Kit mein Telegram bot token daalo');
-              setTg('Telegram pe bhej rahe hain…');
-              try {
-                await telegramSend(kit.telegram!.chatId, progress.output, project.name);
-                setTg('Telegram pe chala gaya ✓');
-              } catch (e) {
-                setTg(`Telegram: ${e}`);
-              }
-            }}>Telegram pe bhejo</button>
+            <button className="btn" disabled={tg === 'Telegram pe bhej rahe hain…'} title={telegramToken() ? kit.telegram.chatId : 'Settings mein bot token daalo'} onClick={() => void toTelegram(progress.output)}>Telegram pe bhejo</button>
           )}
           <button className="btn primary" disabled={!isDesktop || busy || !duration || (info !== null && !info.found)} onClick={() => void start()}>
-            {checks.some((c) => !c.ok) ? 'Ignore & Export' : 'Export'}
+            {open.length ? 'Ignore & Export' : 'Export'}
           </button>
         </div>
       </div>

@@ -671,3 +671,5 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
 .license-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
 .license-row small { color: var(--muted); word-break: break-word; }
 .layer.text .kw { display: inline-block; transform-origin: 50% 70%; }
+.pre-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pre-row .inline { flex: none; gap: 4px; }

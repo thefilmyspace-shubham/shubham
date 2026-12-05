@@ -17,6 +17,7 @@ export interface SpellIssue {
 /** Roman Hinglish people write in reels (plus every spelling the transliterator makes for common words). */
 export const HINGLISH_WORDS = new Set(
   `${COMMON_ROMAN.join(' ')}
+  likho likha likhe likhi likhna likhte padho padha suno suna karo kiya kijiye
   aap aapka aapki aapke aaj aaja aaye aayi aaya abhi accha acha achha achhi acche agar agla agle aise aisa aisi ajeeb
   apna apni apne apun arre are arey baat baatein bahut bhai bhaiya bhi bilkul bas bata batao bataya batana bhool bolo
   bola boli bole bolna bura chahiye chal chalo chalte chai dekh dekho dekha dekhna dekhte dil din dost doston dono

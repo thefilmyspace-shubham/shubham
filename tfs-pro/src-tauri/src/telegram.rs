@@ -56,7 +56,7 @@ pub async fn telegram_test(token: String, chat: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn telegram_send(token: String, chat: String, path: String, caption: String) -> Result<(), String> {
+pub async fn telegram_send(token: String, chat: String, path: String, caption: String, document: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = Path::new(&path);
         let size = std::fs::metadata(p).map_err(|e| format!("File nahi mili: {e}"))?.len();
@@ -66,7 +66,8 @@ pub async fn telegram_send(token: String, chat: String, path: String, caption: S
                 size as f64 / 1048576.0
             ));
         }
-        let is_video = matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref(), Some("mp4" | "mov"));
+        // As a document Telegram keeps the file exactly as exported (no re-compression).
+        let is_video = !document.unwrap_or(false) && matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref(), Some("mp4" | "mov"));
         let (method, field) = if is_video { ("sendVideo", "video") } else { ("sendDocument", "document") };
         let mut fields = vec![("chat_id", chat.as_str()), ("caption", caption.as_str())];
         if is_video {

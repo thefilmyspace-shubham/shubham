@@ -1,5 +1,7 @@
+import { setPerf } from '../lib/perf';
+import { editorName, loadSend, saveSend, setEditorName } from '../lib/sendPrefs';
 import { useEffect, useState } from 'react';
-import { setState } from '../store';
+import { setState, useStore } from '../store';
 import { getKey, KeyId, KEYS, setKey } from '../lib/web';
 import { limitOf, METERED, resetUsage, serviceOn, setLimit, setServiceOn, usedOf } from '../lib/usage';
 import { LangSwitch } from './LangSwitch';
@@ -73,9 +75,10 @@ function KeyBox({ id, compact, saved }: { id: KeyId; compact?: boolean; saved: s
   );
 }
 
-type Section = 'general' | 'integrations' | 'credits' | 'later';
+type Section = 'general' | 'performance' | 'integrations' | 'credits' | 'later';
 const SECTIONS: [Section, string, string][] = [
   ['general', 'General', 'Bhasha aur app ki basic settings.'],
+  ['performance', 'Performance', 'Laptop pe preview halka chalane ke liye. Export pe koi asar nahi.'],
   ['integrations', 'Integrations', 'Har service ka on/off. API keys sirf is computer pe save hoti hain.'],
   ['credits', 'Credits & limits', 'Har paid service ki mahine ki limit aur ab tak ka kharcha.'],
   ['later', 'Team, Drive, Learning', 'Ye hisse abhi nahi bane: inke liye TFS ka server chahiye.'],
@@ -100,8 +103,16 @@ export function KeysDialog() {
           <div className="panel-head"><h2>{cur[1]}</h2><button className="btn small" onClick={close}>Band karo</button></div>
           <p className="hint">{cur[2]}</p>
           {sec === 'general' && (
-            <div className="field-row"><span>App ki bhasha</span><LangSwitch /></div>
+            <>
+              <div className="field-row"><span>App ki bhasha</span><LangSwitch /></div>
+              <label className="field">
+                <span>Aapka naam (Telegram caption mein {'{editor}'})</span>
+                <input defaultValue={editorName()} placeholder="Muskan" onChange={(e) => setEditorName(e.target.value)} />
+              </label>
+            </>
           )}
+          {sec === 'performance' && <PerformanceSettings />}
+          {sec === 'integrations' && <TelegramPrefs />}
           {sec === 'integrations' && (
             <>
               <p className="hint">Paid service hamesha approval maangegi. Ek bhi credit bina pooche kharch nahi hoga.</p>
@@ -146,6 +157,53 @@ export function KeysDialog() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function PerformanceSettings() {
+  const perf = useStore((s) => s.perf);
+  return (
+    <>
+      <div className="field-row">
+        <span>Preview quality</span>
+        <div className="seg" role="group" aria-label="Preview quality setting">
+          {(['full', 'half', 'quarter'] as const).map((q) => (
+            <button key={q} aria-pressed={perf.quality === q} onClick={() => setPerf({ quality: q })}>{q === 'full' ? 'Full' : q === 'half' ? 'Half' : 'Quarter'}</button>
+          ))}
+        </div>
+      </div>
+      <p className="hint">Half / Quarter: color grade aur effects wala preview chhota banta hai, RTX 3050 jaise laptop pe smooth chalta hai.</p>
+      <div className="integration">
+        <label className="switch" title="Auto proxy">
+          <input type="checkbox" aria-label="Auto proxy" checked={perf.autoProxy} onChange={(e) => setPerf({ autoProxy: e.target.checked })} />
+          <span />
+        </label>
+        <div>
+          <b>Auto proxy</b>
+          <p className="hint" style={{ margin: 0 }}>Bhaari 4K file ki 720p halki copy apne aap bane (export hamesha original se). Off: sirf wo files jo bina proxy ke chal hi nahi sakti (HEVC, 10-bit, HDR). Naye import pe lagta hai.</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Telegram after export: on its own, as a document, caption template. */
+function TelegramPrefs() {
+  const [p, setP] = useState(loadSend);
+  const change = (x: Partial<typeof p>) => {
+    saveSend(x);
+    setP((o) => ({ ...o, ...x }));
+  };
+  return (
+    <div className="card-box" style={{ marginBottom: 12 }}>
+      <b>Telegram (export ke baad)</b>
+      <label className="check"><input type="checkbox" checked={p.autoSend} onChange={(e) => change({ autoSend: e.target.checked })} /> Export hote hi client ke group mein bhejo (Client Kit wala group)</label>
+      <label className="check"><input type="checkbox" checked={p.document} onChange={(e) => change({ document: e.target.checked })} /> Send as document (Telegram compress nahi karega)</label>
+      <label className="field">
+        <span>Caption template · {'{client} {project} {version} {editor} {date}'}</span>
+        <input value={p.caption} onChange={(e) => change({ caption: e.target.value })} />
+      </label>
     </div>
   );
 }

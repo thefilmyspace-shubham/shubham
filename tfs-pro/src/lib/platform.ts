@@ -646,8 +646,8 @@ export async function telegramTest(chat: string): Promise<void> {
   await invoke('telegram_test', { token: telegramToken(), chat });
 }
 
-export async function telegramSend(chat: string, path: string, caption: string): Promise<void> {
+export async function telegramSend(chat: string, path: string, caption: string, document = false): Promise<void> {
   if (!isDesktop) throw new Error('Telegram desktop app se bhejta hai');
   const { invoke } = await core();
-  await invoke('telegram_send', { token: telegramToken(), chat, path, caption });
+  await invoke('telegram_send', { token: telegramToken(), chat, path, caption, document });
 }
