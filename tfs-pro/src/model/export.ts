@@ -113,6 +113,37 @@ function fitSize(m: MediaItem, W: number, H: number, scale: number) {
   return { w: even(w * k), h: even(h * k) };
 }
 
+/**
+ * Scale and rotate a layer that sits centred on a fixed square of `sq` px, every frame.
+ * FFmpeg filters must not change frame size mid-stream (FFmpeg 8 crashes), so this keeps the size and moves the corners.
+ * `smax` is the scale the layer was drawn at.
+ */
+function perspectiveFor(c: Clip, sq: number, smax: number, fps: number): string {
+  const c2 = sq / 2;
+  const tv = `((in-1)/${fps})`; // perspective counts frames from 1
+  const k = isAnimated(c, 'scale') ? `(max(0.001,${ffExpr(c, 'scale', tv)})/${f(smax)})` : f(c.transform.scale / smax);
+  const a = isAnimated(c, 'rotation') ? `((${ffExpr(c, 'rotation', tv)})*PI/180)` : f((c.transform.rotation * Math.PI) / 180);
+  const corner = (i: number, ux: number, uy: number) =>
+    `x${i}='${f(c2)}+${k}*(cos(${a})*(${f(ux)})-sin(${a})*(${f(uy)}))':y${i}='${f(c2)}+${k}*(sin(${a})*(${f(ux)})+cos(${a})*(${f(uy)}))'`;
+  return `perspective=${corner(0, -c2, -c2)}:${corner(1, c2, -c2)}:${corner(2, -c2, c2)}:${corner(3, c2, c2)}:sense=destination:eval=frame`;
+}
+
+/** Opacity filters for a layer with alpha: per-frame values from a sendcmd file when animated. */
+function opacityFilters(c: Clip, fps: number, name: string, textFiles: string[]): string[] {
+  if (isAnimated(c, 'opacity')) {
+    const target = `colorchannelmixer@${name}`;
+    const idx = textFiles.push(opacityCommands(c, fps, target)) - 1;
+    return [`sendcmd=f=t${idx}.txt`, `${target}=aa=${f(Math.min(1, Math.max(0, valueAt(c, 'opacity', c.start))))}`];
+  }
+  return c.transform.opacity < 1 ? [`colorchannelmixer=aa=${f(c.transform.opacity)}`] : [];
+}
+
+/** drawtext on a transparent canvas squares the box alpha; ask for the square root to get what the user set. */
+function layerColor(color: string): string {
+  const [hex, a] = color.split('@');
+  return a === undefined ? color : `${hex}@${f(Math.sqrt(Math.min(1, Math.max(0, Number(a)))))}`;
+}
+
 /** sendcmd script: the opacity for every frame of the clip (local time). */
 function opacityCommands(c: Clip, fps: number, target: string): string {
   const len = clipDuration(c);
@@ -173,14 +204,39 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
       const anim = (prop: KfProp) => isAnimated(c, prop);
       if (c.text) {
         // Wrap at the largest size the text reaches so it never runs off the frame.
-        const px = Math.round(c.text.size * H * (anim('scale') ? range(c, 'scale')[1] : tr.scale));
+        const smax = Math.max(0.01, anim('scale') ? range(c, 'scale')[1] : tr.scale);
+        const px = Math.round(c.text.size * H * smax);
         const idx = textFiles.push(wrapText(c.text.text, px, W)) - 1;
         const sample = [...new Set(c.text.text.replace(/\s/g, ''))].sort().join('');
+        const font = `fontfile=f${fontIndex({ families: fontFamilies(c.text.text, c.text.font), bold: c.text.bold, sample })}.font`;
+        if (anim('scale') || anim('rotation') || tr.rotation) {
+          // Zooming or turning text: draw it once on its own transparent square, then scale / rotate that layer.
+          const sq = even(Math.hypot(W, H));
+          const opts = [
+            `textfile=t${idx}.txt`, 'expansion=none', font, `fontsize=${px}`, 'text_align=C',
+            `line_spacing=${Math.round(px * 0.15)}`, `fontcolor=${c.text.color}`, 'x=(w-text_w)/2', 'y=(h-text_h)/2',
+          ];
+          if (c.text.background) opts.push('box=1', `boxcolor=${layerColor(c.text.background)}`, `boxborderw=${Math.round(H * 0.01 * smax)}`);
+          const chain = [
+            `color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`,
+            'format=yuva444p',
+            `drawtext=${opts.join(':')}`,
+            perspectiveFor(c, sq, smax, s.fps),
+            ...opacityFilters(c, s.fps, `op${n}`, textFiles),
+            `setpts=PTS+${S}/TB`,
+          ];
+          graph.push(`${chain.join(',')}[c${out}]`);
+          const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
+          const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
+          graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
+          base = out;
+          continue;
+        }
         const opts = [
           `textfile=t${idx}.txt`,
           'expansion=none',
-          `fontfile=f${fontIndex({ families: fontFamilies(c.text.text, c.text.font), bold: c.text.bold, sample })}.font`,
-          anim('scale') ? `fontsize='max(1,${f(c.text.size * H)}*(${ffExpr(c, 'scale', 't', c.start)}))'` : `fontsize=${px}`,
+          font,
+          `fontsize=${px}`,
           'text_align=C',
           `line_spacing=${Math.round(px * 0.15)}`,
           anim('opacity')
@@ -208,19 +264,9 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
         'format=yuva444p',
       ];
       if (anim('scale')) {
-        // FFmpeg cannot change a frame's size mid-stream (FFmpeg 8 crashes), so the clip sits on a fixed
-        // transparent square and `perspective` scales and rotates it inside that square every frame.
+        // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
-        const c2 = sq / 2;
-        const tv = `((in-1)/${s.fps})`;
-        const k = `(max(0.001,${ffExpr(c, 'scale', tv)})/${f(smax)})`;
-        const a = anim('rotation') ? `((${ffExpr(c, 'rotation', tv)})*PI/180)` : f((tr.rotation * Math.PI) / 180);
-        const corner = (i: number, ux: number, uy: number) =>
-          `x${i}='${f(c2)}+${k}*(cos(${a})*(${f(ux)})-sin(${a})*(${f(uy)}))':y${i}='${f(c2)}+${k}*(sin(${a})*(${f(ux)})+cos(${a})*(${f(uy)}))'`;
-        chain.push(
-          `pad=${sq}:${sq}:(ow-iw)/2:(oh-ih)/2:color=black@0`,
-          `perspective=${corner(0, -c2, -c2)}:${corner(1, c2, -c2)}:${corner(2, -c2, c2)}:${corner(3, c2, c2)}:sense=destination:eval=frame`,
-        );
+        chain.push(`pad=${sq}:${sq}:(ow-iw)/2:(oh-ih)/2:color=black@0`, perspectiveFor(c, sq, smax, s.fps));
       } else if (anim('rotation')) {
         // A square canvas big enough for any angle; the empty corners stay transparent.
         const r = even(Math.hypot(size.w, size.h));
@@ -229,12 +275,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
         const r = f((tr.rotation * Math.PI) / 180);
         chain.push(`rotate=${r}:c=black@0:ow=rotw(${r}):oh=roth(${r})`);
       }
-      if (anim('opacity')) {
-        // colorchannelmixer has no time expressions: feed it one value per frame.
-        const name = `colorchannelmixer@op${n}`;
-        const idx = textFiles.push(opacityCommands(c, s.fps, name)) - 1;
-        chain.push(`sendcmd=f=t${idx}.txt`, `${name}=aa=${f(Math.min(1, Math.max(0, valueAt(c, 'opacity', c.start))))}`);
-      } else if (tr.opacity < 1) chain.push(`colorchannelmixer=aa=${f(tr.opacity)}`);
+      chain.push(...opacityFilters(c, s.fps, `op${n}`, textFiles));
       chain.push(`setpts=PTS+${S}/TB`);
       graph.push(`[${k}:v]${chain.join(',')}[c${out}]`);
       const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;

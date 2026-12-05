@@ -140,8 +140,8 @@ function render(p: ReturnType<typeof newProject>, dir: string) {
 }
 
 /** Average brightness (0-255) of the frame at a time. */
-const luma = (file: string, at: number) =>
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])[0];
+const luma = (file: string, at: number, crop = '') =>
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', `${crop}scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])[0];
 
 describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
   const setup = () => {
@@ -164,6 +164,7 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
     ['text scale', (c) => ramp(c, 'scale', 0.5, 1), true],
     ['text opacity', (c) => ramp(c, 'opacity', 0, 1), true],
     ['text position', (c) => ramp(c, 'y', 0, 0.1), true],
+    ['text rotation', (c) => ramp(c, 'rotation', 0, 30), true],
   ];
   for (const [name, anim, onText] of cases) {
     it(`renders animated ${name}`, () => {
@@ -180,6 +181,24 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
       render(p, dir);
     }, 60000);
   }
+
+  it('draws text with a box the same way whether it zooms or not', () => {
+    // Big text with a half-transparent box over the white clip; once still, once "animated" from 1 to 1.
+    const frame = (anim: boolean) => {
+      const { dir, p: p0 } = setup();
+      const t = addText(p0, 0, 'Diwali Sale');
+      const style = { text: 'Diwali Sale', font: 'Sans', size: 0.08, color: '#FFD25E', bold: true, background: '#000000@0.6' };
+      const p = { ...t.project, clips: t.project.clips.map((c) => (c.id === t.clipId ? (anim ? ramp({ ...c, text: style }, 'scale', 1, 1) : { ...c, text: style }) : c)) };
+      const { job, out } = render(p, dir);
+      expect(job.filter.includes('perspective=')).toBe(anim);
+      // Middle of the frame: mostly box and letters.
+      return luma(out, 1, 'crop=iw*0.5:ih*0.03,');
+    };
+    const still = frame(false);
+    expect(still).toBeLessThan(200); // the box really darkens the white clip
+    const zoomed = frame(true);
+    expect(Math.abs(zoomed - still)).toBeLessThanOrEqual(3);
+  }, 60000);
 
   it('renders all of them together and the picture really changes', () => {
     const { dir, p: p0, id } = setup();
