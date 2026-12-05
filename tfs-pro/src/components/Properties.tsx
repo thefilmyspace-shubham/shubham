@@ -8,8 +8,10 @@ import { applyTransition, autoBeats, captionsStyleToAll, autoDuck, detachAudio, 
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
+import { AnimPanel } from './AnimPanel';
+import { APP_FONTS } from '../model/fonts';
 
-type PTab = 'basic' | 'text' | 'speed' | 'audio' | 'transition' | 'mask' | 'track' | '3d';
+type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | '3d';
 
 /** Round to the step so the number box never shows 33.300000000000004. */
 function roundTo(v: number, step: number) {
@@ -159,10 +161,10 @@ export function Properties() {
 
   const tabs: [PTab, string][] = clip
     ? clip.text
-      ? [['text', 'Text'], ['basic', 'Basic']]
+      ? [['text', 'Text'], ['anim', 'Animation'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track'], ['3d', '3D']]
+        : [['basic', 'Basic'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track'], ['3d', '3D']]
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
@@ -265,6 +267,7 @@ export function Properties() {
             </p>
           </>
         )}
+        {active === 'anim' && <AnimPanel clip={clip} />}
         {active === 'speed' && (
           <>
             <Slider
@@ -428,11 +431,20 @@ function TextFields({ clip, H, onChange, onSize }: {
         <label className="inline"><input type="checkbox" checked={!!t.stroke} onChange={(e) => onChange({ stroke: e.target.checked ? '#000000' : null })} /> Outline</label>
         {t.stroke && <input type="color" aria-label="Outline colour" value={t.stroke.slice(0, 7)} onChange={(e) => onChange({ stroke: e.target.value })} />}
       </div>
-      <label className="field">
+      <div className="field">
         <span className="field-row">Font</span>
-        <input type="text" value={t.font} onChange={(e) => onChange({ font: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
-      </label>
-      <p className="hint">Client Kit fonts aur text animation presets Phase 2 mein.</p>
+        <div className="font-grid" role="group" aria-label="Font">
+          {APP_FONTS.map((f) => (
+            <button key={f.family} aria-pressed={t.font === f.family} title={f.note} onClick={() => onChange({ font: f.family })}
+              style={{ fontFamily: `"${f.family}"`, fontWeight: t.bold ? 800 : 400 }}>
+              {f.hindi ? 'Aa अ' : 'Aa'} <small>{f.family}</small>
+            </button>
+          ))}
+        </div>
+        <input type="text" value={t.font} aria-label="Font ka naam (computer pe installed koi bhi)" placeholder="Koi aur installed font"
+          onChange={(e) => onChange({ font: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
+      </div>
+      <p className="hint">Ye 5 fonts app ke saath aate hain, har computer pe same dikhenge. Koi aur font ho to naam likho (wo font computer pe installed hona chahiye). Animation tab mein In / Out / Loop.</p>
     </>
   );
 }

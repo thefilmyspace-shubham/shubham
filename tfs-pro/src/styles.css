@@ -421,3 +421,30 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .caption-list .time { flex: none; border: 0; background: none; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; cursor: pointer; padding: 2px; width: 74px; text-align: left; }
 .caption-list .time:hover { color: var(--text); }
 .caption-list input { flex: 1; min-width: 0; }
+
+/* Animation tab */
+.anim-panel { display: flex; flex-direction: column; gap: 10px; }
+.anim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.anim-grid button {
+  font: inherit; font-size: 11px; padding: 6px 2px; border-radius: 6px; cursor: pointer;
+  background: var(--bg3); color: inherit; border: 1px solid var(--line);
+}
+.anim-grid button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
+.anim-d { gap: 8px; }
+.anim-d input[type='range'] { flex: 1; width: auto; }
+
+/* Fonts that ship with the app (public/fonts, OFL). */
+@font-face { font-family: 'Baloo 2'; src: url('/fonts/Baloo2-Regular.ttf'); font-weight: 400 599; font-display: swap; }
+@font-face { font-family: 'Baloo 2'; src: url('/fonts/Baloo2-ExtraBold.ttf'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('/fonts/Poppins-Regular.ttf'); font-weight: 400 599; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('/fonts/Poppins-ExtraBold.ttf'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Montserrat'; src: url('/fonts/Montserrat-ExtraBold.ttf'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf'); font-display: swap; }
+@font-face { font-family: 'Bebas Neue'; src: url('/fonts/BebasNeue-Regular.ttf'); font-display: swap; }
+.font-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+.font-grid button {
+  display: flex; align-items: baseline; gap: 6px; padding: 5px 8px; border-radius: 6px; text-align: left;
+  background: var(--bg3); border: 1px solid var(--line); font-size: 16px; line-height: 1.2;
+}
+.font-grid button small { font: 10px var(--font); color: var(--muted); }
+.font-grid button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }

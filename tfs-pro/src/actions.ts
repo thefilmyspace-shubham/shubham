@@ -608,7 +608,7 @@ export async function autoCaptions(o: CaptionOptions & { model: string }, onlySe
     const now = soundClips(getState().project, onlySelected ? s.selection : undefined);
     const groups = groupWords(timelineWords(now, (id) => words.get(id)), o);
     if (!groups.length) return toast('Koi bolne ki awaaz samajh nahi aayi');
-    commit((p) => applyCaptions(p, groups, o.style));
+    commit((p) => applyCaptions(p, groups, o.style, o.anim ?? ''));
     toast(`${groups.length} captions ban gaye · galti ho to Captions list mein seedha likh ke theek karo`);
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);

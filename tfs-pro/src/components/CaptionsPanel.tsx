@@ -5,6 +5,7 @@ import { CAPTION_LANGS, CAPTION_STYLES, CaptionLang } from '../model/captions';
 import { captionModels, CaptionModel, isDesktop } from '../lib/platform';
 import { clipEnd } from '../model/timeline';
 import { cssColor } from './Preview';
+import { IN_ANIMS } from '../model/animations';
 
 const FALLBACK_MODELS: CaptionModel[] = [
   { id: 'best', label: 'Best (Hindi ke liye sahi)', size_mb: 548, ready: false },
@@ -88,6 +89,13 @@ export function CaptionsPanel() {
           ))}
         </div>
       </div>
+      <label className="field">
+        <span>Har caption ka animation</span>
+        <select value={o.anim ?? ''} onChange={(e) => set({ anim: e.target.value })}>
+          <option value="">Koi nahi</option>
+          {IN_ANIMS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </label>
       <div className="checks">
         <label><input type="checkbox" checked={o.upper} onChange={(e) => set({ upper: e.target.checked })} /> CAPITAL letters</label>
         <label><input type="checkbox" checked={o.dropPunctuation} onChange={(e) => set({ dropPunctuation: e.target.checked })} /> Comma / full stop hatao</label>

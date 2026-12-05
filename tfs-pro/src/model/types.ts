@@ -93,6 +93,14 @@ export interface Clip {
   disabled?: boolean;
   /** Made by Auto Captions (replaced when captions are made again). */
   caption?: boolean;
+  /** In / out / loop animation presets (turned into keyframes when drawn, so they follow trims). */
+  anim?: ClipAnim;
+}
+
+export interface ClipAnim {
+  in?: { id: string; d: number };
+  out?: { id: string; d: number };
+  loop?: { id: string; d: number };
 }
 
 export type TransitionType = 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out';
@@ -103,9 +111,12 @@ export interface Transition {
 }
 
 export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume';
+/** How the value moves from this keyframe to the next (CapCut: Ease Out looks the most natural). */
+export type Ease = 'linear' | 'out' | 'in' | 'inout' | 'back';
 export interface Keyframe {
   t: number;
   v: number;
+  ease?: Ease;
 }
 export type Keyframes = Partial<Record<KfProp, Keyframe[]>>;
 

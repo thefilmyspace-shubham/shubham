@@ -9,6 +9,7 @@ import { IconPause, IconPlay } from './Icons';
 import { previewUrl, waitingForProxy } from '../lib/media';
 import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { renderClips } from '../model/transitions';
+import { bakeAnim } from '../model/animations';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -88,7 +89,7 @@ function VisualClip({ c, m, project, selected, sound }: {
     if (el) syncElement(el, c, playhead, playing, audible ? valueAt(c, 'volume', playhead) : 0);
   });
 
-  const t = transformAt(c, playhead);
+  const t = transformAt(bakeAnim(c), playhead);
   const base = {
     left: `calc(50% + ${t.x * 100}%)`,
     top: `calc(50% + ${t.y * 100}%)`,
@@ -107,7 +108,7 @@ function VisualClip({ c, m, project, selected, sound }: {
           fontSize: `${c.text.size * t.scale * 100}cqh`,
           color: c.text.color,
           fontWeight: c.text.bold ? 700 : 400,
-          fontFamily: `${c.text.font}, 'Nirmala UI', var(--font)`,
+          fontFamily: `"${c.text.font.replace(/"/g, '')}", 'Baloo 2', 'Nirmala UI', var(--font)`,
           lineHeight: 1.15,
           background: c.text.background ? cssColor(c.text.background) : undefined,
           padding: c.text.background ? '0.1em 0.3em' : undefined,

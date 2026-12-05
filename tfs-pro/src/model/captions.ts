@@ -29,19 +29,22 @@ export interface CaptionOptions {
   dropPunctuation: boolean;
   upper: boolean;
   style: string;
+  /** In animation of each caption (an IN_ANIMS id), or '' for none. */
+  anim?: string;
 }
 
 export const DEFAULT_CAPTIONS: CaptionOptions = {
-  lang: 'hinglish', maxWords: 3, maxChars: 20, gap: 0.6, dropPunctuation: true, upper: false, style: 'bold',
+  lang: 'hinglish', maxWords: 3, maxChars: 20, gap: 0.6, dropPunctuation: true, upper: false, style: 'desi', anim: 'pop',
 };
 
 /** Caption looks. `y` is the offset from the centre as a fraction of frame height. */
 export const CAPTION_STYLES: { id: string; name: string; text: Omit<TextStyle, 'text'>; y: number }[] = [
-  { id: 'bold', name: 'Bold white (outline)', text: { font: 'Inter', size: 0.05, color: '#ffffff', bold: true, background: null, stroke: '#000000' }, y: 0.22 },
-  { id: 'yellow', name: 'Peela (outline)', text: { font: 'Inter', size: 0.05, color: '#FFD25E', bold: true, background: null, stroke: '#000000' }, y: 0.22 },
-  { id: 'box', name: 'Kaala box', text: { font: 'Inter', size: 0.042, color: '#ffffff', bold: true, background: '#000000@0.65', stroke: null }, y: 0.24 },
-  { id: 'tfs', name: 'TFS laal box', text: { font: 'Inter', size: 0.042, color: '#ffffff', bold: true, background: '#FF4D5E@0.9', stroke: null }, y: 0.24 },
-  { id: 'clean', name: 'Simple (subtitle)', text: { font: 'Inter', size: 0.035, color: '#ffffff', bold: false, background: null, stroke: '#000000' }, y: 0.32 },
+  { id: 'desi', name: 'Desi Bold (Baloo)', text: { font: 'Baloo 2', size: 0.055, color: '#ffffff', bold: true, background: null, stroke: '#000000' }, y: 0.2 },
+  { id: 'bold', name: 'Bold white (outline)', text: { font: 'Montserrat', size: 0.05, color: '#ffffff', bold: true, background: null, stroke: '#000000' }, y: 0.22 },
+  { id: 'yellow', name: 'Peela (outline)', text: { font: 'Montserrat', size: 0.05, color: '#FFD25E', bold: true, background: null, stroke: '#000000' }, y: 0.22 },
+  { id: 'box', name: 'Kaala box', text: { font: 'Poppins', size: 0.042, color: '#ffffff', bold: true, background: '#000000@0.65', stroke: null }, y: 0.24 },
+  { id: 'tfs', name: 'TFS laal box', text: { font: 'Poppins', size: 0.042, color: '#ffffff', bold: true, background: '#FF4D5E@0.9', stroke: null }, y: 0.24 },
+  { id: 'clean', name: 'Simple (subtitle)', text: { font: 'Poppins', size: 0.035, color: '#ffffff', bold: false, background: null, stroke: '#000000' }, y: 0.32 },
 ];
 
 /** Clips whose sound becomes captions: switched on, audible, not frozen. */
@@ -123,10 +126,13 @@ export function groupWords(words: Word[], o: CaptionOptions): { start: number; e
   });
 }
 
+/** Caption pop: quick, about 6 frames, like the BOUNCE / SPRING reels styles. */
+export const CAPTION_ANIM_D = 0.2;
+
 export const isCaption = (c: Clip) => !!c.caption;
 
 /** Replace the project's captions with new ones on a "Captions" track at the top. */
-export function applyCaptions(p: Project, groups: { start: number; end: number; text: string }[], styleId: string): Project {
+export function applyCaptions(p: Project, groups: { start: number; end: number; text: string }[], styleId: string, anim = ''): Project {
   const style = CAPTION_STYLES.find((s) => s.id === styleId) ?? CAPTION_STYLES[0];
   const old = p.clips.filter(isCaption);
   const oldTrack = p.tracks.find((t) => t.captions);
@@ -151,6 +157,8 @@ export function applyCaptions(p: Project, groups: { start: number; end: number; 
     transform: keep ? { ...keep.transform } : { scale: 1, x: 0, y: style.y, rotation: 0, opacity: 1 },
     text: keep?.text && styleId === 'keep' ? { ...keep.text, text: g.text } : { ...style.text, text: g.text },
     caption: true,
+    // Restyled captions keep their animation; new ones get the chosen one (short, so it never eats the word).
+    anim: keep && styleId === 'keep' ? keep.anim : anim ? { in: { id: anim, d: CAPTION_ANIM_D } } : undefined,
   }));
   return { ...p, tracks, clips: [...p.clips.filter((c) => !isCaption(c)), ...clips] };
 }
@@ -169,7 +177,7 @@ export function styleAllCaptions(p: Project, fromId: string): Project {
   return {
     ...p,
     clips: p.clips.map((c) =>
-      isCaption(c) && c.id !== fromId && c.text ? { ...c, text: { ...src.text!, text: c.text.text }, transform: { ...src.transform } } : c,
+      isCaption(c) && c.id !== fromId && c.text ? { ...c, text: { ...src.text!, text: c.text.text }, transform: { ...src.transform }, anim: src.anim } : c,
     ),
   };
 }

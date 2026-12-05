@@ -10,6 +10,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(ffmpeg::ExportState::default())
         .setup(|_app| {
+            {
+                use tauri::Manager;
+                if let Ok(res) = _app.path().resource_dir() {
+                    ffmpeg::set_app_fonts(res.join("fonts"));
+                }
+            }
             // Debug builds only: TFS_SELFTEST_JOB=job.json TFS_SELFTEST_OUT=out.mp4 runs one export
             // through the real backend, prints progress and quits. Used to test exports without the UI.
             #[cfg(debug_assertions)]

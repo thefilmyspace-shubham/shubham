@@ -449,11 +449,26 @@ pub struct FontRequest {
     sample: String,
 }
 
-/// All installed fonts (Windows Fonts folder, per-user fonts, Linux/macOS system fonts). Loaded once.
+/// The app's own fonts folder (Baloo 2, Poppins...), set once at start.
+static APP_FONTS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_app_fonts(dir: PathBuf) {
+    let _ = APP_FONTS.set(dir);
+}
+
+/// The fonts that ship with the app, then all installed fonts (Windows Fonts folder,
+/// per-user fonts, Linux/macOS system fonts). Loaded once.
 fn font_db() -> &'static fontdb::Database {
     static DB: std::sync::OnceLock<fontdb::Database> = std::sync::OnceLock::new();
     DB.get_or_init(|| {
         let mut db = fontdb::Database::new();
+        if let Some(dir) = APP_FONTS.get() {
+            db.load_fonts_dir(dir);
+        }
+        // Running from the source tree (dev, tests).
+        if cfg!(debug_assertions) {
+            db.load_fonts_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../public/fonts"));
+        }
         db.load_system_fonts();
         db
     })
@@ -645,6 +660,18 @@ mod tests {
         assert_eq!(filter_script_flag("ffmpeg version 7.1-full_build-www.gyan.dev"), "-/filter_complex");
         assert_eq!(filter_script_flag("ffmpeg version n8.0 Copyright"), "-/filter_complex");
         assert_eq!(filter_script_flag("ffmpeg version N-118000-gabc"), "-filter_complex_script");
+    }
+
+    #[test]
+    fn uses_the_bundled_fonts() {
+        let req = |f: &str, bold: bool, sample: &str| FontRequest { families: vec![f.into()], bold, sample: sample.into() };
+        let name = |r: FontRequest| resolve_font(&r).unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name(req("Baloo 2", true, "Kya बात hai")), "Baloo2-ExtraBold.ttf");
+        assert_eq!(name(req("Baloo 2", false, "kya baat")), "Baloo2-Regular.ttf");
+        assert_eq!(name(req("Poppins", true, "Sale")), "Poppins-ExtraBold.ttf");
+        assert_eq!(name(req("Montserrat", true, "Sale")), "Montserrat-ExtraBold.ttf");
+        assert_eq!(name(req("Anton", false, "SALE")), "Anton-Regular.ttf");
+        assert_eq!(name(req("Bebas Neue", false, "SALE")), "BebasNeue-Regular.ttf");
     }
 
     #[test]

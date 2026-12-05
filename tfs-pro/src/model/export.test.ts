@@ -7,6 +7,8 @@ import { MediaItem, newProject, Project } from './types';
 import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip, clipEnd, freezeAt } from './timeline';
 import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
 import { setValueAt, toggleKey } from './keyframes';
+import { setAnim } from './animations';
+import { appFontFile } from './fonts';
 import { Clip } from './types';
 
 const S = { magnet: true, snapping: true, linkage: true };
@@ -31,7 +33,9 @@ describe('wrapText', () => {
 
 describe('fontFamilies', () => {
   it('picks a Devanagari font for Hindi text with the default font', () => {
-    expect(fontFamilies('Is Diwali कुछ नया', 'Inter')[0]).toBe('Nirmala UI');
+    expect(fontFamilies('Is Diwali कुछ नया', 'Inter')[0]).toBe('Baloo 2');
+    // A Latin-only font keeps Hindi fonts behind it.
+    expect(fontFamilies('Sale अभी', 'Montserrat').slice(0, 2)).toEqual(['Montserrat', 'Baloo 2']);
     expect(fontFamilies('Hello', 'Anton')[0]).toBe('Anton');
     expect(fontFamilies('नमस्ते', 'Mukta')[0]).toBe('Mukta');
   });
@@ -41,6 +45,8 @@ describe('fontFamilies', () => {
 function placeFonts(job: FfmpegJob, dir: string) {
   job.fonts.forEach((req, i) => {
     for (const fam of req.families) {
+      const own = appFontFile(fam, req.bold);
+      if (own) return copyFileSync(join(__dirname, '../../public/fonts', own), join(dir, `f${i}.font`));
       const r = spawnSync('fc-match', ['-f', '%{file}|%{family}', `${fam}:${req.bold ? 'bold' : 'regular'}`], { encoding: 'utf8' });
       const [file, family] = r.stdout.split('|');
       if (file && family.toLowerCase().includes(fam.toLowerCase().split(' ')[0])) return copyFileSync(file, join(dir, `f${i}.font`));
@@ -213,6 +219,21 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
     expect(a).toBeLessThan(20);
     expect(b).toBeGreaterThan(a + 20);
     expect(c).toBeGreaterThan(b + 20);
+  }, 60000);
+  it('renders animation presets with easing (pop in, slide out, pulse)', () => {
+    const { dir, p: p0, id } = setup();
+    // The white clip pops in (back ease overshoots) and fades out at the end.
+    let p = { ...p0, clips: p0.clips.map((c) => (c.id === id ? setAnim(setAnim(c, 'in', 'pop', 0.6), 'out', 'fade', 0.5) : c)) };
+    const t = addText(p, 0, 'Wah');
+    p = { ...t.project, clips: t.project.clips.map((c) => (c.id === t.clipId ? setAnim(setAnim(c, 'in', 'slide-up', 0.4), 'loop', 'pulse', 0.6) : c)) };
+    const { job, out } = render(p, dir);
+    expect(job.filter).toContain('perspective=');
+    const [a, mid, half, end] = [luma(out, 0.03), luma(out, 1.5), luma(out, 2.75), luma(out, 2.95)];
+    expect(a).toBeLessThan(30);
+    expect(mid).toBeGreaterThan(200);
+    // Ease in: halfway through the fade it is still mostly there (linear would be half grey).
+    expect(half).toBeGreaterThan(180);
+    expect(end).toBeLessThan(110);
   }, 60000);
 });
 

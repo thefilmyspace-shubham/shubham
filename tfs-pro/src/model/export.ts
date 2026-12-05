@@ -4,6 +4,7 @@ import { Clip, KfProp, MediaItem, Project } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
+import { bakeAnim } from './animations';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -63,7 +64,7 @@ const f = (n: number) => Number(n.toFixed(4)).toString();
 
 const DEVANAGARI = /[\u0900-\u097F]/;
 // Fonts with both Latin and Devanagari first, so Hinglish lines render in one font.
-const HINDI_FONTS = ['Nirmala UI', 'Poppins', 'Mukta', 'Hind', 'Noto Sans Devanagari', 'Mangal', 'Lohit Devanagari'];
+const HINDI_FONTS = ['Baloo 2', 'Nirmala UI', 'Poppins', 'Mukta', 'Hind', 'Noto Sans Devanagari', 'Mangal', 'Lohit Devanagari'];
 
 /**
  * Break text into lines that fit 90% of the frame width. drawtext never wraps, so the
@@ -97,7 +98,9 @@ export function wrapText(text: string, fontPx: number, frameW: number): string {
 /** Font families to try for a text: Hindi text gets a Devanagari font unless one was chosen. */
 export function fontFamilies(text: string, font: string): string[] {
   const chosen = font.trim();
-  const list = DEVANAGARI.test(text) && (!chosen || chosen === 'Inter') ? [...HINDI_FONTS] : [chosen || 'Inter'];
+  const hindi = DEVANAGARI.test(text);
+  // A chosen font without Devanagari still gets Hindi fonts behind it (the first that has every letter wins).
+  const list = hindi && (!chosen || chosen === 'Inter') ? [...HINDI_FONTS] : [chosen || 'Inter', ...(hindi ? HINDI_FONTS : [])];
   for (const fallback of ['Inter', 'Segoe UI', 'Arial', 'DejaVu Sans']) if (!list.includes(fallback)) list.push(fallback);
   return list;
 }
@@ -169,6 +172,8 @@ function opacityCommands(c: Clip, fps: number, target: string): string {
 }
 
 export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
+  // Animation presets become keyframes before anything is drawn.
+  p = { ...p, clips: p.clips.map(bakeAnim) };
   const D = projectDuration(p);
   if (D <= 0) throw new Error('Timeline khaali hai: export ke liye kam se kam ek clip chahiye.');
   const W = even(s.width);
