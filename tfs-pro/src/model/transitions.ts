@@ -6,17 +6,27 @@ import { Clip, KfProp, Keyframe, MediaItem, Project, TransitionType } from './ty
 import { clipDuration, clipEnd, FRAME } from './timeline';
 import { keys, srcTime, timelineTime, valueAt } from './keyframes';
 
-export const TRANSITIONS: { type: TransitionType; name: string }[] = [
+export const TRANSITIONS: { type: TransitionType; name: string; tfs?: boolean; d?: number }[] = [
   { type: 'dissolve', name: 'Dissolve' },
   { type: 'black', name: 'Black fade' },
   { type: 'slide-left', name: 'Slide left' },
   { type: 'slide-right', name: 'Slide right' },
   { type: 'slide-up', name: 'Slide up' },
+  { type: 'slide-down', name: 'Slide down' },
   { type: 'push-left', name: 'Push left' },
   { type: 'push-right', name: 'Push right' },
   { type: 'zoom-in', name: 'Zoom in' },
   { type: 'zoom-out', name: 'Zoom out' },
+  // TFS presets: short and punchy, for reels.
+  { type: 'tfs-whip-left', name: 'Whip left', tfs: true, d: 0.3 },
+  { type: 'tfs-whip-right', name: 'Whip right', tfs: true, d: 0.3 },
+  { type: 'tfs-zoom-through', name: 'Zoom through', tfs: true, d: 0.4 },
+  { type: 'tfs-spin', name: 'Spin', tfs: true, d: 0.5 },
+  { type: 'tfs-shake', name: 'Shake cut', tfs: true, d: 0.3 },
 ];
+
+/** Default length of a transition type. */
+export const transitionLength = (type: TransitionType) => TRANSITIONS.find((t) => t.type === type)?.d ?? DEFAULT_TRANSITION;
 
 export const DEFAULT_TRANSITION = 0.5;
 export const MAX_TRANSITION = 2;
@@ -40,6 +50,12 @@ export function canTransition(p: Project, c: Clip): boolean {
 }
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
+/** Sharp start and stop, fast middle (whip pan). */
+const whip = (x: number) => (x < 0.5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2);
+/** 0 before a, 1 after b, smooth between. */
+const step = (a: number, b: number, x: number) => smooth(Math.min(1, Math.max(0, (x - a) / (b - a))));
+/** Decaying shake around 0 (fraction of the frame). */
+const shake = (x: number) => 0.035 * Math.sin(x * 46) * Math.exp(-3 * x);
 
 /** Layer the effect on top of a property over [t0, t1]: one keyframe per frame inside, the clip's own keyframes outside. */
 function overlay(c: Clip, prop: KfProp, t0: number, t1: number, fps: number, f: (p: number, base: number) => number): Clip {
@@ -102,6 +118,24 @@ export function renderClips(p: Project, fps = 30): RenderClip[] {
       case 'slide-up':
         b = overlay(b, 'y', t0, t1, fps, (x, v) => v + (1 - smooth(x)));
         break;
+      case 'slide-down':
+        b = overlay(b, 'y', t0, t1, fps, (x, v) => v - (1 - smooth(x)));
+        break;
+      case 'tfs-whip-left':
+        b = overlay(b, 'x', t0, t1, fps, (x, v) => v + W * (1 - whip(x)));
+        break;
+      case 'tfs-whip-right':
+        b = overlay(b, 'x', t0, t1, fps, (x, v) => v - W * (1 - whip(x)));
+        break;
+      case 'tfs-zoom-through':
+        b = overlay(overlay(b, 'scale', t0, t1, fps, (x, v) => v * (1.35 - 0.35 * smooth(x))), 'opacity', t0, t1, fps, (x, v) => v * step(0.4, 0.6, x));
+        break;
+      case 'tfs-spin':
+        b = overlay(overlay(overlay(b, 'rotation', t0, t1, fps, (x, v) => v - 180 * (1 - smooth(step(0.5, 1, x)))), 'scale', t0, t1, fps, (x, v) => v * (0.3 + 0.7 * step(0.5, 1, x))), 'opacity', t0, t1, fps, (x, v) => (x < 0.5 ? 0 : v));
+        break;
+      case 'tfs-shake':
+        b = overlay(overlay(b, 'opacity', t0, t1, fps, (x, v) => (x < 0.5 ? 0 : v)), 'x', t0, t1, fps, (x, v) => v + (x < 0.5 ? 0 : shake((x - 0.5) * 2)));
+        break;
       case 'zoom-in':
         b = overlay(overlay(b, 'scale', t0, t1, fps, (x, v) => v * (0.6 + 0.4 * smooth(x))), 'opacity', t0, t1, fps, (x, v) => v * x);
         break;
@@ -118,6 +152,11 @@ export function renderClips(p: Project, fps = 30): RenderClip[] {
     if (type === 'black') a = overlay(a, 'opacity', t0, t1, fps, (x, v) => v * Math.max(0, 1 - 2 * x));
     if (type === 'push-left') a = overlay(a, 'x', t0, t1, fps, (x, v) => v - W * smooth(x));
     if (type === 'push-right') a = overlay(a, 'x', t0, t1, fps, (x, v) => v + W * smooth(x));
+    if (type === 'tfs-whip-left') a = overlay(a, 'x', t0, t1, fps, (x, v) => v - W * whip(x));
+    if (type === 'tfs-whip-right') a = overlay(a, 'x', t0, t1, fps, (x, v) => v + W * whip(x));
+    if (type === 'tfs-zoom-through') a = overlay(overlay(a, 'scale', t0, t1, fps, (x, v) => v * (1 + 0.8 * x * x)), 'opacity', t0, t1, fps, (x, v) => v * (1 - step(0.4, 0.6, x)));
+    if (type === 'tfs-spin') a = overlay(overlay(overlay(a, 'rotation', t0, t1, fps, (x, v) => v + 180 * smooth(step(0, 0.5, x))), 'scale', t0, t1, fps, (x, v) => v * (1 - 0.7 * step(0, 0.5, x))), 'opacity', t0, t1, fps, (x, v) => (x < 0.5 ? v : 0));
+    if (type === 'tfs-shake') a = overlay(a, 'x', t0, t1, fps, (x, v) => v + (x < 0.5 ? shake((0.5 - x) * 2) : 0));
     out.set(prevId, a);
   }
   return p.clips.map((c) => out.get(c.id)!);

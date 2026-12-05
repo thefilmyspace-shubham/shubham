@@ -4,6 +4,7 @@ mod media;
 mod beats;
 mod captions;
 mod telegram;
+mod web;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -41,6 +42,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             telegram::telegram_test,
             telegram::telegram_send,
+            web::web_text,
+            web::web_save,
+            web::web_upload,
+            web::audio_snippet,
             ffmpeg::probe_media,
             ffmpeg::ffmpeg_info,
             ffmpeg::export_video,

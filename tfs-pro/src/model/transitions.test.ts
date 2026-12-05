@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MediaItem, newProject } from './types';
+import { MediaItem, newProject, TransitionType } from './types';
 import { addMedia, clipEnd } from './timeline';
 import { valueAt } from './keyframes';
-import { maxTransition, previousClip, renderClips } from './transitions';
+import { maxTransition, previousClip, renderClips, TRANSITIONS } from './transitions';
 
 const S = { magnet: true, snapping: true, linkage: true };
 const vid = (id: string, duration: number): MediaItem => ({ id, name: id, kind: 'video', path: `/${id}.mp4`, url: '', duration, width: 1080, height: 1920, fps: 30, hasAudio: true });
 
-function twoClips(type: 'dissolve' | 'black' | 'push-left' = 'dissolve', d = 1) {
+function twoClips(type: TransitionType = 'dissolve', d = 1) {
   const a = vid('a', 10);
   const b = vid('b', 10);
   let p = { ...newProject(), media: [a, b] };
@@ -68,5 +68,23 @@ describe('transitions', () => {
     const { p, A } = twoClips('dissolve', 1);
     const q = { ...p, clips: p.clips.map((c) => (c.id === A ? { ...c, in: 6, out: 10 } : c)) };
     expect(renderClips(q).find((c) => c.id === A)!.padEnd).toBeCloseTo(0.5);
+  });
+
+  it('TFS presets: A is seen before the cut, B after it, and the move ends where the clip rests', () => {
+    for (const t of TRANSITIONS.filter((x) => x.tfs)) {
+      const { p, A, B } = twoClips(t.type, 0.6);
+      const r = renderClips(p);
+      const a = r.find((c) => c.id === A)!;
+      const b = r.find((c) => c.id === B)!;
+      // Transition runs 3.7 .. 4.3.
+      expect(valueAt(a, 'opacity', 3.72), t.type).toBeGreaterThan(0.5);
+      expect(valueAt(b, 'opacity', 4.29), t.type).toBeGreaterThan(0.9);
+      for (const prop of ['x', 'scale', 'rotation'] as const) expect(valueAt(b, prop, 4.35), `${t.type} ${prop}`).toBeCloseTo(prop === 'scale' ? 1 : 0, 2);
+    }
+    // Whip: at the cut both are half way across.
+    const { p, A, B } = twoClips('tfs-whip-left', 0.6);
+    const r = renderClips(p);
+    expect(valueAt(r.find((c) => c.id === A)!, 'x', 4)).toBeCloseTo(-0.5, 2);
+    expect(valueAt(r.find((c) => c.id === B)!, 'x', 4)).toBeCloseTo(0.5, 2);
   });
 });

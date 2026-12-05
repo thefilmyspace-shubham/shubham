@@ -9,6 +9,7 @@ import { ExportDialog } from './components/ExportDialog';
 import { Resizer } from './components/Resizer';
 import { actionFor, effectiveMap } from './lib/keymap';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { KeysDialog } from './components/KeysDialog';
 import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
 import { importFiles, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { initLibrary, persistProject } from './home';
@@ -49,7 +50,7 @@ function useShortcuts() {
       const el = e.target as HTMLElement;
       if (isTyping(el)) return;
       const s = getState();
-      if (s.exportOpen || s.shortcutsOpen) return;
+      if (s.exportOpen || s.shortcutsOpen || s.keysOpen) return;
       const action = actionFor(e, effectiveMap(s.keys));
       if (!action || (s.screen === 'home' && action !== 'shortcuts')) return;
       e.preventDefault();
@@ -121,6 +122,7 @@ export default function App() {
   const { vertical, style } = useGrid();
   const exportOpen = useStore((s) => s.exportOpen);
   const shortcutsOpen = useStore((s) => s.shortcutsOpen);
+  const keysOpen = useStore((s) => s.keysOpen);
   const toast = useStore((s) => s.toast);
   const ghost = useStore((s) => s.dragGhost);
   useShortcuts();
@@ -134,6 +136,7 @@ export default function App() {
       <div className="app">
         <Home />
         {shortcutsOpen && <ShortcutsDialog />}
+        {keysOpen && <KeysDialog />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     );
@@ -161,6 +164,7 @@ export default function App() {
       </div>
       {exportOpen && <ExportDialog />}
       {shortcutsOpen && <ShortcutsDialog />}
+      {keysOpen && <KeysDialog />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {ghost && (
         <div className="ghost" style={{ left: ghost.x + 8, top: ghost.y + 8, backgroundImage: ghost.thumb ? `url(${ghost.thumb})` : undefined }}>

@@ -7,6 +7,9 @@ import {
 import { allBins, binName, childBins, mediaIn, mediaUnder } from '../model/bins';
 import { TRANSITIONS } from '../model/transitions';
 import { CaptionsPanel } from './CaptionsPanel';
+import { VoicePanel, AudioGen } from './VoicePanel';
+import { BrollPanel } from './BrollPanel';
+import { AutoEditPanel } from './AutoEditPanel';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -333,9 +336,7 @@ export function LeftPanel() {
           <div className="panel-head"><h2>Audio</h2><button className="btn small" onClick={() => void importMedia()}>Import</button></div>
           <p className="hint">Music, V.O. aur SFX. Audio clip playhead pe judti hai.</p>
           <div className="media-grid">{audio.map((m) => <MediaCard key={m.id} m={m} order={audio.map((x) => `m:${x.id}`)} />)}</div>
-          <Feature name="AI Music" meta="ElevenLabs / ACE-Step" badge="Phase 3" color="#A8621F" />
-          <Feature name="SFX Generator" meta="Whoosh, hit, crowd…" badge="Phase 3" color="#2A7D50" />
-          <Feature name="Song Finder" meta="Gungunao ya file do" badge="Phase 3" color="#2B5FB8" />
+          <AudioGen />
           <div className="feature live">
             <div className="sw" style={{ background: 'linear-gradient(135deg, #3A3F4A, #111)' }} />
             <div className="t"><div>Auto Beats · Auto ducking</div><div>Music select karo → Properties › Audio, ya right-click</div></div>
@@ -357,7 +358,6 @@ export function LeftPanel() {
               <span className="badge">Add</span>
             </button>
           ))}
-          <Feature name="Font Finder" meta="Screenshot se font dhundo" badge="Phase 3" color="#3A3F4A" />
         </>
       );
       break;
@@ -366,16 +366,20 @@ export function LeftPanel() {
         <>
           <div className="panel-head"><h2>Transitions</h2></div>
           <p className="hint">Click = playhead ke sabse paas wale cut pe (ya select ki hui clip ki shuruaat pe). Timeline pe ⋈ dabake length badlo.</p>
-          <div className="tr-grid">
-            {TRANSITIONS.map((t) => (
-              <button key={t.type} className="tr-card" onClick={() => applyTransition(t.type)} title={`${t.name} lagao`}>
-                <span className={`tr-demo ${t.type}`} aria-hidden><i className="a" /><i className="b" /></span>
-                <span>{t.name}</span>
-              </button>
-            ))}
-          </div>
+          {[['TFS presets', true], ['Basic', false]].map(([title, tfs]) => (
+            <div key={String(title)}>
+              <div className="tr-head">{title}</div>
+              <div className="tr-grid">
+                {TRANSITIONS.filter((t) => !!t.tfs === tfs).map((t) => (
+                  <button key={t.type} className="tr-card" onClick={() => applyTransition(t.type)} title={`${t.name} lagao`}>
+                    <span className={`tr-demo ${t.type}`} aria-hidden><i className="a" /><i className="b" /></span>
+                    <span>{t.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           <button className="btn" onClick={() => applyTransition('dissolve', true)}>Main track ke har cut pe Dissolve</button>
-          <p className="hint">TFS ke apne transition presets (reference se) Phase 3 mein.</p>
         </>
       );
       break;
@@ -383,11 +387,10 @@ export function LeftPanel() {
       body = (
         <>
           <div className="panel-head"><h2>Effects</h2></div>
-          <p className="hint">Sirf TFS ke apne presets aayenge. Abhi list khaali hai.</p>
+          <p className="hint">Sirf TFS ke apne presets. Abhi ke TFS presets: Transitions (Whip, Zoom through, Spin, Shake cut), Animation tab (Pop, Stamp, Drop…), Color looks.</p>
           <div className="empty">
-            <div style={{ fontWeight: 600 }}>Abhi koi preset nahi</div>
-            <div className="hint">Reference se preset banana Phase 3 mein aayega.</div>
-            <button className="btn" disabled>Create from reference</button>
+            <div style={{ fontWeight: 600 }}>Video effects (glitch, blur, light leak) abhi nahi</div>
+            <div className="hint">Reference video dekh ke effect apne aap banana abhi possible nahi hai.</div>
           </div>
         </>
       );
@@ -405,34 +408,13 @@ export function LeftPanel() {
       );
       break;
     case 'voice':
-      body = (
-        <>
-          <div className="panel-head"><h2>Voice</h2></div>
-          <Feature name="ElevenLabs" meta="Premium · credits" badge="Phase 3" color="#3A3F4A" />
-          <Feature name="Local voice" meta="Free · commercial licence" badge="Phase 3" color="#2A7D50" />
-        </>
-      );
+      body = <VoicePanel />;
       break;
     case 'broll':
-      body = (
-        <>
-          <div className="panel-head"><h2>B-roll</h2></div>
-          <p className="hint">Order: TFS library, free stock, Freepik, AI generate.</p>
-          <Feature name="TFS library" meta="Tagged clips" badge="Phase 3" color="#7A4A25" />
-          <Feature name="Pexels · Pixabay" meta="Free stock" badge="Phase 3" color="#187368" />
-          <Feature name="Freepik" meta="Paid stock" badge="Phase 3" color="#6B4CC9" />
-        </>
-      );
+      body = <BrollPanel />;
       break;
     case 'autoedit':
-      body = (
-        <>
-          <div className="panel-head"><h2>Auto Edit</h2></div>
-          <p className="hint">Aapki editing se style seekhna isi version se shuru hai: har edit project file mein save hota hai.</p>
-          <Feature name="Reference se edit" meta="Raw footage + reference reel" badge="Phase 3" color="#FF4D5E" />
-          <Feature name="Edit ideas" meta="Client style ke hisaab se" badge="Phase 3" color="#2B5FB8" />
-        </>
-      );
+      body = <AutoEditPanel />;
       break;
   }
 

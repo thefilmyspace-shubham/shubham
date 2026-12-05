@@ -172,7 +172,10 @@ export interface ClipAnim {
   loop?: { id: string; d: number };
 }
 
-export type TransitionType = 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out';
+export type TransitionType =
+  | 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'slide-down' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out'
+  // TFS's own presets.
+  | 'tfs-whip-left' | 'tfs-whip-right' | 'tfs-zoom-through' | 'tfs-spin' | 'tfs-shake';
 export interface Transition {
   type: TransitionType;
   /** Seconds; half before the cut, half after. */

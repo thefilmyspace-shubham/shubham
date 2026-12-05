@@ -28,7 +28,7 @@ fn check(resp: Result<ureq::Response, ureq::Error>) -> Result<(), String> {
 }
 
 /// Multipart body with text fields and one file.
-fn multipart(fields: &[(&str, &str)], file_field: &str, file: &Path) -> Result<(String, Vec<u8>), String> {
+pub(crate) fn multipart(fields: &[(&str, &str)], file_field: &str, file: &Path) -> Result<(String, Vec<u8>), String> {
     let boundary = format!("tfs{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
     let mut body = Vec::new();
     for (k, v) in fields {

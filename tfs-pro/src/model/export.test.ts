@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MediaItem, newProject, Project } from './types';
+import { MediaItem, newProject, Project, TransitionType } from './types';
 import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip, clipEnd, freezeAt } from './timeline';
 import { atempoChain, buildExport, fontFamilies, wrapText } from './export';
 import { setValueAt, toggleKey } from './keyframes';
@@ -199,7 +199,7 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
 
 describe.skipIf(!hasFfmpeg)('ffmpeg transitions', () => {
   /** Red clip then blue clip, 2 s each, with a 1 s transition on the cut at 2 s. */
-  const build = async (type: 'dissolve' | 'black' | 'push-left') => {
+  const build = async (type: TransitionType) => {
     const dir = mkdtempSync(join(tmpdir(), 'tfs-tr-'));
     const red = join(dir, 'red.mp4');
     const blue = join(dir, 'blue.mp4');
@@ -239,6 +239,15 @@ describe.skipIf(!hasFfmpeg)('ffmpeg transitions', () => {
     expect(Math.max(...mid)).toBeLessThan(40);
     expect((await rgb(out, 1))[0]).toBeGreaterThan(200);
     expect((await rgb(out, 3))[2]).toBeGreaterThan(200);
+  }, 60000);
+
+  it('TFS whip and spin render (whip: half way at the cut; spin: blue after it)', async () => {
+    const whip = await build('tfs-whip-left');
+    expect((await rgb(whip, 2, 'crop=iw*0.3:ih:0:0,'))[0]).toBeGreaterThan(200);
+    expect((await rgb(whip, 2, 'crop=iw*0.3:ih:iw*0.7:0,'))[2]).toBeGreaterThan(200);
+    const spin = await build('tfs-spin');
+    expect((await rgb(spin, 1.2))[0]).toBeGreaterThan(200);
+    expect((await rgb(spin, 2.8))[2]).toBeGreaterThan(200);
   }, 60000);
 
   it('pushes red out to the left while blue comes in', async () => {

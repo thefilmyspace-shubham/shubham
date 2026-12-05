@@ -52,6 +52,8 @@ export interface State {
   /** Keyboard shortcut preset and the user's changes. Saved on this computer. */
   keys: KeySettings;
   shortcutsOpen: boolean;
+  /** Settings › API keys dialog. */
+  keysOpen: boolean;
   /** Home (clients and projects) or the editor. */
   screen: 'home' | 'edit';
   library: Library;
@@ -111,6 +113,7 @@ let state: State = {
   tool: 'select',
   keys: loadKeys(),
   shortcutsOpen: false,
+  keysOpen: false,
   screen: 'home',
   library: emptyLibrary(),
   libraryReady: false,

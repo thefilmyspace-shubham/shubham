@@ -6,7 +6,7 @@ import {
 } from './model/timeline';
 import { Clip, MediaItem, Project, TransitionType, uid } from './model/types';
 import { fmtShort } from './lib/time';
-import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSITIONS } from './model/transitions';
+import { canTransition, maxTransition, previousClip, transitionLength, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
 import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
@@ -203,7 +203,7 @@ export function applyTransition(type: TransitionType, everywhere = false) {
     if (!ids.length) return toast('Main track pe koi cut nahi hai');
     commit((q) => ({
       ...q,
-      clips: q.clips.map((c) => (ids.includes(c.id) ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? DEFAULT_TRANSITION, maxTransition(q, c)) } } : c)),
+      clips: q.clips.map((c) => (ids.includes(c.id) ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? transitionLength(type), maxTransition(q, c)) } } : c)),
     }));
     return toast(`${name}: ${ids.length} cuts pe laga`);
   }
@@ -212,7 +212,7 @@ export function applyTransition(type: TransitionType, everywhere = false) {
   commit(
     (q) => ({
       ...q,
-      clips: q.clips.map((c) => (c.id === target.id ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? DEFAULT_TRANSITION, maxTransition(q, c)) } } : c)),
+      clips: q.clips.map((c) => (c.id === target.id ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? transitionLength(type), maxTransition(q, c)) } } : c)),
     }),
     { selection: [target.id] },
   );
