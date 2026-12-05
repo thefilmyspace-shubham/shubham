@@ -59,6 +59,8 @@ export interface State {
   mediaConfirm: { ids: string[]; bins: string[]; media: number; clips: number } | null;
   /** Preview axis (CapCut): timeline time under the mouse; the player shows that frame while not playing. */
   skim: number | null;
+  /** Auto Captions running: what it is doing and how far (0-100). */
+  captionJob: { stage: 'download' | 'listen' | 'build'; pct: number; label: string } | null;
 }
 
 export interface MediaCache {
@@ -111,6 +113,7 @@ let state: State = {
   mediaSelection: [],
   mediaConfirm: null,
   skim: null,
+  captionJob: null,
 };
 
 function loadKeys(): KeySettings {

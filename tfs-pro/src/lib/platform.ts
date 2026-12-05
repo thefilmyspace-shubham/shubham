@@ -29,6 +29,8 @@ interface Probe {
   has_video: boolean;
   codec: string;
   pix_fmt: string;
+  /** "hlg", "pq" or "" (normal). */
+  hdr?: string;
 }
 
 /**
@@ -38,7 +40,7 @@ interface Probe {
 export function needsProxy(p: Partial<Probe>): boolean {
   if (!p.has_video) return false;
   const h264 = p.codec === 'h264' && /^yuvj?420p$/.test(p.pix_fmt ?? '');
-  return !h264 || Math.max(p.width ?? 0, p.height ?? 0) > 1920;
+  return !h264 || !!p.hdr || Math.max(p.width ?? 0, p.height ?? 0) > 1920;
 }
 
 /** Read duration and size from the file using a hidden media element. */
@@ -128,7 +130,8 @@ function makeItem(name: string, path: string, url: string, kind: MediaKind, prob
     fps: probe.fps || 30,
     hasAudio: probe.has_audio ?? kind !== 'image',
     needsProxy: kind === 'video' && needsProxy(probe),
-    playable: kind === 'video' && probe.codec === 'h264' && /^yuvj?420p$/.test(probe.pix_fmt ?? ''),
+    playable: kind === 'video' && probe.codec === 'h264' && /^yuvj?420p$/.test(probe.pix_fmt ?? '') && !probe.hdr,
+    ...(kind === 'video' && probe.hdr !== undefined ? { color: probe.hdr === 'hlg' || probe.hdr === 'pq' ? probe.hdr : 'sdr' } : {}),
   };
 }
 
@@ -326,6 +329,34 @@ export async function onProxyProgress(cb: (path: string, pct: number) => void): 
   return listen<{ path: string; pct: number }>('proxy-progress', (e) => cb(e.payload.path, e.payload.pct));
 }
 
+// Auto Captions (desktop): Whisper on this computer.
+export interface CaptionModel { id: string; label: string; size_mb: number; ready: boolean }
+export interface Transcript { lang: string; words: { t0: number; t1: number; text: string }[] }
+
+export async function captionModels(): Promise<CaptionModel[]> {
+  if (!isDesktop) return [];
+  const { invoke } = await core();
+  return invoke<CaptionModel[]>('captions_models');
+}
+export async function downloadCaptionModel(model: string): Promise<void> {
+  const { invoke } = await core();
+  await invoke('captions_download', { model });
+}
+export async function transcribe(path: string, lang: string, model: string, from?: number, to?: number): Promise<Transcript> {
+  const { invoke } = await core();
+  return invoke<Transcript>('transcribe', { path, lang, model, from, to });
+}
+export async function cancelCaptions(): Promise<void> {
+  if (!isDesktop) return;
+  const { invoke } = await core();
+  await invoke('captions_cancel');
+}
+export async function onCaptionsProgress(cb: (stage: 'download' | 'listen', pct: number) => void): Promise<() => void> {
+  if (!isDesktop) return () => undefined;
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<{ stage: 'download' | 'listen'; pct: number }>('captions-progress', (e) => cb(e.payload.stage, e.payload.pct));
+}
+
 /** After loading a project, rebuild preview URLs from the saved paths. */
 export async function relinkUrls(p: Project): Promise<Project> {
   if (!isDesktop) return { ...p, media: p.media.map((m) => ({ ...m, url: m.url.startsWith('blob:') ? '' : m.url })) };
@@ -490,6 +521,24 @@ export async function saveProjectFile(p: Project, path: string | null): Promise<
   return target;
 }
 
+/** Save a text file the user picks the place for (SRT…). In the browser: a download. */
+export async function saveTextFile(name: string, contents: string): Promise<boolean> {
+  if (!isDesktop) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([contents], { type: 'text/plain' }));
+    a.download = name;
+    a.click();
+    return true;
+  }
+  const ext = name.split('.').pop() ?? 'txt';
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const target = await save({ defaultPath: name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+  if (!target) return false;
+  const { invoke } = await core();
+  await invoke('write_text', { path: target, contents });
+  return true;
+}
+
 export async function openProjectFile(): Promise<{ project: Project; path: string | null } | null> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
@@ -538,6 +587,21 @@ export async function chooseExportPath(name: string, extension: string): Promise
 }
 
 /** Run the export in the desktop app; progress arrives through onProgress. */
+/** Projects made before HDR detection: look up the colour of their videos (HDR is tone mapped on export). */
+export async function withVideoColors(p: Project): Promise<Project> {
+  if (!isDesktop || !p.media.some((m) => m.kind === 'video' && !m.color && m.path)) return p;
+  const { invoke } = await core();
+  const media = await Promise.all(
+    p.media.map(async (m): Promise<MediaItem> => {
+      if (m.kind !== 'video' || m.color || !m.path) return m;
+      const probe = await invoke<Probe>('probe_media', { path: m.path }).catch(() => null);
+      const hdr = probe?.hdr;
+      return hdr === undefined ? m : { ...m, color: hdr === 'hlg' || hdr === 'pq' ? hdr : ('sdr' as const) };
+    }),
+  );
+  return { ...p, media };
+}
+
 export async function runExport(job: FfmpegJob, output: string, onProgress: (p: ExportProgress) => void): Promise<() => void> {
   const { invoke } = await core();
   const { listen } = await import('@tauri-apps/api/event');

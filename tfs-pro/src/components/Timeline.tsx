@@ -302,7 +302,7 @@ export function Timeline() {
         <button className={`btn small${beatsOn ? ' on' : ''}`} title={hint('Auto Beats: music ki beat pe nishaan, clips beat pe chipakti hain. Dobara dabao = hatao', 'autoBeats')} onClick={() => void autoBeats()}>
           <span className="inline"><IconBeats /> Beats</span>
         </button>
-        <button className="tb" disabled aria-label="Auto Captions" title="Auto Captions: Phase 2 ka agla kaam">
+        <button className="tb" aria-label="Auto Captions" title="Auto Captions: Text tab mein khulta hai" onClick={() => setState({ tab: 'text' })}>
           <IconCaptions />
         </button>
         <span className="spacer" />

@@ -62,7 +62,7 @@ function freeTrack(
   ignore: string[],
   preferred?: string,
 ): { project: Project; trackId: string } {
-  const order = p.tracks.filter((t) => t.kind === kind && !t.main && !t.locked);
+  const order = p.tracks.filter((t) => t.kind === kind && !t.main && !t.locked && !t.captions);
   if (preferred) order.sort((a, b) => (a.id === preferred ? -1 : b.id === preferred ? 1 : 0));
   for (const t of order) if (isFree(p, t.id, start, end, ignore)) return { project: p, trackId: t.id };
   const count = p.tracks.filter((t) => t.kind === kind).length + 1;

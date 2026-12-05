@@ -122,13 +122,13 @@ h2 { margin: 0; font: 600 15px var(--display); }
 .tl-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
 .tl-inner { position: relative; }
 .tl-ruler { position: sticky; top: 0; height: 26px; background: var(--bg1); border-bottom: 1px solid var(--line); z-index: 4; display: flex; }
-.tl-corner { position: sticky; left: 0; width: 132px; flex: none; background: var(--bg1); z-index: 5; border-right: 1px solid var(--line); }
+.tl-corner { position: sticky; left: 0; width: 132px; flex: none; background: var(--bg1); z-index: 8; border-right: 1px solid var(--line); }
 .tl-ticks { position: relative; flex: 1; cursor: text; }
 .tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #333844; font-size: 10px; color: var(--muted); padding: 2px 0 0 4px; font-variant-numeric: tabular-nums; }
 .tick.minor { top: 18px; }
 .marker { position: absolute; top: 2px; width: 10px; height: 12px; transform: translateX(-5px); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); border: 0; padding: 0; }
 .track { display: flex; border-bottom: 1px solid #1c1f26; }
-.track-head { position: sticky; left: 0; width: 132px; flex: none; z-index: 3; background: var(--bg2); border-right: 1px solid var(--line); display: flex; align-items: center; gap: 2px; padding: 0 6px; }
+.track-head { position: sticky; left: 0; width: 132px; flex: none; z-index: 7; background: var(--bg2); border-right: 1px solid var(--line); display: flex; align-items: center; gap: 2px; padding: 0 6px; }
 .track-head .name { flex: 1; font-size: 11px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-head button { border: 0; background: transparent; color: var(--muted); width: 22px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; padding: 0; }
 .track-head button:hover { background: var(--bg4); color: var(--text); }
@@ -403,3 +403,21 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .clip .beat { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .card-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
 .feature.live { cursor: default; }
+.captions-panel { display: flex; flex-direction: column; gap: 10px; padding: 10px; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); }
+.captions-panel .grid2 { gap: 8px; }
+.captions-panel .seg button { min-width: 32px; }
+.caption-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.caption-style { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: linear-gradient(160deg, #5b6b7d, #2b3440); cursor: pointer; font-size: 14px; }
+.caption-style small { color: #dfe3ea; font-size: 10px; text-shadow: 0 1px 2px #000; }
+.caption-style.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.captions-panel .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text2); }
+.captions-panel .checks label { display: inline-flex; gap: 5px; align-items: center; }
+.caption-job { display: flex; flex-direction: column; gap: 6px; }
+.caption-job .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
+.warn-text { color: var(--yellow); }
+.caption-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 320px; overflow: auto; }
+.caption-list li { display: flex; gap: 6px; align-items: center; }
+.caption-list li.on input { border-color: var(--accent); }
+.caption-list .time { flex: none; border: 0; background: none; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; cursor: pointer; padding: 2px; width: 74px; text-align: left; }
+.caption-list .time:hover { color: var(--text); }
+.caption-list input { flex: 1; min-width: 0; }

@@ -69,6 +69,17 @@ pub struct Probe {
     codec: String,
     /// e.g. "yuv420p", "yuv420p10le".
     pix_fmt: String,
+    /// "hlg" (DJI / iPhone HDR), "pq", or "" for normal video.
+    hdr: String,
+}
+
+/// HDR → normal colour (BT.709). Same filters as TONE_MAP in src/model/export.ts.
+pub fn tone_map(hdr: &str) -> Option<&'static str> {
+    match hdr {
+        "hlg" => Some("zscale=tin=arib-std-b67:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=1000,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:param=0.7:peak=1.8:desat=0,zscale=t=bt709:m=bt709:r=tv"),
+        "pq" => Some("zscale=tin=smpte2084:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"),
+        _ => None,
+    }
 }
 
 fn parse_rate(r: &str) -> f64 {
@@ -102,6 +113,12 @@ pub fn probe_media(app: AppHandle, path: String) -> Result<Probe, String> {
                 p.has_video = true;
                 p.codec = s["codec_name"].as_str().unwrap_or("").to_string();
                 p.pix_fmt = s["pix_fmt"].as_str().unwrap_or("").to_string();
+                p.hdr = match s["color_transfer"].as_str() {
+                    Some("arib-std-b67") => "hlg",
+                    Some("smpte2084") => "pq",
+                    _ => "",
+                }
+                .to_string();
                 p.width = s["width"].as_u64().unwrap_or(0) as u32;
                 p.height = s["height"].as_u64().unwrap_or(0) as u32;
                 p.fps = parse_rate(s["avg_frame_rate"].as_str().unwrap_or("0/1"));
@@ -160,7 +177,10 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
     let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
     let key = cache_key(&path)?;
     let dir = cache_dir(&app, "proxies")?;
-    let out = dir.join(format!("{key}.mp4"));
+    // HDR footage gets a colour-corrected proxy (older proxies of it looked dull, so the name changed).
+    let hdr = probe_media(app.clone(), path.clone()).map(|p| p.hdr).unwrap_or_default();
+    let tone = tone_map(&hdr);
+    let out = dir.join(if tone.is_some() { format!("{key}-sdr.mp4") } else { format!("{key}.mp4") });
     if out.is_file() {
         return Ok(out.to_string_lossy().to_string());
     }
@@ -172,22 +192,30 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
     };
     // DJI cameras record a small H.264 copy next to each clip (same name, .LRF). Re-using it takes a second.
     let mut result = Err(String::new());
+    let enc = proxy_encoder(&ff);
     if let Some(lrf) = dji_lrf(Path::new(&path)) {
-        let ok = probe_media(app.clone(), lrf.to_string_lossy().to_string())
-            .map(|p| p.codec == "h264" && (p.pix_fmt == "yuv420p" || p.pix_fmt == "yuvj420p") && (duration <= 0.0 || (p.duration - duration).abs() < 1.0))
-            .unwrap_or(false);
-        if ok {
-            result = remux_proxy(&ff, &lrf, &tmp);
+        if let Ok(p) = probe_media(app.clone(), lrf.to_string_lossy().to_string()) {
+            let same_length = duration <= 0.0 || (p.duration - duration).abs() < 1.0;
+            let h264 = p.codec == "h264" && (p.pix_fmt == "yuv420p" || p.pix_fmt == "yuvj420p");
+            if same_length && h264 && tone_map(&p.hdr).is_none() {
+                result = remux_proxy(&ff, &lrf, &tmp);
+            } else if same_length && tone_map(&p.hdr).is_some() {
+                // HLG low-res copy: still far quicker to colour-correct than the 4K original.
+                result = encode_proxy(&ff, &lrf, &tmp, enc, false, duration, tone_map(&p.hdr), &report);
+            }
         }
     }
-    let enc = proxy_encoder(&ff);
     if result.is_err() {
         // GPU decode (NVIDIA / Intel / AMD, picked by FFmpeg) + GPU encode: several times faster than CPU for HEVC 10-bit.
-        result = encode_proxy(&ff, Path::new(&path), &tmp, enc, true, duration, &report);
+        result = encode_proxy(&ff, Path::new(&path), &tmp, enc, true, duration, tone, &report);
     }
     if result.is_err() {
         // Driver trouble or GPU busy: plain CPU always works.
-        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", false, duration, &report);
+        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", false, duration, tone, &report);
+    }
+    if result.is_err() && tone.is_some() {
+        // FFmpeg without zscale: a proxy with dull colour is still better than none.
+        result = encode_proxy(&ff, Path::new(&path), &tmp, "libx264", false, duration, None, &report);
     }
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
@@ -239,12 +267,19 @@ fn remux_proxy(ff: &Path, input: &Path, tmp: &Path) -> Result<(), String> {
 }
 
 /// One proxy encode: short side 720 px, 8-bit 4:2:0 H.264 (every webview decodes it), keyframe every 0.5 s for fast scrubbing.
-fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, hw_decode: bool, duration: f64, report: &dyn Fn(f64)) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, hw_decode: bool, duration: f64, tone: Option<&str>, report: &dyn Fn(f64)) -> Result<(), String> {
+    // Scale first (cheap), then tone map the small picture. Lanczos keeps the preview sharp.
+    let scale = "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)':flags=lanczos";
+    let vf = match tone {
+        Some(t) => format!("{scale},{t},format=yuv420p"),
+        None => format!("{scale},format=yuv420p"),
+    };
     let quality: &[&str] = match enc {
-        "libx264" => &["-preset", "superfast", "-crf", "24"],
-        "h264_nvenc" => &["-preset", "p1", "-rc", "vbr", "-cq", "26", "-b:v", "0"],
-        "h264_qsv" => &["-preset", "veryfast", "-global_quality", "26"],
-        _ => &["-quality", "speed", "-rc", "cqp", "-qp_i", "25", "-qp_p", "27"],
+        "libx264" => &["-preset", "superfast", "-crf", "21"],
+        "h264_nvenc" => &["-preset", "p2", "-rc", "vbr", "-cq", "23", "-b:v", "0"],
+        "h264_qsv" => &["-preset", "veryfast", "-global_quality", "23"],
+        _ => &["-quality", "speed", "-rc", "cqp", "-qp_i", "22", "-qp_p", "24"],
     };
     let mut cmd = command(ff);
     cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1"]);
@@ -255,7 +290,7 @@ fn encode_proxy(ff: &Path, input: &Path, tmp: &Path, enc: &str, hw_decode: bool,
         .arg("-i")
         .arg(input)
         .args(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"])
-        .args(["-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)':flags=fast_bilinear,format=yuv420p", "-c:v", enc])
+        .args(["-vf", &vf, "-c:v", enc])
         .args(quality)
         .args(["-g", "15", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", "-f", "mp4"])
         .arg(tmp)
@@ -655,13 +690,57 @@ mod tests {
         }
         let out = dir.join("proxy.mp4");
         let seen = std::sync::Mutex::new(Vec::new());
-        encode_proxy(ff, &src, &out, "libx264", true, 1.0, &|p| seen.lock().unwrap().push(p)).unwrap();
+        encode_proxy(ff, &src, &out, "libx264", true, 1.0, None, &|p| seen.lock().unwrap().push(p)).unwrap();
         let probe = command(Path::new("ffprobe"))
             .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0"])
             .arg(&out)
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "h264,720,1280,yuv420p");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Average saturation of the first frame (FFmpeg signalstats SATAVG).
+    fn saturation(file: &Path) -> f64 {
+        let out = command(Path::new("ffmpeg"))
+            .args(["-v", "error", "-i"])
+            .arg(file)
+            .args(["-frames:v", "1", "-vf", "signalstats,metadata=print:key=lavfi.signalstats.SATAVG:file=-", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let s = String::from_utf8_lossy(&out.stdout);
+        s.split("SATAVG=").nth(1).and_then(|v| v.lines().next()).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0)
+    }
+
+    #[test]
+    fn hlg_proxy_keeps_its_colour() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("tfs-hlg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("hlg.mp4");
+        // Colour bars turned into HLG the way cameras record it (BT.2020, 10-bit, tagged).
+        let made = command(ff)
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "smptehdbars=s=1280x720:d=1"])
+            .args(["-vf", "zscale=tin=bt709:min=bt709:pin=bt709:rin=tv:t=arib-std-b67:m=bt2020nc:p=bt2020:r=tv:npl=1000,format=yuv420p10le"])
+            .args(["-c:v", "libx265", "-x265-params", "log-level=error", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc"])
+            .arg(&src)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !made {
+            eprintln!("skipped: no ffmpeg with zscale + libx265 here");
+            return;
+        }
+        let none = |_: f64| {};
+        let (dull, fixed) = (dir.join("dull.mp4"), dir.join("fixed.mp4"));
+        encode_proxy(ff, &src, &dull, "libx264", false, 1.0, None, &none).unwrap();
+        encode_proxy(ff, &src, &fixed, "libx264", false, 1.0, tone_map("hlg"), &none).unwrap();
+        let bars = dir.join("bars.mp4");
+        command(ff).args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "smptehdbars=s=1280x720:d=1", "-pix_fmt", "yuv420p"]).arg(&bars).status().unwrap();
+        let (a, b, orig) = (saturation(&dull), saturation(&fixed), saturation(&bars));
+        eprintln!("saturation: original {orig:.1}, plain proxy {a:.1}, tone mapped {b:.1}");
+        assert!(b > a * 1.3, "tone mapped proxy should be clearly more colourful");
+        assert!((b - orig).abs() / orig < 0.25, "and close to the original colours");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

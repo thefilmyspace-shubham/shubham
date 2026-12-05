@@ -4,7 +4,7 @@ import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
 import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, valueAt } from '../model/keyframes';
 import { clipEnd } from '../model/timeline';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
-import { applyTransition, autoBeats, autoDuck, detachAudio, removeDuck, removeTransition, seek, withTransitionDuration } from '../actions';
+import { applyTransition, autoBeats, captionsStyleToAll, autoDuck, detachAudio, removeDuck, removeTransition, seek, withTransitionDuration } from '../actions';
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
@@ -241,6 +241,13 @@ export function Properties() {
             }
           />
         )}
+        {clip.caption && (active === 'text' || active === 'basic') && (
+          <div className="card-box">
+            <b>Auto Caption</b>
+            <p className="hint" style={{ margin: 0 }}>Iska look (font, size, colour, outline, box, position) saare captions pe lagao. Har caption ke shabd wahi rehte hain.</p>
+            <button className="btn" onClick={() => captionsStyleToAll(clip.id)}>Ye style saare captions pe</button>
+          </div>
+        )}
         {active === 'basic' && (
           <>
             <Slider label="Scale" unit="%" value={t.scale * 100} min={10} max={400} lo={1} hi={2000} step={1} reset={100}
@@ -416,6 +423,10 @@ function TextFields({ clip, H, onChange, onSize }: {
       <div className="inline">
         <label className="inline"><input type="checkbox" checked={!!t.background} onChange={(e) => onChange({ background: e.target.checked ? '#000000@0.6' : null })} /> Background box</label>
         {t.background && <input type="color" aria-label="Background colour" value={bg} onChange={(e) => onChange({ background: `${e.target.value}@0.6` })} />}
+      </div>
+      <div className="inline">
+        <label className="inline"><input type="checkbox" checked={!!t.stroke} onChange={(e) => onChange({ stroke: e.target.checked ? '#000000' : null })} /> Outline</label>
+        {t.stroke && <input type="color" aria-label="Outline colour" value={t.stroke.slice(0, 7)} onChange={(e) => onChange({ stroke: e.target.value })} />}
       </div>
       <label className="field">
         <span className="field-row">Font</span>

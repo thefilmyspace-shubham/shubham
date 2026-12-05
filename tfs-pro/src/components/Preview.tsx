@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
 import { clipEnd, projectDuration } from '../model/timeline';
-import { wrapText } from '../model/export';
+import { STROKE, wrapText } from '../model/export';
 import { seek, togglePlay } from '../actions';
 import { fmtTime } from '../lib/time';
 import { IconPause, IconPlay } from './Icons';
@@ -111,7 +111,10 @@ function VisualClip({ c, m, project, selected, sound }: {
           lineHeight: 1.15,
           background: c.text.background ? cssColor(c.text.background) : undefined,
           padding: c.text.background ? '0.1em 0.3em' : undefined,
-          textShadow: c.text.background ? undefined : '0 2px 8px rgba(0,0,0,0.5)',
+          textShadow: c.text.background || c.text.stroke ? undefined : '0 2px 8px rgba(0,0,0,0.5)',
+          // Outline drawn outside the letters (half of it is covered by the fill), like FFmpeg's borderw.
+          WebkitTextStroke: c.text.stroke ? `${STROKE * 2}em ${c.text.stroke}` : undefined,
+          paintOrder: c.text.stroke ? 'stroke fill' : undefined,
         }}
       >
         {wrapText(c.text.text, c.text.size * t.scale * H, W)}

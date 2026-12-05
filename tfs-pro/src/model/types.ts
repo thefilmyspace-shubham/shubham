@@ -8,6 +8,8 @@ export interface MediaItem {
   kind: MediaKind;
   /** Absolute file path on disk (desktop app) or empty in the browser preview. */
   path: string;
+  /** Video colour: HDR (HLG from DJI / iPhone, or PQ) is converted to normal colour for preview and export. Unknown on old projects. */
+  color?: 'sdr' | 'hlg' | 'pq';
   /** URL the preview can load: asset:// in the desktop app, blob: in the browser. */
   url: string;
   duration: number;
@@ -34,6 +36,8 @@ export interface Track {
   name: string;
   /** The main track: with Magnet on, its clips always stay packed from 0 with no gaps. */
   main?: boolean;
+  /** The Auto Captions track. */
+  captions?: boolean;
   locked: boolean;
   hidden: boolean;
   muted: boolean;
@@ -59,6 +63,8 @@ export interface TextStyle {
   color: string;
   bold: boolean;
   background: string | null;
+  /** Outline colour (captions), or none. */
+  stroke?: string | null;
 }
 
 export interface Clip {
@@ -85,6 +91,8 @@ export interface Clip {
   freeze?: number;
   /** Switched off (CapCut V): stays on the timeline but is not seen or heard. */
   disabled?: boolean;
+  /** Made by Auto Captions (replaced when captions are made again). */
+  caption?: boolean;
 }
 
 export type TransitionType = 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out';

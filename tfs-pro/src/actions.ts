@@ -8,9 +8,12 @@ import { Clip, MediaItem, Project, TransitionType, uid } from './model/types';
 import { fmtShort } from './lib/time';
 import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
-import { detectBeats, fileUrl, isDesktop, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
+import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
 import { duckKeyframes, speechRanges, VoiceSource } from './model/ducking';
+import {
+  applyCaptions, CAPTION_LANGS, CaptionOptions, DEFAULT_CAPTIONS, groupWords, removeCaptions, soundClips, styleAllCaptions, timelineWords, toSrt, usedRanges, Word,
+} from './model/captions';
 import {
   addBin, allBins, binName, childBins, deleteMedia, deletePlan, freeBinName, inBin, joinBin, moveBin, mediaIn, moveMediaTo, parentBin,
 } from './model/bins';
@@ -558,6 +561,86 @@ export function removeDuck(clipId: string) {
       return { ...c, keyframes: Object.keys(rest).length ? rest : undefined };
     }),
   }));
+}
+
+// Auto Captions (Phase 2): Whisper on this computer → caption texts on a Captions track.
+
+export function loadCaptionOptions(): CaptionOptions & { model: string } {
+  try {
+    return { ...DEFAULT_CAPTIONS, model: 'best', ...JSON.parse(localStorage.getItem('tfs.captions') ?? '{}') };
+  } catch {
+    return { ...DEFAULT_CAPTIONS, model: 'best' };
+  }
+}
+
+export async function autoCaptions(o: CaptionOptions & { model: string }, onlySelected = false) {
+  tally('autoCaptions');
+  localStorage.setItem('tfs.captions', JSON.stringify(o));
+  if (getState().captionJob) return;
+  if (!isDesktop) return toast('Auto Captions desktop app mein chalta hai (browser preview mein nahi)');
+  const s = getState();
+  const clips = soundClips(s.project, onlySelected ? s.selection : undefined);
+  if (!clips.length) return toast(onlySelected ? 'Selected clips mein awaaz nahi hai' : 'Timeline pe koi awaaz wali clip nahi hai');
+  const whisper = CAPTION_LANGS.find((l) => l.id === o.lang)?.whisper ?? 'auto';
+  const job = (stage: 'download' | 'listen' | 'build', pct: number, label: string) => setState({ captionJob: { stage, pct, label } });
+  let current = '';
+  const stop = await onCaptionsProgress((stage, pct) => {
+    const j = getState().captionJob;
+    if (j) setState({ captionJob: { ...j, stage, pct } });
+  });
+  try {
+    const model = (await captionModels()).find((m) => m.id === o.model);
+    if (model && !model.ready) {
+      job('download', 0, `Model download (${model.size_mb} MB, sirf pehli baar)`);
+      await downloadCaptionModel(o.model);
+    }
+    const words = new Map<string, Word[]>();
+    const ranges = [...usedRanges(clips)];
+    for (const [i, [mediaId, r]] of ranges.entries()) {
+      const m = s.project.media.find((x) => x.id === mediaId);
+      if (!m?.path) continue;
+      current = m.name;
+      job('listen', 0, `Sun raha hoon ${ranges.length > 1 ? `(${i + 1}/${ranges.length}) ` : ''}${m.name}`);
+      words.set(mediaId, (await transcribe(m.path, whisper, o.model, r.from, r.to)).words);
+    }
+    job('build', 100, 'Captions bana raha hoon');
+    // Clips may have moved while Whisper was listening: place words using the timeline as it is now.
+    const now = soundClips(getState().project, onlySelected ? s.selection : undefined);
+    const groups = groupWords(timelineWords(now, (id) => words.get(id)), o);
+    if (!groups.length) return toast('Koi bolne ki awaaz samajh nahi aayi');
+    commit((p) => applyCaptions(p, groups, o.style));
+    toast(`${groups.length} captions ban gaye · galti ho to Captions list mein seedha likh ke theek karo`);
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    toast(msg === 'Cancel' ? 'Captions rok diye' : `Captions nahi bane${current ? ` (${current})` : ''}: ${msg}`);
+  } finally {
+    stop();
+    setState({ captionJob: null });
+  }
+}
+
+export function stopCaptions() {
+  void cancelCaptions();
+}
+
+export function editCaption(id: string, text: string) {
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (c.id === id && c.text ? { ...c, text: { ...c.text, text } } : c)) }));
+}
+
+export function captionsStyleToAll(fromId: string) {
+  commit((p) => styleAllCaptions(p, fromId));
+  toast('Saare captions pe ye style lag gaya');
+}
+
+export function deleteAllCaptions() {
+  commit(removeCaptions);
+}
+
+export async function saveSrt() {
+  const srt = toSrt(getState().project);
+  if (!srt) return toast('Pehle captions banao');
+  const name = `${getState().project.name}.srt`;
+  if (await saveTextFile(name, srt)) toast('SRT file save hui (YouTube / client ke liye)');
 }
 
 export function removeSelected() {

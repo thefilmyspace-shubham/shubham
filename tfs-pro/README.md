@@ -20,6 +20,8 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Timeline (CapCut jaisa) | Icon toolbar: Select / Blade, Undo, Redo, Split, Delete left, Delete right, Delete, Freeze, Mirror, Rotate, Marker, Beats. Right side: **Magnet** (main track gap-free), **Snapping** (edges, playhead, markers, beats), **Linkage** (video + audio saath), **Preview axis** (mouse timeline pe ghumao = preview wahi frame dikhata hai), Zoom − / slider / + / fit. Har button pe tooltip mein uska shortcut. |
 | Timeline mouse | **Right-click** clip pe: Copy, Cut, Paste, Delete, Split, Freeze, Mirror, Rotate, Clip off/on, Audio alag karo, Link / Unlink, Copy / Paste attributes, Auto Beats, Auto ducking. Khaali jagah right-click: Paste, Marker, Sab select, Fit. Khaali jagah se **kheencho = box select** (Shift ke saath = selection mein jodo), sirf click = playhead wahan. Alt+click = linked jodi mein se sirf ek. Scroll = upar/neeche, Ctrl+scroll = zoom (mouse wali jagah pe), Shift ya Alt+scroll = left/right. |
 | Clip tools | **Freeze** (playhead wala frame 3 sec, baaki clip aage khisakti hai), **Mirror**, **Rotate 90°**, **Clip off** (V: na dikhe na sune, export mein bhi nahi). Video clip ke neeche uski awaaz ka waveform. Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap. Lock, hide, mute. |
+| Auto Captions (Phase 2) | Text tab ya timeline ka CC button. Whisper AI **isi computer pe** sunta hai (awaaz bahar nahi jaati, koi charge nahi; pehli baar model download: Best 548 MB ya Tez 181 MB). Bhasha: **Hinglish (Roman: "kya baat hai")**, Hindi (देवनागरी), English, ya khud pehchane. Ek baar mein 1-5 shabd, 5 styles (white / peela outline, kaala box, TFS laal box, simple subtitle), CAPITAL, comma hatao, sirf selected clips. Upar "Captions" track pe har caption alag text clip. List mein seedha likh ke galti theek karo, time pe click = wahan jao. Ek caption ka style badlo → "Ye style saare captions pe". SRT file (YouTube / client). Dobara banao = purane badal jaate hain. Sirf timeline wala hissa suna jaata hai (10 min ki file ka 5 sec use hua to 5 sec hi). |
+| HDR footage | DJI / iPhone ki HLG (aur PQ) video ab preview aur export dono mein sahi rang mein (pehle grey / dull dikhti thi). Purane projects ki HDR video ka proxy apne aap dobara banta hai. Proxy ab zyada sharp (lanczos, behtar quality). D-Log M jaan-boojh ke flat hota hai: uske liye LUT Color page ke saath aayega. |
 | Auto Beats (Phase 2) | Music clip pe Beats dabao: app khud gaane ki beat dhundhta hai (sab computer pe, internet nahi). Clip pe peele dot, BPM dikhta hai, aur Snapping on ho to clips / kinare beat pe chipakte hain. Dobara dabao = hatao. Desktop app mein. |
 | Auto ducking (Phase 2) | Music select karo → Properties › Audio › Ducking lagao (−6 se −24 dB). Jahan V.O. ya video ki awaaz hai wahan music apne aap dheema, 0.25 sec mein neeche aur 0.5 sec mein wapas. Volume keyframes bante hain: timeline pe ◆ dikhte hain, haath se badal sakte ho, Hatao se wapas. |
 | Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
@@ -103,6 +105,8 @@ src/model/types.ts      project, track, clip, media ka data model
 src/model/timeline.ts   magnet, snapping, split, trim, move, linkage (pure functions, tested)
 src/model/export.ts     project -> FFmpeg filter graph (tested with a real render)
 src/model/ducking.ts    Auto ducking: awaaz kahan hai -> music ke volume keyframes
+src/model/captions.ts   Auto Captions: shabd -> timeline time -> chhote captions, SRT
+src/model/hinglish.ts   Devanagari -> Roman Hinglish (rules + common words)
 src/store.ts            state + undo/redo
 src/actions.ts          commands (buttons aur shortcuts dono yahi use karte hain)
 src/home.ts             Home screen: clients, folders, projects, Auto Edit notes
@@ -112,8 +116,9 @@ src/lib/platform.ts     desktop (Tauri) vs browser ka fark
 src-tauri/src/ffmpeg.rs probe, GPU encoder detection, export with progress/cancel
 src-tauri/src/files.rs  save/open, auto-save (atomic write)
 src-tauri/src/beats.rs  Auto Beats: onset (FFT) -> tempo -> beat tracking, tested on click tracks
+src-tauri/src/captions.rs  Auto Captions: Whisper (whisper.cpp), model download, word timings
 ```
 
 ## Agla kaam
 
-Phase 1 poora. Phase 2 shuru: Auto Beats aur Auto ducking ho gaye. Agla Phase 2 kaam: **Auto Captions** (Whisper, Hindi / English / Hinglish, computer pe). Uske baad: spelling checker, Client Kit (fonts, LUT, Telegram, default export), speed curve + smooth slow-mo, mask / tracking / 2.5D, Color page, text animation presets.
+Phase 1 poora. Phase 2: Auto Beats, Auto ducking aur Auto Captions ho gaye. Agla: spelling checker (captions + text, client ka brand dictionary), Client Kit (fonts, LUT, Telegram, default export), caption animations (word highlight), speed curve + smooth slow-mo, mask / tracking / 2.5D, Color page (LUT, D-Log M), text animation presets.

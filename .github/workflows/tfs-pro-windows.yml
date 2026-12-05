@@ -61,6 +61,30 @@ jobs:
           Copy-Item $bin.FullName src-tauri/bin/
           Copy-Item (Join-Path $bin.DirectoryName "ffprobe.exe") src-tauri/bin/
           src-tauri/bin/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+      - name: Auto Captions check (Whisper tiny model + FFmpeg's voice)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $hf = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
+          # The models the app downloads must exist.
+          foreach ($f in "ggml-large-v3-turbo-q5_0.bin", "ggml-small-q5_1.bin") {
+            $r = Invoke-WebRequest -Method Head "$hf/$f"
+            Write-Host "$f OK ($($r.Headers['Content-Length']) bytes)"
+          }
+          Invoke-WebRequest "$hf/ggml-tiny.en.bin" -OutFile "$env:RUNNER_TEMP/tiny.bin"
+          $say = "Hello world. This is a caption test for the filmy space editor."
+          src-tauri/bin/ffmpeg.exe -hide_banner -loglevel error -f lavfi -i "flite=text='$say':voice=slt" -ar 16000 -ac 1 -f f32le "$env:RUNNER_TEMP/speech.f32"
+          if ($LASTEXITCODE -ne 0) {
+            Add-Type -AssemblyName System.Speech
+            $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+            $s.SetOutputToWaveFile("$env:RUNNER_TEMP/speech.wav"); $s.Speak($say); $s.Dispose()
+            src-tauri/bin/ffmpeg.exe -hide_banner -loglevel error -i "$env:RUNNER_TEMP/speech.wav" -ar 16000 -ac 1 -f f32le "$env:RUNNER_TEMP/speech.f32"
+          }
+          $env:TFS_WHISPER_MODEL = "$env:RUNNER_TEMP/tiny.bin"
+          $env:TFS_WHISPER_AUDIO = "$env:RUNNER_TEMP/speech.f32"
+          cd src-tauri
+          cargo test captions -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
         with:

@@ -19,6 +19,18 @@ export interface ExportSettings {
   loudness: boolean;
 }
 
+/**
+ * HDR → normal (SDR, BT.709) colour. Without this HLG footage (DJI, iPhone) looks grey and dull.
+ * HLG follows BT.2408 (75% HLG = SDR white) with a soft roll-off for brighter highlights.
+ */
+export const TONE_MAP: Record<'hlg' | 'pq', string> = {
+  hlg: 'zscale=tin=arib-std-b67:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=1000,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:param=0.7:peak=1.8:desat=0,zscale=t=bt709:m=bt709:r=tv',
+  pq: 'zscale=tin=smpte2084:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv',
+};
+
+/** Outline width as a fraction of the font size (captions). */
+export const STROKE = 0.08;
+
 /** A font the desktop side must find on this PC and copy in as f<N>.font. */
 export interface FontRequest {
   /** Family names to try in order. */
@@ -227,6 +239,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
             `line_spacing=${Math.round(px * 0.15)}`, `fontcolor=${c.text.color}`, 'x=(w-text_w)/2', 'y=(h-text_h)/2',
           ];
           if (c.text.background) opts.push('box=1', `boxcolor=${layerColor(c.text.background)}`, `boxborderw=${Math.round(H * 0.01 * smax)}`);
+          if (c.text.stroke) opts.push(`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${c.text.stroke}`);
           const chain = [
             `color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`,
             'format=yuva444p',
@@ -257,6 +270,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
           `enable='between(t,${S},${E})'`,
         ];
         if (c.text.background) opts.push('box=1', `boxcolor=${c.text.background}`, `boxborderw=${Math.round(H * 0.01)}`);
+        if (c.text.stroke) opts.push(`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${c.text.stroke}`);
         graph.push(`[${base}]drawtext=${opts.join(':')}[${out}]`);
         base = out;
         continue;
@@ -278,7 +292,9 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
               ? [`tpad=start_mode=clone:start_duration=${f(c.padStart ?? 0)}:stop_mode=clone:stop_duration=${f(c.padEnd ?? 0)}`]
               : []),
           ];
-      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
+      // HDR is tone mapped after scaling down (much cheaper than at 4K).
+      const tone = m.kind === 'video' && (m.color === 'hlg' || m.color === 'pq') ? [TONE_MAP[m.color]] : [];
+      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
@@ -321,7 +337,8 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
     audioLabels.push(label);
   }
   const mixIn = ['[1:a]', ...audioLabels.map((l) => `[${l}]`)].join('');
-  const post = s.loudness ? ',loudnorm=I=-14:TP=-1:LRA=11,aresample=48000' : '';
+  // Loudness on pure silence gives NaN and the AAC encoder fails: only normalise when something is heard.
+  const post = s.loudness && audioLabels.length ? ',loudnorm=I=-14:TP=-1:LRA=11,aresample=48000' : '';
   graph.push(`${mixIn}amix=inputs=${audioLabels.length + 1}:duration=first:normalize=0${post}[aout]`);
 
   const output = ['-map', '[vout]', '-map', '[aout]', '-r', String(s.fps), '-t', f(D), ...codecArgs(s)];

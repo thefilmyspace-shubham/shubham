@@ -2,6 +2,7 @@ mod ffmpeg;
 mod files;
 mod media;
 mod beats;
+mod captions;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -42,6 +43,10 @@ pub fn run() {
             media::make_waveform,
             media::missing_files,
             beats::detect_beats,
+            captions::captions_models,
+            captions::captions_download,
+            captions::captions_cancel,
+            captions::transcribe,
             files::write_text,
             files::read_text,
             files::autosave,

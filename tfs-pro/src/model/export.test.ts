@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MediaItem, newProject } from './types';
+import { MediaItem, newProject, Project } from './types';
 import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip, clipEnd, freezeAt } from './timeline';
 import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
 import { setValueAt, toggleKey } from './keyframes';
@@ -304,5 +304,32 @@ describe.skipIf(!hasFfmpeg)('ffmpeg freeze, mirror, switched-off clips', () => {
     expect(at(4.5)[2]).toBeGreaterThan(200);
     expect(at(6.5, 'crop=iw*0.3:ih:0:0,')[2]).toBeGreaterThan(200); // mirrored
     expect(at(6.5, 'crop=iw*0.3:ih:iw*0.7:0,')[0]).toBeGreaterThan(200);
+  }, 60000);
+});
+
+describe.skipIf(!hasFfmpeg)('ffmpeg HDR', () => {
+  it('turns HLG footage into normal colour (not grey and dull)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-hlg-'));
+    const src = join(dir, 'hlg.mp4');
+    // Pure red recorded as HLG (BT.2020, 10-bit), like DJI / iPhone HDR.
+    const made = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0xC02020:s=540x960:r=30:d=1',
+      '-vf', 'zscale=tin=bt709:min=bt709:pin=bt709:rin=tv:t=arib-std-b67:m=bt2020nc:p=bt2020:r=tv:npl=1000,format=yuv420p10le',
+      '-c:v', 'libx265', '-x265-params', 'log-level=error', '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', src]);
+    if (made.status !== 0) return; // no zscale / x265 here
+    const m: MediaItem = { id: 'v', name: 'v', kind: 'video', path: src, url: '', duration: 1, width: 540, height: 960, fps: 30, hasAudio: false };
+    const px = (color?: MediaItem['color']) => {
+      let p: Project = { ...newProject(), media: [{ ...m, color }] };
+      p = addMedia(p, p.media[0], 0, S).project;
+      const sub = mkdtempSync(join(dir, 'r'));
+      const out = render(p, sub).out;
+      return [...execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])];
+    };
+    const [r0, g0] = px(undefined);
+    const [r1, g1, b1] = px('hlg');
+    // Without tone mapping the red comes out washed out; with it, close to the real 0xC02020.
+    expect(r1 - g1).toBeGreaterThan((r0 - g0) * 1.3);
+    expect(Math.abs(r1 - 0xc0)).toBeLessThan(40);
+    expect(g1).toBeLessThan(70);
+    expect(b1).toBeLessThan(70);
   }, 60000);
 });

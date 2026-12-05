@@ -3,7 +3,7 @@ import { setState, useStore } from '../store';
 import { ASPECT_SIZE, Project } from '../model/types';
 import { buildExport, Codec, ExportSettings, QUALITY_LEVELS } from '../model/export';
 import { projectDuration } from '../model/timeline';
-import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport } from '../lib/platform';
+import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport, withVideoColors } from '../lib/platform';
 import { fmtTime } from '../lib/time';
 
 type Level = keyof typeof QUALITY_LEVELS;
@@ -82,7 +82,7 @@ export function ExportDialog() {
   const start = async () => {
     let job;
     try {
-      job = buildExport(project, settings);
+      job = buildExport(await withVideoColors(project), settings);
     } catch (e) {
       setProgress({ seconds: 0, done: true, error: String(e), output: '' });
       return;

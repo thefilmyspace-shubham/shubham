@@ -6,6 +6,7 @@ import {
 } from '../actions';
 import { allBins, binName, childBins, mediaIn, mediaUnder } from '../model/bins';
 import { TRANSITIONS } from '../model/transitions';
+import { CaptionsPanel } from './CaptionsPanel';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -348,6 +349,7 @@ export function LeftPanel() {
         <>
           <div className="panel-head"><h2>Text</h2><button className="btn small" onClick={() => addTextClip()}>Add text</button></div>
           <p className="hint">Preset chuno, playhead pe text aa jayega. Text animations aapke presets se aayengi.</p>
+          <CaptionsPanel />
           {TEXT_PRESETS.map((t) => (
             <button key={t.name} className="feature" style={{ border: 0, textAlign: 'left', color: 'inherit' }} onClick={() => addTextClip(t.name, t.style)}>
               <div className="sw" style={{ background: '#000', color: t.style.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>Aa</div>
@@ -355,7 +357,6 @@ export function LeftPanel() {
               <span className="badge">Add</span>
             </button>
           ))}
-          <Feature name="Auto Captions" meta="Whisper · Hindi / English / Hinglish" badge="Phase 2" color="#6B4CC9" />
           <Feature name="Font Finder" meta="Screenshot se font dhundo" badge="Phase 3" color="#3A3F4A" />
         </>
       );
