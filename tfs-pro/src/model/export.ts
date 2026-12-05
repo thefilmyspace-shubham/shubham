@@ -207,12 +207,24 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
         `scale=${size.w}:${size.h}:flags=lanczos`,
         'format=yuva444p',
       ];
-      let cw = size.w;
-      let ch = size.h;
-      if (anim('rotation')) {
+      if (anim('scale')) {
+        // FFmpeg cannot change a frame's size mid-stream (FFmpeg 8 crashes), so the clip sits on a fixed
+        // transparent square and `perspective` scales and rotates it inside that square every frame.
+        const sq = even(Math.hypot(size.w, size.h)) + 4;
+        const c2 = sq / 2;
+        const tv = `((in-1)/${s.fps})`;
+        const k = `(max(0.001,${ffExpr(c, 'scale', tv)})/${f(smax)})`;
+        const a = anim('rotation') ? `((${ffExpr(c, 'rotation', tv)})*PI/180)` : f((tr.rotation * Math.PI) / 180);
+        const corner = (i: number, ux: number, uy: number) =>
+          `x${i}='${f(c2)}+${k}*(cos(${a})*(${f(ux)})-sin(${a})*(${f(uy)}))':y${i}='${f(c2)}+${k}*(sin(${a})*(${f(ux)})+cos(${a})*(${f(uy)}))'`;
+        chain.push(
+          `pad=${sq}:${sq}:(ow-iw)/2:(oh-ih)/2:color=black@0`,
+          `perspective=${corner(0, -c2, -c2)}:${corner(1, c2, -c2)}:${corner(2, -c2, c2)}:${corner(3, c2, c2)}:sense=destination:eval=frame`,
+        );
+      } else if (anim('rotation')) {
         // A square canvas big enough for any angle; the empty corners stay transparent.
-        cw = ch = even(Math.hypot(size.w, size.h));
-        chain.push(`rotate=a='(${ffExpr(c, 'rotation', 't')})*PI/180':c=black@0:ow=${cw}:oh=${ch}`);
+        const r = even(Math.hypot(size.w, size.h));
+        chain.push(`rotate=a='(${ffExpr(c, 'rotation', 't')})*PI/180':c=black@0:ow=${r}:oh=${r}`);
       } else if (tr.rotation) {
         const r = f((tr.rotation * Math.PI) / 180);
         chain.push(`rotate=${r}:c=black@0:ow=rotw(${r}):oh=roth(${r})`);
@@ -223,10 +235,6 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
         const idx = textFiles.push(opacityCommands(c, s.fps, name)) - 1;
         chain.push(`sendcmd=f=t${idx}.txt`, `${name}=aa=${f(Math.min(1, Math.max(0, valueAt(c, 'opacity', c.start))))}`);
       } else if (tr.opacity < 1) chain.push(`colorchannelmixer=aa=${f(tr.opacity)}`);
-      if (anim('scale')) {
-        const k2 = `max(0.001,${ffExpr(c, 'scale', 't')})/${f(smax)}`;
-        chain.push(`scale=w='max(2,trunc(${cw}*${k2}/2)*2)':h='max(2,trunc(${ch}*${k2}/2)*2)':eval=frame`);
-      }
       chain.push(`setpts=PTS+${S}/TB`);
       graph.push(`[${k}:v]${chain.join(',')}[c${out}]`);
       const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
