@@ -3,9 +3,12 @@ import { commit, getState, loadProject, redo, setState, toast, undo } from './st
 import {
   addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
 } from './model/timeline';
-import { Clip, MediaItem, newProject, uid } from './model/types';
+import { Clip, MediaItem, newProject, Project, TransitionType, uid } from './model/types';
+import { fmtShort } from './lib/time';
+import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
-import { autosave, ImportProgress, openProjectFile, pickFolder, pickMedia, saveProjectFile } from './lib/platform';
+import { autosave, fileUrl, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
+import { resetMedia } from './lib/media';
 
 const settings = () => getState().settings;
 
@@ -60,6 +63,84 @@ async function importWith(pick: (p: ImportProgress) => Promise<MediaItem[]>) {
     setState({ importing: null });
     toast(`Import nahi hua: ${String(e)}`);
   }
+}
+
+/**
+ * A file moved: ask where it is now. Other offline files that sit in that same new folder
+ * under their old names are relinked too (a whole shoot folder moved at once).
+ */
+export async function relinkMedia(id: string) {
+  const s = getState();
+  const m = s.project.media.find((x) => x.id === id);
+  if (!m) return;
+  const path = await pickReplacement(m.name);
+  if (!path) return;
+  const sep = path.includes('\\') ? '\\' : '/';
+  const dir = path.slice(0, path.lastIndexOf(sep) + 1);
+  const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const others = s.project.media.filter((x) => x.id !== id && s.mediaCache[x.id]?.offline);
+  const tries = others.map((x) => dir + base(x.path));
+  const gone = await missingFiles(tries);
+  const moves = new Map<string, string>([[id, path]]);
+  others.forEach((x, i) => !gone[i] && moves.set(x.id, tries[i]));
+  const urls = new Map<string, string>();
+  for (const [mid, p] of moves) urls.set(mid, await fileUrl(p));
+  resetMedia([...moves.keys()]);
+  commit((p) => ({
+    ...p,
+    media: p.media.map((x) => (moves.has(x.id) ? { ...x, path: moves.get(x.id)!, url: urls.get(x.id)!, thumb: undefined } : x)),
+  }));
+  toast(moves.size > 1 ? `${moves.size} files relink ho gayi` : `${m.name} relink ho gayi`);
+}
+
+/**
+ * Where a transition goes: into the selected clip, or else the cut on the main track nearest the playhead.
+ */
+function transitionTarget(): Clip | undefined {
+  const s = getState();
+  const p = s.project;
+  if (s.selection.length === 1) {
+    const c = p.clips.find((x) => x.id === s.selection[0]);
+    if (c && canTransition(p, c)) return c;
+  }
+  const main = mainTrack(p);
+  const cuts = p.clips.filter((c) => c.trackId === main.id && previousClip(p, c) && canTransition(p, c));
+  return cuts.sort((a, b) => Math.abs(a.start - s.playhead) - Math.abs(b.start - s.playhead))[0];
+}
+
+export function applyTransition(type: TransitionType, everywhere = false) {
+  const p = getState().project;
+  const name = TRANSITIONS.find((t) => t.type === type)?.name ?? type;
+  if (everywhere) {
+    const main = mainTrack(p);
+    const ids = p.clips.filter((c) => c.trackId === main.id && previousClip(p, c) && canTransition(p, c)).map((c) => c.id);
+    if (!ids.length) return toast('Main track pe koi cut nahi hai');
+    commit((q) => ({
+      ...q,
+      clips: q.clips.map((c) => (ids.includes(c.id) ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? DEFAULT_TRANSITION, maxTransition(q, c)) } } : c)),
+    }));
+    return toast(`${name}: ${ids.length} cuts pe laga`);
+  }
+  const target = transitionTarget();
+  if (!target) return toast('Pehle do clips timeline pe saath mein rakho, ya ek clip select karo');
+  commit(
+    (q) => ({
+      ...q,
+      clips: q.clips.map((c) => (c.id === target.id ? { ...c, transition: { type, duration: Math.min(c.transition?.duration ?? DEFAULT_TRANSITION, maxTransition(q, c)) } } : c)),
+    }),
+    { selection: [target.id] },
+  );
+  toast(`${name} laga: ${fmtShort(target.start)} wale cut pe`);
+}
+
+/** Edit for a new transition length (used live while dragging the slider). */
+export const withTransitionDuration = (id: string, duration: number) => (q: Project): Project => ({
+  ...q,
+  clips: q.clips.map((c) => (c.id === id && c.transition ? { ...c, transition: { ...c.transition, duration: Math.max(0.1, Math.min(duration, maxTransition(q, c))) } } : c)),
+});
+
+export function removeTransition(id: string) {
+  commit((q) => ({ ...q, clips: q.clips.map((c) => (c.id === id ? { ...c, transition: undefined } : c)) }));
 }
 
 export const importMedia = () => importWith(pickMedia);

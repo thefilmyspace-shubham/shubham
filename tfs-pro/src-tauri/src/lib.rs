@@ -1,5 +1,6 @@
 mod ffmpeg;
 mod files;
+mod media;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,6 +37,9 @@ pub fn run() {
             ffmpeg::make_proxy,
             ffmpeg::list_media,
             ffmpeg::make_thumb,
+            media::make_filmstrip,
+            media::make_waveform,
+            media::missing_files,
             files::write_text,
             files::read_text,
             files::autosave,

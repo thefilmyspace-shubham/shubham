@@ -209,3 +209,46 @@ h2 { margin: 0; font: 600 15px var(--display); }
 .spinner { width: 12px; height: 12px; border: 2px solid var(--bg4); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner, .status-bar .bar.indeterminate i { animation: none; } }
+
+/* Waveform, filmstrip, offline media */
+.clip .waveform { position: absolute; left: 0; bottom: 0; width: 100%; height: 70%; opacity: 0.85; pointer-events: none; }
+.clip.offline { background-image: repeating-linear-gradient(135deg, rgba(255, 77, 94, 0.35) 0 6px, transparent 6px 12px) !important; border-color: var(--accent); }
+.clip .offline-tag, .media-thumb .offline-tag { position: absolute; top: 2px; right: 4px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; border-radius: 3px; padding: 0 4px; pointer-events: none; }
+.media-thumb .relink { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+/* Transitions panel */
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.tr-card { display: flex; flex-direction: column; gap: 6px; align-items: stretch; padding: 6px; background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; color: var(--text2); font: inherit; font-size: 12px; cursor: pointer; }
+.tr-card:hover { border-color: var(--accent); color: var(--text); }
+.tr-demo { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 5px; background: #000; }
+.tr-demo i { position: absolute; inset: 0; }
+.tr-demo .a { background: linear-gradient(135deg, #ff4d5e, #a8264a); }
+.tr-demo .b { background: linear-gradient(135deg, #4d8dff, #2a3fa8); opacity: 0; }
+.tr-card:hover .tr-demo .b, .tr-card:hover .tr-demo .a { animation-duration: 1.4s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+.tr-card:hover .dissolve .b { animation-name: tr-fade-in; }
+.tr-card:hover .black .a { animation-name: tr-dip-out; }
+.tr-card:hover .black .b { animation-name: tr-dip-in; }
+.tr-card:hover .slide-left .b, .tr-card:hover .push-left .b { animation-name: tr-from-right; }
+.tr-card:hover .push-left .a { animation-name: tr-to-left; }
+.tr-card:hover .slide-right .b, .tr-card:hover .push-right .b { animation-name: tr-from-left; }
+.tr-card:hover .push-right .a { animation-name: tr-to-right; }
+.tr-card:hover .slide-up .b { animation-name: tr-from-bottom; }
+.tr-card:hover .zoom-in .b { animation-name: tr-zoom-in; }
+.tr-card:hover .zoom-out .b { animation-name: tr-zoom-out; }
+.tr-demo:not(:hover) .b { opacity: 0; }
+@keyframes tr-fade-in { 0%, 20% { opacity: 0; } 80%, 100% { opacity: 1; } }
+@keyframes tr-dip-out { 0%, 15% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes tr-dip-in { 0%, 50% { opacity: 0; } 85%, 100% { opacity: 1; } }
+@keyframes tr-from-right { 0%, 15% { opacity: 1; transform: translateX(100%); } 85%, 100% { opacity: 1; transform: none; } }
+@keyframes tr-from-left { 0%, 15% { opacity: 1; transform: translateX(-100%); } 85%, 100% { opacity: 1; transform: none; } }
+@keyframes tr-from-bottom { 0%, 15% { opacity: 1; transform: translateY(100%); } 85%, 100% { opacity: 1; transform: none; } }
+@keyframes tr-to-left { 0%, 15% { transform: none; } 85%, 100% { transform: translateX(-100%); } }
+@keyframes tr-to-right { 0%, 15% { transform: none; } 85%, 100% { transform: translateX(100%); } }
+@keyframes tr-zoom-in { 0%, 15% { opacity: 0; transform: scale(0.6); } 85%, 100% { opacity: 1; transform: none; } }
+@keyframes tr-zoom-out { 0%, 15% { opacity: 0; transform: scale(1.4); } 85%, 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tr-card:hover .tr-demo i { animation: none !important; } .tr-card:hover .tr-demo .b { opacity: 0.6; } }
+
+/* Transition mark on the timeline: sits on the cut */
+.tr-mark { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 4px; background: #fff; color: #111; border: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; z-index: 3; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.tr-mark.selected { background: var(--yellow); }
+.tr-span { position: absolute; top: 3px; bottom: 3px; background: rgba(255, 255, 255, 0.14); border: 1px dashed rgba(255, 255, 255, 0.5); border-radius: 4px; pointer-events: none; z-index: 2; }

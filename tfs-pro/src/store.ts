@@ -39,6 +39,8 @@ export interface State {
   mediaCache: Record<string, MediaCache>;
   /** Files being imported: total 0 = still reading folders. */
   importing: { done: number; total: number } | null;
+  /** Set when a transition mark is clicked, so Properties opens its Transition tab. */
+  transitionFocus: number;
 }
 
 export interface MediaCache {
@@ -47,6 +49,12 @@ export interface MediaCache {
   proxyUrl?: string;
   proxy: 'none' | 'waiting' | 'making' | 'ready' | 'failed';
   pct: number;
+  /** Timeline filmstrip: `frames` thumbnails side by side covering the whole file. */
+  strip?: { url: string; frames: number };
+  /** Waveform: one 0-255 peak per 1/50 s of the source. */
+  peaks?: Uint8Array;
+  /** The file is not at its path any more (moved, renamed, drive not plugged in). */
+  offline?: boolean;
 }
 
 export const DEFAULT_SIZES: UiSizes = { panelW: 280, propsW: 300, previewW: 460, tlH: 300 };
@@ -73,6 +81,7 @@ let state: State = {
   dragGhost: null,
   mediaCache: {},
   importing: null,
+  transitionFocus: 0,
 };
 
 function loadSizes(): UiSizes {

@@ -12,6 +12,9 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 |---|---|
 | Media | Import (button, Ctrl+I, Explorer se drag-drop). Kai files ek saath ya **poora folder** (andar ke folders bhi). Video, photo aur audio. Thumbnail, duration aur size apne aap aate hain. Phone ki portrait video ka rotation sahi padha jaata hai. |
 | Proxy | DJI / iPhone HEVC, 10-bit (D-Log), ProRes aur 4K video ki 720p preview copy background mein banti hai (GPU decode + encode, warna CPU). DJI ki .LRF file mile to wahi use hoti hai (1-2 sec). Timeline wali clips pehle. Card pe % dikhta hai. Export hamesha original file se. Copy cache mein rehti hai, dobara nahi banti. |
+| Transitions | Dissolve, Black fade, Slide (left / right / up), Push (left / right), Zoom in / out. Cut pe beech mein (aadha pehle, aadha baad). Clip ke paas extra frames na hon to frame ruk jaata hai. Timeline pe ⋈ dabao = length aur type. "Har cut pe" button. Preview aur export dono mein. |
+| Timeline visuals | Video clips pe filmstrip (frames), audio pe waveform (dB scale). Sirf timeline wali media ke liye bante hain, cache mein rehte hain. |
+| Relink | File move / rename / drive nikal di: card aur clip pe laal "Offline". Relink dabao, nayi file chuno: usi folder mein baaki offline files bhi apne aap jud jaati hain. Export se pehle warning. |
 | Keyframes | Scale, Position, Rotation, Opacity aur Volume pe ◆ keyframe (CapCut jaisa). Preview aur export dono mein animate. Timeline clip pe peele ◆ nishaan, click = wahan jao. |
 | Properties | Har slider ke saath number box (CapCut jaisa): Scale %, Position px, Rotation °, Opacity %, Speed ×, Volume dB, Text size px. Enter = apply, Esc = cancel, ↑/↓ = step (Shift = ×10). |
 | Timeline | Main track **Magnet** (gap nahi rehta, clips reorder hoti hain), **Snapping** (edges, playhead, markers), **Linkage** (video + uski alag audio saath chalti hai). Tracks: Text, Overlay, Main, Audio; zaroorat pe naye track apne aap bante hain. Lock, hide, mute. Zoom (slider ya Ctrl+scroll). |
@@ -94,8 +97,5 @@ src-tauri/src/files.rs  save/open, auto-save (atomic write)
 
 ## Agla kaam (Phase 1 ke baaki hisse)
 
-- Waveform aur filmstrip thumbnails timeline pe
-- Transitions aur keyframes
 - Client folders aur Home screen
 - Shortcut customisation screen
-- Media relink (file move ho gayi ho to)

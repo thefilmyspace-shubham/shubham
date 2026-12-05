@@ -157,22 +157,16 @@ struct ProxyProgress {
 /// Proxies live in the app cache, keyed by path + size + modified time, so edits to the file make a new one.
 #[tauri::command(async)]
 pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String, String> {
-    use std::hash::{Hash, Hasher};
     let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
-    let meta = std::fs::metadata(&path).map_err(|e| format!("File nahi mili: {e}"))?;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut h);
-    meta.len().hash(&mut h);
-    meta.modified().ok().hash(&mut h);
-    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("proxies");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let out = dir.join(format!("{:016x}.mp4", h.finish()));
+    let key = cache_key(&path)?;
+    let dir = cache_dir(&app, "proxies")?;
+    let out = dir.join(format!("{key}.mp4"));
     if out.is_file() {
         return Ok(out.to_string_lossy().to_string());
     }
     static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = dir.join(format!("{:016x}.{}-{n}.part.mp4", h.finish(), std::process::id()));
+    let tmp = dir.join(format!("{key}.{}-{n}.part.mp4", std::process::id()));
     let report = |pct: f64| {
         let _ = app.emit("proxy-progress", ProxyProgress { path: path.clone(), pct });
     };
@@ -205,6 +199,25 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
         let _ = std::fs::remove_file(&tmp);
     }
     Ok(out.to_string_lossy().to_string())
+}
+
+/// Stable cache name for a file: changes when the file is replaced or edited (size or modified time).
+/// FNV-1a, so the same file keeps the same name across app updates.
+pub fn cache_key(path: &str) -> Result<String, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("File nahi mili: {e}"))?;
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in path.as_bytes().iter().chain(&meta.len().to_le_bytes()).chain(&modified.to_le_bytes()) {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    Ok(format!("{h:016x}"))
+}
+
+pub fn cache_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(name);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
 /// The DJI low-resolution copy of a clip, if the camera wrote one.

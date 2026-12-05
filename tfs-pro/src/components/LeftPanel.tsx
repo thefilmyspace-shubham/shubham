@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { setState, Tab, useStore } from '../store';
-import { addMediaItems, addTextClip, addToTimeline, dropOnTimeline, importFolder, importMedia } from '../actions';
+import { addMediaItems, addTextClip, addToTimeline, applyTransition, dropOnTimeline, importFolder, importMedia, relinkMedia } from '../actions';
+import { TRANSITIONS } from '../model/transitions';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -63,6 +64,12 @@ function MediaCard({ m }: { m: MediaItem }) {
           </span>
         )}
         {cache?.proxy === 'ready' && <span className="proxy-badge ok" title="Preview proxy se chal raha hai, export original se">P</span>}
+        {cache?.offline && (
+          <>
+            <span className="offline-tag">Offline</span>
+            <button className="btn small relink" onClick={() => void relinkMedia(m.id)} title={`File nahi mili:\n${m.path}\nNayi jagah se chuno`}>Relink</button>
+          </>
+        )}
         {m.kind !== 'image' && <span className="dur">{fmtShort(m.duration)}</span>}
         <button className="add" aria-label={`Add ${m.name} to timeline`} onClick={() => addToTimeline(m)}>+</button>
       </div>
@@ -205,11 +212,28 @@ export function LeftPanel() {
         </>
       );
       break;
-    case 'effects':
     case 'transitions':
       body = (
         <>
-          <div className="panel-head"><h2>{tab === 'effects' ? 'Effects' : 'Transitions'}</h2></div>
+          <div className="panel-head"><h2>Transitions</h2></div>
+          <p className="hint">Click = playhead ke sabse paas wale cut pe (ya select ki hui clip ki shuruaat pe). Timeline pe ⋈ dabake length badlo.</p>
+          <div className="tr-grid">
+            {TRANSITIONS.map((t) => (
+              <button key={t.type} className="tr-card" onClick={() => applyTransition(t.type)} title={`${t.name} lagao`}>
+                <span className={`tr-demo ${t.type}`} aria-hidden><i className="a" /><i className="b" /></span>
+                <span>{t.name}</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn" onClick={() => applyTransition('dissolve', true)}>Main track ke har cut pe Dissolve</button>
+          <p className="hint">TFS ke apne transition presets (reference se) Phase 3 mein.</p>
+        </>
+      );
+      break;
+    case 'effects':
+      body = (
+        <>
+          <div className="panel-head"><h2>Effects</h2></div>
           <p className="hint">Sirf TFS ke apne presets aayenge. Abhi list khaali hai.</p>
           <div className="empty">
             <div style={{ fontWeight: 600 }}>Abhi koi preset nahi</div>

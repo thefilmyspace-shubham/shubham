@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { commit, getState, setState, useStore } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
 import { clipEnd, projectDuration } from '../model/timeline';
@@ -8,6 +8,7 @@ import { fmtTime } from '../lib/time';
 import { IconPause, IconPlay } from './Icons';
 import { previewUrl, waitingForProxy } from '../lib/media';
 import { setValueAt, transformAt, valueAt } from '../model/keyframes';
+import { renderClips } from '../model/transitions';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -45,14 +46,15 @@ function usePlaybackClock() {
 /** Keeps one <video>/<audio> element in step with the timeline. */
 function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: boolean, volume: number) {
   const active = playhead >= c.start && playhead < clipEnd(c);
-  const want = c.in + Math.max(0, playhead - c.start) * c.speed;
+  // Transitions can reach before the file's first frame: hold the first frame there.
+  const want = Math.max(0, c.in + Math.max(0, playhead - c.start) * c.speed);
   el.playbackRate = Math.min(16, Math.max(0.0625, c.speed));
   el.volume = Math.max(0, Math.min(1, volume));
   el.muted = volume <= 0;
   if (!active) {
     if (!el.paused) el.pause();
     // Pre-roll: park the upcoming clip on its first frame so the cut is seamless.
-    if (Math.abs(el.currentTime - c.in) > 0.05 && el.readyState > 0) el.currentTime = c.in;
+    if (Math.abs(el.currentTime - Math.max(0, c.in)) > 0.05 && el.readyState > 0) el.currentTime = Math.max(0, c.in);
     return;
   }
   const drift = Math.abs(el.currentTime - want);
@@ -65,7 +67,11 @@ function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: b
   if (el.paused) el.play().catch(() => undefined);
 }
 
-function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undefined; project: Project; selected: boolean }) {
+function VisualClip({ c, m, project, selected, sound }: {
+  c: Clip; m: MediaItem | undefined; project: Project; selected: boolean;
+  /** The clip's own time on the timeline: its sound plays only there, not over a transition. */
+  sound: [number, number];
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const playhead = useStore((s) => s.playhead);
   const playing = useStore((s) => s.playing);
@@ -76,7 +82,8 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
 
   useEffect(() => {
     const el = ref.current;
-    if (el) syncElement(el, c, playhead, playing, track.muted ? 0 : valueAt(c, 'volume', playhead));
+    const audible = !track.muted && playhead >= sound[0] && playhead < sound[1];
+    if (el) syncElement(el, c, playhead, playing, audible ? valueAt(c, 'volume', playhead) : 0);
   });
 
   const t = transformAt(c, playhead);
@@ -117,8 +124,8 @@ function VisualClip({ c, m, project, selected }: { c: Clip; m: MediaItem | undef
   const url = previewUrl(m, cache);
   return (
     <div className={`layer${selected ? ' selected' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
-      {!m.url ? (
-        <div className="offline">Media offline: {m.name}</div>
+      {!m.url || cache?.offline ? (
+        <div className="offline">Media offline: {m.name}<br /><small>Media panel mein Relink dabao</small></div>
       ) : m.kind === 'image' ? (
         <img src={url} alt="" draggable={false} />
       ) : waitingForProxy(m, cache) ? (
@@ -153,6 +160,8 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   const playhead = useStore((s) => Math.floor(s.playhead));
   const selection = useStore((s) => s.selection);
   const near = (c: Clip) => clipEnd(c) > playhead - WINDOW_BEFORE && c.start < playhead + 1 + WINDOW_AFTER;
+  // Picture clips as drawn, stretched over their transitions.
+  const drawn = useMemo(() => renderClips(project, project.fps), [project]);
 
   // Bottom track first so the top track draws above it.
   const visual = project.tracks.filter((t) => t.kind !== 'audio').reverse();
@@ -204,12 +213,15 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
       }}
     >
       {visual.flatMap((t) =>
-        project.clips
+        drawn
           .filter((c) => c.trackId === t.id && near(c))
           .sort((a, b) => a.start - b.start)
-          .map((c) => (
-            <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} />
-          )),
+          .map((c) => {
+            const own = project.clips.find((x) => x.id === c.id)!;
+            return (
+              <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
+            );
+          }),
       )}
       {project.tracks
         .filter((t) => t.kind === 'audio')

@@ -13,12 +13,12 @@ const PLACEHOLDER = ['Apna text likho', 'Add text', 'Title', 'Subtitle', 'Captio
 interface Check { ok: boolean; text: string }
 
 /** Pre-export check: warns only, never blocks the export. */
-export function preExportChecks(p: Project): Check[] {
+export function preExportChecks(p: Project, offlineIds: Set<string> = new Set()): Check[] {
   const out: Check[] = [];
   if (p.markers.length) out.push({ ok: false, text: `${p.markers.length} marker timeline pe baaki hain. Kaam pending to nahi?` });
   const placeholders = p.clips.filter((c) => c.text && PLACEHOLDER.includes(c.text.text.trim()));
   if (placeholders.length) out.push({ ok: false, text: `${placeholders.length} text clip mein abhi default text hai ("${placeholders[0].text!.text}").` });
-  const offline = p.media.filter((m) => !m.path && p.clips.some((c) => c.mediaId === m.id));
+  const offline = p.media.filter((m) => (!m.path || offlineIds.has(m.id)) && p.clips.some((c) => c.mediaId === m.id));
   if (offline.length) out.push({ ok: false, text: `${offline.length} media file ka path nahi mila: ${offline.map((m) => m.name).slice(0, 3).join(', ')}` });
   if (p.aspect === '9:16') {
     const outside = p.clips.filter((c) => c.text && (c.transform.y < -0.38 || c.transform.y > 0.28 || Math.abs(c.transform.x) > 0.42));
@@ -52,7 +52,9 @@ export function ExportDialog() {
   const [info, setInfo] = useState<FfmpegInfo | null>(null);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const cancel = useRef<(() => void) | null>(null);
-  const checks = useMemo(() => preExportChecks(project), [project]);
+  const mediaCache = useStore((s) => s.mediaCache);
+  const offlineIds = useMemo(() => new Set(Object.keys(mediaCache).filter((id) => mediaCache[id].offline)), [mediaCache]);
+  const checks = useMemo(() => preExportChecks(project, offlineIds), [project, offlineIds]);
   const duration = projectDuration(project);
 
   useEffect(() => {

@@ -6,8 +6,10 @@ import {
 } from '../model/timeline';
 import { addMarker, addMediaItems, dropOnTimeline, removeMarker, removeSelected, seek, split } from '../actions';
 import { importFiles } from '../lib/platform';
-import { thumbOf } from '../lib/media';
+import { requestPeaks, requestStrip, thumbOf } from '../lib/media';
+import { PEAKS_PER_SEC } from '../lib/platform';
 import { keyTimes } from '../model/keyframes';
+import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { IconAxis, IconEye, IconLink, IconLock, IconMagnet, IconMarker, IconSnap, IconSpeaker, IconSplit, IconTrash } from './Icons';
 import { Resizer } from './Resizer';
 
@@ -305,6 +307,31 @@ const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onCli
             onDown={onClipDown}
           />
         ))}
+        {clips
+          .filter((c) => c.transition)
+          .map((c) => {
+            const d = Math.min(c.transition!.duration, maxTransition(project, c));
+            const linked = !!previousClip(project, c);
+            const left = (linked ? c.start - d / 2 : c.start) * zoom;
+            const name = TRANSITIONS.find((t) => t.type === c.transition!.type)?.name ?? '';
+            return (
+              <div key={`tr-${c.id}`}>
+                <div className="tr-span" style={{ left, width: d * zoom }} />
+                <button
+                  className={`tr-mark${selection.includes(c.id) ? ' selected' : ''}`}
+                  style={{ left: c.start * zoom }}
+                  title={`${name} · ${d.toFixed(2)}s (click = settings)`}
+                  aria-label={`Transition ${name}`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setState({ selection: [c.id], transitionFocus: Date.now() });
+                  }}
+                >
+                  ⋈
+                </button>
+              </div>
+            );
+          })}
       </div>
     </div>
   );
@@ -321,19 +348,35 @@ function ClipView({ c, media, zoom, selected, onDown }: {
   const label = c.text ? c.text.text : media?.name ?? 'Missing media';
   const cache = useStore((s) => (media ? s.mediaCache[media.id] : undefined));
   const thumb = media ? thumbOf(media, cache) : undefined;
+  useEffect(() => {
+    if (!media) return;
+    if (kind === 'audio') requestPeaks(media);
+    else requestStrip(media);
+  }, [media, kind]);
+  const strip = kind === 'video' ? cache?.strip : undefined;
+  // The strip covers the whole source file; slide it so the clip shows its own part.
+  const picture: React.CSSProperties = strip && media
+    ? {
+        backgroundImage: `url(${strip.url})`,
+        backgroundSize: `${(media.duration / c.speed) * zoom}px 100%`,
+        backgroundPosition: `${(-c.in / c.speed) * zoom}px 0`,
+        backgroundRepeat: 'no-repeat',
+      }
+    : { backgroundImage: thumb && kind !== 'audio' ? `url(${thumb})` : undefined };
   return (
     <div
-      className={`clip ${kind}${selected ? ' selected' : ''}`}
+      className={`clip ${kind}${selected ? ' selected' : ''}${cache?.offline ? ' offline' : ''}`}
       style={{
         left: c.start * zoom,
         width: Math.max(4, clipDuration(c) * zoom),
-        backgroundImage: thumb && kind !== 'audio' ? `url(${thumb})` : undefined,
+        ...picture,
         opacity: c.volume === 0 && kind === 'audio' ? 0.5 : 1,
       }}
       onPointerDown={(e) => onDown(e, c, 'move')}
       title={label}
     >
-      {kind === 'audio' && <div className="wave" />}
+      {kind === 'audio' && (cache?.peaks ? <Waveform peaks={cache.peaks} c={c} zoom={zoom} /> : <div className="wave" />)}
+      {cache?.offline && <span className="offline-tag">Offline</span>}
       {c.speed !== 1 && <span className="speed">{c.speed.toFixed(2)}×</span>}
       <span className="label">{c.linkId && <IconLink />} {label}</span>
       {c.keyframes && (
@@ -356,4 +399,33 @@ function ClipView({ c, media, zoom, selected, onDown }: {
       <div className="handle r" onPointerDown={(e) => onDown(e, c, 'trim-r')} />
     </div>
   );
+}
+
+/** Waveform of the part of the source this clip plays, drawn at the clip's on-screen width. */
+function Waveform({ peaks, c, zoom }: { peaks: Uint8Array; c: Clip; zoom: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  // Canvas pixels are capped; very long clips are drawn smaller and stretched.
+  const width = Math.max(1, Math.min(8000, Math.round(clipDuration(c) * zoom)));
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext('2d');
+    if (!cv || !ctx) return;
+    const h = cv.height;
+    ctx.clearRect(0, 0, width, h);
+    ctx.fillStyle = '#6fd39b';
+    const secPerPx = clipDuration(c) / width;
+    const gain = Math.min(2, c.volume);
+    for (let x = 0; x < width; x++) {
+      const a = Math.floor((c.in + x * secPerPx * c.speed) * PEAKS_PER_SEC);
+      const b = Math.max(a + 1, Math.floor((c.in + (x + 1) * secPerPx * c.speed) * PEAKS_PER_SEC));
+      let peak = 0;
+      for (let i = a; i < b && i < peaks.length; i++) peak = Math.max(peak, peaks[i]);
+      // dB scale (-48 dB = empty, 0 dB = full) so quiet speech still shows.
+      const amp = Math.min(1, (peak / 255) * gain);
+      const level = amp > 0 ? Math.max(0, 1 + (20 * Math.log10(amp)) / 48) : 0;
+      const bar = Math.max(1, level * h);
+      ctx.fillRect(x, h - bar, 1, bar);
+    }
+  }, [peaks, c.in, c.speed, c.volume, c.out, width, c]);
+  return <canvas ref={ref} className="waveform" width={width} height={48} aria-hidden />;
 }

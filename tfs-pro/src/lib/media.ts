@@ -2,7 +2,7 @@
 // The project only stores paths; everything here is rebuilt (or read from the disk cache) after a reload.
 import { getState, MediaCache, setState } from '../store';
 import { MediaItem } from '../model/types';
-import { buildProxy, ffmpegThumb, isDesktop, makeThumb, needsProxy, onProxyProgress } from './platform';
+import { buildProxy, ffmpegThumb, filmstrip, isDesktop, makeThumb, missingFiles, needsProxy, onProxyProgress, waveform } from './platform';
 
 const started = new Set<string>();
 const queue: MediaItem[] = [];
@@ -91,25 +91,91 @@ async function decideProxy(m: MediaItem): Promise<boolean> {
 }
 
 /** Start thumbnails and proxies for media that has none yet. Safe to call on every project change. */
+function startJobs(m: MediaItem) {
+  if (!isDesktop || !m.path || m.kind !== 'video') {
+    void thumbFor(m, m.url);
+    return;
+  }
+  if (!m.thumb) {
+    thumbQueue.push(m);
+    pumpThumbs();
+  }
+  void decideProxy(m).then((need) => {
+    if (!need) return;
+    patch(m.id, { proxy: 'waiting', pct: 0 });
+    queue.push(m);
+    pump();
+  });
+}
+
+/** Start thumbnails and proxies for media that has none yet. Safe to call on every project change. */
 export function processMedia(media: MediaItem[]) {
-  for (const m of media) {
-    if (started.has(m.id) || !m.url) continue;
-    started.add(m.id);
-    if (!isDesktop || !m.path || m.kind !== 'video') {
-      void thumbFor(m, m.url);
-      continue;
+  const fresh = media.filter((m) => !started.has(m.id) && m.url);
+  if (!fresh.length) return;
+  fresh.forEach((m) => started.add(m.id));
+  // Files that moved get marked offline instead of failing one job after another.
+  const withPath = fresh.filter((m) => m.path);
+  void missingFiles(withPath.map((m) => m.path)).then((gone) => {
+    const offline = new Set(withPath.filter((_, i) => gone[i]).map((m) => m.id));
+    for (const m of fresh) {
+      if (offline.has(m.id)) patch(m.id, { offline: true });
+      else startJobs(m);
     }
-    if (!m.thumb) {
-      thumbQueue.push(m);
-      pumpThumbs();
-    }
-    void decideProxy(m).then((need) => {
-      if (!need) return;
-      patch(m.id, { proxy: 'waiting', pct: 0 });
-      queue.push(m);
-      pump();
+  });
+}
+
+/** After a relink: forget everything about these media and start again from their new paths. */
+export function resetMedia(ids: string[]) {
+  setState((s) => {
+    const mediaCache = { ...s.mediaCache };
+    for (const id of ids) delete mediaCache[id];
+    return { mediaCache };
+  });
+  ids.forEach((id) => {
+    started.delete(id);
+    stripsAsked.delete(id);
+    peaksAsked.delete(id);
+  });
+}
+
+// Filmstrips and waveforms: made only for media that is on the timeline, two at a time.
+const stripsAsked = new Set<string>();
+const peaksAsked = new Set<string>();
+const visualJobs: (() => Promise<unknown>)[] = [];
+let visualRunning = 0;
+function pumpVisual() {
+  while (visualRunning < 2 && visualJobs.length) {
+    const job = visualJobs.shift()!;
+    visualRunning++;
+    job().finally(() => {
+      visualRunning--;
+      pumpVisual();
     });
   }
+}
+
+/** A timeline clip wants a filmstrip for this video. */
+export function requestStrip(m: MediaItem) {
+  if (!isDesktop || m.kind !== 'video' || !m.path || stripsAsked.has(m.id)) return;
+  stripsAsked.add(m.id);
+  visualJobs.push(async () => {
+    if (getState().mediaCache[m.id]?.offline) return;
+    const strip = await filmstrip(m);
+    if (strip) patch(m.id, { strip });
+  });
+  pumpVisual();
+}
+
+/** A timeline clip wants a waveform for this media. */
+export function requestPeaks(m: MediaItem) {
+  if (m.kind === 'image' || !m.hasAudio || !m.url || peaksAsked.has(m.id)) return;
+  peaksAsked.add(m.id);
+  visualJobs.push(async () => {
+    if (getState().mediaCache[m.id]?.offline) return;
+    const peaks = await waveform(m);
+    if (peaks) patch(m.id, { peaks });
+  });
+  pumpVisual();
 }
 
 /** Proxy progress from the backend lands on every media item with that path. */

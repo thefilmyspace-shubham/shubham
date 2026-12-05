@@ -2,6 +2,7 @@
 // into a temp folder, runs FFmpeg from that folder and reports progress.
 import { Clip, KfProp, MediaItem, Project } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
+import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
@@ -179,23 +180,29 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
 
   // One input per clip keeps seeking exact and lets FFmpeg read only the part it needs.
   const inputFor = new Map<string, number>();
+  // Clips with the same source range share an input; a clip stretched by a transition gets its own.
   const addInput = (c: Clip, m: MediaItem) => {
-    if (inputFor.has(c.id)) return inputFor.get(c.id)!;
+    const from = Math.max(0, c.in);
+    const key = m.kind === 'image' ? `${c.id}:${f(clipDuration(c))}` : `${m.id}:${f(from)}:${f(c.out)}:${c.id}`;
+    if (inputFor.has(key)) return inputFor.get(key)!;
     if (m.kind === 'image') {
       inputs.push('-loop', '1', '-framerate', String(s.fps), '-t', f(clipDuration(c)), '-i', m.path);
     } else {
-      inputs.push('-ss', f(c.in), '-t', f(c.out - c.in), '-i', m.path);
+      inputs.push('-ss', f(from), '-t', f(c.out - from), '-i', m.path);
     }
-    inputFor.set(c.id, nextInput);
+    inputFor.set(key, nextInput);
     return nextInput++;
   };
+
+  // Picture clips as drawn: stretched over transitions, with the transition effect as keyframes.
+  const visualClips: RenderClip[] = renderClips(p, s.fps);
 
   // Visual layers: bottom track first. p.tracks is ordered top to bottom as shown in the timeline.
   let base = '0:v';
   let n = 0;
   const visualTracks = p.tracks.filter((t) => t.kind !== 'audio' && !t.hidden).reverse();
   for (const track of visualTracks) {
-    const clips = p.clips.filter((c) => c.trackId === track.id).sort((a, b) => a.start - b.start);
+    const clips = visualClips.filter((c) => c.trackId === track.id).sort((a, b) => a.start - b.start);
     for (const c of clips) {
       const S = f(c.start);
       const E = f(clipEnd(c));
@@ -260,6 +267,10 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
       const chain = [
         m.kind === 'image' ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${f(c.speed)}`,
         `fps=${s.fps}`,
+        // Frozen first / last frame where a transition needs more than the file has.
+        ...(m.kind !== 'image' && ((c.padStart ?? 0) > 0 || (c.padEnd ?? 0) > 0)
+          ? [`tpad=start_mode=clone:start_duration=${f(c.padStart ?? 0)}:stop_mode=clone:stop_duration=${f(c.padEnd ?? 0)}`]
+          : []),
         `scale=${size.w}:${size.h}:flags=lanczos`,
         'format=yuva444p',
       ];

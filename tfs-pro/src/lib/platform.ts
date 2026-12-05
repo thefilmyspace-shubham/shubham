@@ -240,6 +240,65 @@ export async function ffmpegThumb(m: MediaItem): Promise<string | undefined> {
   return invoke<string>('make_thumb', { path: m.path, duration: m.duration }).catch(() => undefined);
 }
 
+/** Desktop: filmstrip image for the timeline. */
+export async function filmstrip(m: MediaItem): Promise<{ url: string; frames: number } | undefined> {
+  const { invoke, convertFileSrc } = await core();
+  const r = await invoke<{ path: string; frames: number }>('make_filmstrip', { path: m.path, duration: m.duration }).catch(() => undefined);
+  return r && { url: convertFileSrc(r.path), frames: r.frames };
+}
+
+export const PEAKS_PER_SEC = 50;
+
+/** Waveform peaks: FFmpeg in the desktop app, Web Audio in the browser preview. */
+export async function waveform(m: MediaItem): Promise<Uint8Array | undefined> {
+  if (isDesktop && m.path) {
+    const { invoke } = await core();
+    const v = await invoke<number[]>('make_waveform', { path: m.path }).catch(() => undefined);
+    return v && Uint8Array.from(v);
+  }
+  try {
+    const buf = await (await fetch(m.url)).arrayBuffer();
+    const ctx = new OfflineAudioContext(1, 1, 8000);
+    const audio = await ctx.decodeAudioData(buf);
+    const data = audio.getChannelData(0);
+    const block = Math.max(1, Math.round(audio.sampleRate / PEAKS_PER_SEC));
+    const out = new Uint8Array(Math.ceil(data.length / block));
+    for (let i = 0; i < out.length; i++) {
+      let peak = 0;
+      for (let j = i * block, e = Math.min(data.length, j + block); j < e; j++) peak = Math.max(peak, Math.abs(data[j]));
+      out[i] = Math.min(255, Math.round(peak * 255));
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Desktop: which of these files are gone. */
+export async function missingFiles(paths: string[]): Promise<boolean[]> {
+  if (!isDesktop || !paths.length) return paths.map(() => false);
+  const { invoke } = await core();
+  return invoke<boolean[]>('missing_files', { paths }).catch(() => paths.map(() => false));
+}
+
+/** Desktop: ask where a moved file is now. */
+export async function pickReplacement(name: string): Promise<string | null> {
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const ext = name.split('.').pop() ?? '';
+  const picked = await open({
+    multiple: false,
+    title: `"${name}" kahan hai? Nayi jagah se chuno`,
+    filters: ext ? [{ name, extensions: [ext.toLowerCase(), ext.toUpperCase()] }, MEDIA_FILTER[0]] : MEDIA_FILTER,
+  });
+  return typeof picked === 'string' ? picked : null;
+}
+
+/** Desktop: asset URL for a path. */
+export async function fileUrl(path: string): Promise<string> {
+  const { convertFileSrc } = await core();
+  return convertFileSrc(path);
+}
+
 /** Desktop: build (or reuse) a preview proxy. Resolves to a URL the webview can play. */
 export async function buildProxy(m: MediaItem): Promise<string> {
   const { invoke, convertFileSrc } = await core();

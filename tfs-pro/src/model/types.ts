@@ -71,8 +71,17 @@ export interface Clip {
   text?: TextStyle;
   /** Animated properties. Keyframe times are in source seconds (clip.in..clip.out), so they stay on the same frame when the clip is trimmed or split. */
   keyframes?: Keyframes;
+  /** Transition into this clip from the clip before it on the same track, centred on the cut. */
+  transition?: Transition;
   /** Clips that share a link id move, trim and delete together (Linkage). */
   linkId?: string;
+}
+
+export type TransitionType = 'dissolve' | 'black' | 'slide-left' | 'slide-right' | 'slide-up' | 'push-left' | 'push-right' | 'zoom-in' | 'zoom-out';
+export interface Transition {
+  type: TransitionType;
+  /** Seconds; half before the cut, half after. */
+  duration: number;
 }
 
 export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume';

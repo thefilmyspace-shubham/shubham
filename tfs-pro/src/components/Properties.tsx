@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
 import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
 import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, valueAt } from '../model/keyframes';
 import { clipEnd } from '../model/timeline';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
-import { detachAudio, seek } from '../actions';
+import { applyTransition, detachAudio, removeTransition, seek, withTransitionDuration } from '../actions';
+import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
+import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
 
-type PTab = 'basic' | 'text' | 'speed' | 'audio' | 'mask' | 'track' | '3d';
+type PTab = 'basic' | 'text' | 'speed' | 'audio' | 'transition' | 'mask' | 'track' | '3d';
 
 /** Round to the step so the number box never shows 33.300000000000004. */
 function roundTo(v: number, step: number) {
@@ -147,6 +149,10 @@ export function Properties() {
   const settings = useStore((s) => s.settings);
   const playhead = useStore((s) => s.playhead);
   const [tab, setTab] = useState<PTab>('basic');
+  const transitionFocus = useStore((s) => s.transitionFocus);
+  useEffect(() => {
+    if (transitionFocus) setTab('transition');
+  }, [transitionFocus]);
   const clip = selection.length === 1 ? project.clips.find((c) => c.id === selection[0]) : undefined;
   const media = clip ? project.media.find((m) => m.id === clip.mediaId) : undefined;
 
@@ -155,7 +161,7 @@ export function Properties() {
       ? [['text', 'Text'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['speed', 'Speed'], ['audio', 'Audio'], ['mask', 'Mask'], ['track', 'Track'], ['3d', '3D']]
+        : [['basic', 'Basic'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track'], ['3d', '3D']]
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
@@ -293,6 +299,35 @@ export function Properties() {
               </button>
             )}
             <p className="hint">Export mein loudness -14 LUFS pe set hoti hai (Instagram / YouTube).</p>
+          </>
+        )}
+        {active === 'transition' && clip.transition && (
+          <>
+            <label className="field">
+              <span className="field-row">Type</span>
+              <select value={clip.transition.type} onChange={(e) => {
+                setState({ selection: [clip.id] });
+                applyTransition(e.target.value as TransitionType);
+              }}>
+                {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.name}</option>)}
+              </select>
+            </label>
+            <Slider
+              label="Duration"
+              unit="s"
+              value={Math.min(clip.transition.duration, maxTransition(project, clip))}
+              min={0.1}
+              max={Math.max(0.2, maxTransition(project, clip))}
+              step={0.05}
+              reset={0.5}
+              onChange={(v, final) => liveEdit(withTransitionDuration(clip.id, v), final)}
+            />
+            <p className="hint">
+              {previousClip(project, clip)
+                ? 'Aadha transition cut se pehle, aadha baad mein. Clip ke paas extra frames na hon to pehla / aakhri frame ruk jaata hai.'
+                : 'Isse pehle koi clip nahi juda: ye clip kaale se andar aayegi.'}
+            </p>
+            <button className="btn" onClick={() => removeTransition(clip.id)}>Transition hatao</button>
           </>
         )}
         {(active === 'mask' || active === 'track' || active === '3d') && (

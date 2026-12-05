@@ -194,7 +194,8 @@ export function splitAt(p: Project, t: number, selected: string[], s: EditSettin
       if (!newLink.has(c.linkId)) newLink.set(c.linkId, uid('lnk'));
       linkId = newLink.get(c.linkId);
     }
-    const right: Clip = { ...c, id: uid('clip'), start: t, in: cut, linkId, transform: { ...c.transform } };
+    // The transition stays at the clip's original start; the new cut has none.
+    const right: Clip = { ...c, id: uid('clip'), start: t, in: cut, linkId, transform: { ...c.transform }, transition: undefined };
     if (c.text) right.text = { ...c.text };
     clips.push({ ...c, out: cut }, right);
     created.push(right.id);

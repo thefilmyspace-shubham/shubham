@@ -215,3 +215,55 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
     expect(c).toBeGreaterThan(b + 20);
   }, 60000);
 });
+
+describe.skipIf(!hasFfmpeg)('ffmpeg transitions', () => {
+  /** Red clip then blue clip, 2 s each, with a 1 s transition on the cut at 2 s. */
+  const build = (type: 'dissolve' | 'black' | 'push-left') => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-tr-'));
+    const red = join(dir, 'red.mp4');
+    const blue = join(dir, 'blue.mp4');
+    for (const [file, color] of [[red, 'red'], [blue, 'blue']]) {
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=540x960:r=30:d=2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
+    }
+    const media: MediaItem[] = [
+      { id: 'r', name: 'r', kind: 'video', path: red, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false },
+      { id: 'b', name: 'b', kind: 'video', path: blue, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false },
+    ];
+    let p = { ...newProject(), media };
+    p = addMedia(p, media[0], 0, S).project;
+    const rb = addMedia(p, media[1], 2, S);
+    p = { ...rb.project, clips: rb.project.clips.map((c) => (c.id === rb.clipId ? { ...c, transition: { type, duration: 1 } } : c)) };
+    return render(p, dir).out;
+  };
+  /** Average R, G, B of a frame. */
+  const rgb = (file: string, at: number, crop = '') =>
+    [...execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', `${crop}scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])];
+
+  it('dissolves red into blue (both files end exactly at the cut: frozen frames)', () => {
+    const out = build('dissolve');
+    const [r0, , b0] = rgb(out, 1.2);
+    const [r1, , b1] = rgb(out, 2);
+    const [r2, , b2] = rgb(out, 2.8);
+    expect(r0).toBeGreaterThan(200);
+    expect(b0).toBeLessThan(40);
+    expect(r1).toBeGreaterThan(80); // half and half
+    expect(b1).toBeGreaterThan(80);
+    expect(r2).toBeLessThan(40);
+    expect(b2).toBeGreaterThan(200);
+  }, 60000);
+
+  it('dips to black between the clips', () => {
+    const out = build('black');
+    const mid = rgb(out, 2);
+    expect(Math.max(...mid)).toBeLessThan(40);
+    expect(rgb(out, 1)[0]).toBeGreaterThan(200);
+    expect(rgb(out, 3)[2]).toBeGreaterThan(200);
+  }, 60000);
+
+  it('pushes red out to the left while blue comes in', () => {
+    const out = build('push-left');
+    // At the cut both are half way: left half red, right half blue.
+    expect(rgb(out, 2, 'crop=iw*0.3:ih:0:0,')[0]).toBeGreaterThan(200);
+    expect(rgb(out, 2, 'crop=iw*0.3:ih:iw*0.7:0,')[2]).toBeGreaterThan(200);
+  }, 60000);
+});
