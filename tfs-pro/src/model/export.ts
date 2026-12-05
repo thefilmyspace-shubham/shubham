@@ -1,11 +1,11 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { Clip, KfProp, Mask, MediaItem, Project } from './types';
+import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, exportDuration } from './timeline';
 import { bakeAnim } from './animations';
-import { bakeGrade, cubeText, isGraded, Lut } from './color';
+import { bakeGrade, cubeText, isGraded, Lut, outsideGrade, windowNode } from './color';
 import { curvePieces, normalized } from './speedcurve';
 import { activeEffects, effectGraph } from './effects';
 import { estimateMeasure, layoutWords, POP_SCALE, TextMeasure, wordStarts } from './karaoke';
@@ -418,14 +418,27 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       // HDR is tone mapped after scaling down (much cheaper than at 4K).
       const tone = m.kind === 'video' && (m.color === 'hlg' || m.color === 'pq') ? [TONE_MAP[m.color]] : [];
       // Colour grade: one baked LUT, the same one the preview draws with.
-      const grade = isGraded(c.color)
-        ? [`lut3d=file=l${lutFiles.push(cubeText(bakeGrade(c.color!, c.color!.lut ? luts[c.color!.lut.path] : undefined))) - 1}.cube:interp=tetrahedral`]
-        : [];
-      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...grade);
+      const userLut = c.color?.lut ? luts[c.color.lut.path] : undefined;
+      const lutOf = (g: ColorGrade) => `lut3d=file=l${lutFiles.push(cubeText(bakeGrade(g, userLut))) - 1}.cube:interp=tetrahedral`;
+      const win = paintMask ? windowNode(c.color) : undefined;
       let head = `[${k}:v]`;
+      if (win) {
+        // Power window: the grade without the window node outside, the full grade inside, mixed by the window's picture.
+        const outside = outsideGrade(c.color!);
+        const i = maskFiles.push(paintMask!(win.window!, size.w, size.h)) - 1;
+        const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
+        chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, 'format=gbrp', 'split');
+        graph.push(`${head}${chain.join(',')}[wa${n}][wb${n}]`);
+        graph.push(`[wa${n}]${isGraded(outside) ? lutOf(outside) : 'null'}[wo${n}]`);
+        graph.push(`[wb${n}]${lutOf(c.color!)}[wi${n}]`);
+        graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},format=gbrp,loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[wm${n}]`);
+        graph.push(`[wo${n}][wi${n}][wm${n}]maskedmerge[wg${n}]`);
+        head = `[wg${n}]`;
+        chain.length = 0;
+      } else chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...(isGraded(c.color) ? [lutOf(c.color!)] : []));
       if (activeEffects(c.effects).length) {
         // Video effects at the layer's own size, after the grade (same order as the preview).
-        graph.push(`${head}${chain.join(',')}[fxa${n}]`);
+        graph.push(`${head}${chain.length ? chain.join(',') : 'null'}[fxa${n}]`);
         const len = clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0);
         graph.push(...effectGraph(c.effects, { w: size.w, h: size.h, fps: s.fps, len, tag: `fx${n}`, addFile: (t) => textFiles.push(t) - 1 }, `fxa${n}`, `fxb${n}`));
         head = `[fxb${n}]`;

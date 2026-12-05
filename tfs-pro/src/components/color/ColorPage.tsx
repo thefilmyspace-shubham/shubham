@@ -16,9 +16,11 @@ import { WheelsPanel } from './Wheels';
 import { CurvesPanel } from './CurvesPanel';
 import { QualifierPanel } from './QualifierPanel';
 import { Scopes } from './Scopes';
+import { WindowPanel } from './WindowPanel';
+import { ASPECT_SIZE } from '../../model/types';
 
-type Tool = 'wheels' | 'curves' | 'hsl' | 'primary';
-const TOOLS: [Tool, string][] = [['wheels', 'Wheels'], ['curves', 'Curves'], ['hsl', 'HSL Qualifier'], ['primary', 'Primaries · LUT']];
+type Tool = 'wheels' | 'curves' | 'hsl' | 'window' | 'primary';
+const TOOLS: [Tool, string][] = [['wheels', 'Wheels'], ['curves', 'Curves'], ['hsl', 'HSL Qualifier'], ['window', 'Power window'], ['primary', 'Primaries · LUT']];
 
 /** What a node holds, in a few words. */
 function nodeMeta(c: Correction, g?: ColorGrade): string {
@@ -29,6 +31,7 @@ function nodeMeta(c: Correction, g?: ColorGrade): string {
   if (correctionOn({ ...NEUTRAL, wheels: c.wheels })) parts.push('Wheels');
   if (correctionOn({ ...NEUTRAL, curves: c.curves })) parts.push('Curves');
   if (c.qual) parts.push('Qualifier');
+  if ((c as { window?: unknown }).window) parts.push('Window');
   return parts.join(' · ') || 'Khaali';
 }
 
@@ -273,6 +276,7 @@ export function ColorPage() {
   const g = clip ? gradeOf(clip) : undefined;
   const n = g ? nodeOf(g, node) ?? g : undefined;
   const nodeNo = g && nodeOf(g, node) ? node : 1;
+  const size = ASPECT_SIZE[useStore((s) => s.project.aspect)];
 
   return (
     <div className="color-page">
@@ -305,6 +309,8 @@ export function ColorPage() {
           <CurvesPanel clipId={clip.id} node={nodeNo} c={n} />
         ) : tool === 'hsl' ? (
           <QualifierPanel clipId={clip.id} node={nodeNo} c={n} grade={g} />
+        ) : tool === 'window' ? (
+          <WindowPanel clipId={clip.id} node={nodeNo} g={g} W={size.w} H={size.h} />
         ) : nodeNo === 1 ? (
           <div className="cp-primary"><ColorPanel clip={clip} /></div>
         ) : (

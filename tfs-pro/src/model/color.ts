@@ -495,6 +495,17 @@ export function bakeGrade(g: ColorGrade, user?: Lut, size = gradeSize(g), opts: 
   return lut;
 }
 
+/** The first switched-on node with a power window: its grade shows only inside the window. */
+export function windowNode(g?: ColorGrade): ColorNode | undefined {
+  return g?.nodes?.find((n) => !n.off && n.window);
+}
+
+/** The grade outside the window: the same grade with the window node left out. */
+export function outsideGrade(g: ColorGrade): ColorGrade {
+  const w = windowNode(g);
+  return w ? { ...g, nodes: g.nodes!.map((n) => (n === w ? { ...n, off: true } : n)) } : g;
+}
+
 /** A new node for the list. */
 export function newNode(name: string): ColorNode {
   return { ...NEUTRAL, id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name };

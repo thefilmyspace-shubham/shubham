@@ -11,7 +11,7 @@ import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { renderClips } from '../model/transitions';
 import { bakeAnim } from '../model/animations';
 import { speedAt, srcAt } from '../model/speedcurve';
-import { bakeGrade, isGraded } from '../model/color';
+import { bakeGrade, isGraded, outsideGrade, windowNode } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
 import { activeEffects, fxFrame } from '../model/effects';
@@ -94,10 +94,13 @@ function VisualClip({ c, m, project, selected, sound }: {
   const split = useStore((s) => colorPage && selected && s.gradeSplit);
   // Color page: the qualifier's selection in colour, the rest grey.
   const highlight = useStore((s) => (colorPage && selected && s.qualView ? s.colorNode : 0));
+  // Power window: the grade without the window node everywhere, the full grade on top inside the window.
+  const win = !bypass && !highlight ? windowNode(c.color) : undefined;
   const lut = useMemo(
-    () => (!bypass && c.color && (isGraded(c.color) || highlight) ? bakeGrade(c.color, userLut.lut, undefined, { highlight }) : undefined),
-    [c.color, userLut.lut, bypass, highlight],
+    () => (!bypass && c.color && (isGraded(c.color) || highlight) ? bakeGrade(win ? outsideGrade(c.color) : c.color, userLut.lut, undefined, { highlight }) : undefined),
+    [c.color, userLut.lut, bypass, highlight, win],
   );
+  const lutIn = useMemo(() => (win ? bakeGrade(c.color!, userLut.lut) : undefined), [c.color, userLut.lut, win]);
   const [gradeFailed, setGradeFailed] = useState(false);
   const quality = useStore((s) => s.perf.quality);
   const playhead = useStore(viewTime);
@@ -159,9 +162,7 @@ function VisualClip({ c, m, project, selected, sound }: {
   // Mask: drawn small for the preview (the export draws it at full size, same shape).
   const k = Math.min(1, 480 / Math.max(mw, mh));
   const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
-  const maskStyle: React.CSSProperties = maskUrl
-    ? { maskImage: `url(${maskUrl})`, maskSize: '100% 100%', WebkitMaskImage: `url(${maskUrl})`, WebkitMaskSize: '100% 100%' }
-    : {};
+  const maskStyle: React.CSSProperties = maskUrl ? maskCss(maskUrl) : {};
   return (
     <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size, ...maskStyle }}>
       {!m.url || cache?.offline ? (
@@ -175,9 +176,16 @@ function VisualClip({ c, m, project, selected, sound }: {
       )}
       {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
       {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
+      {showGrade && lutIn && win?.window && (
+        <div style={{ position: 'absolute', inset: 0, ...maskCss(maskDataUrl(win.window, mw * k, mh * k)) }}>
+          <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lutIn} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />
+        </div>
+      )}
     </div>
   );
 }
+
+const maskCss = (url: string): React.CSSProperties => ({ maskImage: `url(${url})`, maskSize: '100% 100%', WebkitMaskImage: `url(${url})`, WebkitMaskSize: '100% 100%' });
 
 /** Letter / word / line animation: every piece is a span with its own fade, move and size (same maths as the export). */
 function FxText({ c, lines, local }: { c: Clip; lines: string; local: number }) {

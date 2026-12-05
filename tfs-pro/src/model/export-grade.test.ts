@@ -135,3 +135,36 @@ describe.skipIf(!hasFfmpeg)('ffmpeg mask', () => {
   }, 60000);
 });
 
+
+describe.skipIf(!hasFfmpeg)('ffmpeg power window', () => {
+  const painter: MaskPainter = (m, w, h) => {
+    const rx = (m.w * w) / 2, ry = (m.h * h) / 2;
+    const inside = `lte(pow((X-${w / 2})/${rx},2)+pow((Y-${h / 2})/${ry},2),1)`;
+    return execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:d=0.04,format=gray,geq=lum='255*${inside}'`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64');
+  };
+  it('grades only inside the window; the rest keeps the other nodes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-win-'));
+    const file = join(dir, 'g.png');
+    await ffOut(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x606060:s=540x960', '-frames:v', '1', file]);
+    const media: MediaItem[] = [{ id: 'g', name: 'g', kind: 'image', path: file, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false }];
+    const r = addMedia({ ...newProject(), media }, media[0], 0, S);
+    const window = { shape: 'circle' as const, x: 0, y: 0, w: 0.5, h: 0.5 * (9 / 16), rotation: 0, feather: 0, round: 0, invert: false };
+    // Node 1 darkens everything a little; node 2 (with the window) brightens only the face area.
+    const grade: ColorGrade = { ...NEUTRAL, exposure: -0.3, nodes: [{ ...newNode('Face'), exposure: 1.2, window }] };
+    const p = { ...r.project, clips: r.project.clips.map((c) => ({ ...c, color: grade })) };
+    const job = buildExport(p, { ...settings, codec: 'ffv1' }, {}, painter);
+    expect(job.lutFiles.length).toBe(2);
+    writeFileSync(join(dir, 'graph.txt'), job.filter);
+    job.lutFiles.forEach((txt, i) => writeFileSync(join(dir, `l${i}.cube`), txt));
+    job.maskFiles.forEach((b64, i) => writeFileSync(join(dir, `m${i}.png`), Buffer.from(b64, 'base64')));
+    const out = join(dir, `out.${job.extension}`);
+    const res = await ff(['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], dir);
+    expect(res.stderr).toBe('');
+    const centre = await luma(out, 1, 'crop=20:20,');
+    const corner = await luma(out, 1, 'crop=20:20:0:0,');
+    const want = (g: ColorGrade) => gradePixel(g, undefined, 0x60 / 255, 0x60 / 255, 0x60 / 255)[1] * 255;
+    expect(Math.abs(corner - want({ ...grade, nodes: [] }))).toBeLessThan(8);
+    expect(Math.abs(centre - want(grade))).toBeLessThan(8);
+    expect(centre).toBeGreaterThan(corner + 30);
+  }, 60000);
+});

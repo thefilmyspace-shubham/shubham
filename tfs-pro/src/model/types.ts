@@ -278,6 +278,8 @@ export interface ColorNode extends Correction {
   id: string;
   name: string;
   off?: boolean;
+  /** Power window: this node's grade shows only inside the shape (soft edge, invert). */
+  window?: Mask;
 }
 /** Colour grade of a clip: node 1 (sliders, wheels, curves, qualifier, LUT, Color Match) and more nodes after it. */
 export interface ColorGrade extends Correction {
