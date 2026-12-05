@@ -7,7 +7,7 @@ import { Properties } from './components/Properties';
 import { Timeline } from './components/Timeline';
 import { ExportDialog } from './components/ExportDialog';
 import { Resizer } from './components/Resizer';
-import { actionFor, effectiveMap } from './lib/keymap';
+import { actionFor, actionForCombo, comboOfMouse, effectiveMap } from './lib/keymap';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { KeysDialog } from './components/KeysDialog';
 import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
@@ -60,8 +60,25 @@ function useShortcuts() {
       if (e.repeat && !['frameBack', 'frameFwd', 'secBack', 'secFwd', 'zoomIn', 'zoomOut', 'undo', 'redo'].includes(action)) return;
       run(action);
     };
+    // Mouse side buttons (back / forward) can be mapped to any action in the shortcut screen.
+    const onMouse = (e: MouseEvent) => {
+      const combo = comboOfMouse(e);
+      if (!combo) return;
+      // Never let the side buttons navigate the app's page back / forward.
+      e.preventDefault();
+      const s = getState();
+      if (e.type !== 'mousedown' || s.exportOpen || s.shortcutsOpen || s.keysOpen || s.screen === 'home') return;
+      const action = actionForCombo(combo, effectiveMap(s.keys));
+      if (action) run(action);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onMouse);
+    window.addEventListener('mouseup', onMouse);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onMouse);
+      window.removeEventListener('mouseup', onMouse);
+    };
   }, []);
 }
 

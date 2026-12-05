@@ -82,8 +82,34 @@ export interface TextStyle {
   stroke?: string | null;
   /** Karaoke captions: how the spoken word shows, and its colour. */
   karaoke?: { mode: KaraokeMode; color: string };
+  /** Letter / word / line animation (Text Preset Builder). Takes the place of karaoke while set. */
+  fx?: TextFx;
 }
 export type KaraokeMode = 'highlight' | 'fill' | 'pop';
+
+/** How each piece of the text comes in (or goes out): from these values to its normal look. */
+export interface TextFxPhase {
+  /** Seconds per piece. */
+  d: number;
+  /** Opacity it starts from (in) or ends at (out), 0..1. */
+  opacity: number;
+  /** Move, in font sizes (1 = one letter height). */
+  dx: number;
+  dy: number;
+  /** Size it starts from (in) or ends at (out); 1 = normal. */
+  scale: number;
+  ease: Ease;
+}
+export type TextFxUnit = 'letter' | 'word' | 'line';
+export type TextFxOrder = 'forward' | 'reverse' | 'center' | 'random';
+export interface TextFx {
+  unit: TextFxUnit;
+  /** Seconds between one piece starting and the next. */
+  stagger: number;
+  order: TextFxOrder;
+  in?: TextFxPhase;
+  out?: TextFxPhase;
+}
 
 export interface Clip {
   id: string;

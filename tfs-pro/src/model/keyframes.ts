@@ -35,7 +35,7 @@ export function ease(kind: Ease | undefined, p: number): number {
 }
 
 /** The same curves as FFmpeg expressions of P (0..1). */
-function easeExpr(kind: Ease | undefined, P: string): string {
+export function easeExpr(kind: Ease | undefined, P: string): string {
   switch (kind) {
     case 'out': return `(1-pow(1-${P},3))`;
     case 'in': return `pow(${P},3)`;

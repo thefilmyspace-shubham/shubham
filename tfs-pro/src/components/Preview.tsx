@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
-import { clipEnd, projectDuration } from '../model/timeline';
+import { clipDuration, clipEnd, projectDuration } from '../model/timeline';
 import { STROKE, wrapText } from '../model/export';
 import { seek, togglePlay } from '../actions';
 import { fmtTime } from '../lib/time';
@@ -15,6 +15,7 @@ import { bakeGrade, isGraded } from '../model/color';
 import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
 import { activeEffects, fxFrame } from '../model/effects';
+import { fxTiming, unitCount, unitState } from '../model/textfx';
 import { activeWord, isLit, POP_SCALE, wordStarts } from '../model/karaoke';
 import { QUALITY_SIZE, setPerf } from '../lib/perf';
 import { maskDataUrl } from '../lib/maskImage';
@@ -141,7 +142,7 @@ function VisualClip({ c, m, project, selected, sound }: {
           paintOrder: c.text.stroke ? 'stroke fill' : undefined,
         }}
       >
-        {c.text.karaoke ? <KaraokeText c={c} lines={wrapText(c.text.text, c.text.size * t.scale * H, W)} local={playhead - c.start} /> : wrapText(c.text.text, c.text.size * t.scale * H, W)}
+        {c.text.fx ? <FxText c={c} lines={wrapText(c.text.text, c.text.size * t.scale * H, W)} local={playhead - c.start} /> : c.text.karaoke ? <KaraokeText c={c} lines={wrapText(c.text.text, c.text.size * t.scale * H, W)} local={playhead - c.start} /> : wrapText(c.text.text, c.text.size * t.scale * H, W)}
       </div>
     );
   }
@@ -175,6 +176,40 @@ function VisualClip({ c, m, project, selected, sound }: {
       {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
       {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
+  );
+}
+
+/** Letter / word / line animation: every piece is a span with its own fade, move and size (same maths as the export). */
+function FxText({ c, lines, local }: { c: Clip; lines: string; local: number }) {
+  const fx = c.text!.fx!;
+  const rows = lines.split('\n');
+  const tm = fxTiming(fx, unitCount(lines, fx.unit), clipDuration(c));
+  let i = 0;
+  const piece = (text: string, key: string | number) => {
+    const st = unitState(fx, tm, i++, local);
+    return (
+      <span key={key} className="fxu" style={{ opacity: st.opacity, transform: `translate(${st.dx}em, ${st.dy}em) scale(${st.scale})` }}>
+        {text}
+      </span>
+    );
+  };
+  return (
+    <>
+      {rows.map((row, r) => (
+        <span key={r} style={{ display: 'block' }}>
+          {!row.trim()
+            ? row
+            : fx.unit === 'line'
+            ? piece(row.trim(), 0)
+            : row.split(/\s+/).filter(Boolean).map((w, j) => (
+                <span key={j}>
+                  {j > 0 && ' '}
+                  {fx.unit === 'word' ? piece(w, 'w') : [...w].map((ch, k) => piece(ch, k))}
+                </span>
+              ))}
+        </span>
+      ))}
+    </>
   );
 }
 

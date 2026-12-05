@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { setState, toast, useStore } from '../store';
 import {
-  Action, ACTIONS, bindKey, comboOf, DEFAULT_KEYS, effectiveMap, Group, onlyModifiers, presetMap, PRESETS, prettyCombo,
-  resetAction, unbindKey,
+  Action, ACTIONS, actionForCombo, bindKey, comboOf, comboOfMouse, DEFAULT_KEYS, effectiveMap, Group, KEYBOARD, KeyMap, KeySettings, keysFile,
+  onlyModifiers, parseKeysFile, presetMap, PRESETS, prettyCombo, resetAction, unbindKey,
 } from '../lib/keymap';
+import { openTextFile, saveTextFile } from '../lib/platform';
 
 const GROUPS: Group[] = ['Playback', 'Edit', 'Timeline', 'File'];
 const label = (a: Action) => ACTIONS.find((x) => x.id === a)?.label ?? a;
@@ -15,6 +16,7 @@ export function ShortcutsDialog() {
   const [recording, setRecording] = useState<Action | null>(null);
   const [held, setHeld] = useState('');
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'list' | 'map'>('list');
   const close = () => setState({ shortcutsOpen: false });
 
   // While recording, the next key combo becomes the shortcut. Esc cancels.
@@ -36,8 +38,27 @@ export function ShortcutsDialog() {
       setRecording(null);
       setHeld('');
     };
+    // Mouse side buttons can be recorded too.
+    const onMouse = (e: MouseEvent) => {
+      const combo = comboOfMouse(e);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type !== 'mousedown') return;
+      const r = bindKey(keys, recording, combo);
+      setState({ keys: r.keys });
+      if (r.from) toast(`${prettyCombo(combo)} ab "${label(recording)}" ka hai ("${label(r.from)}" se hataya)`);
+      setRecording(null);
+      setHeld('');
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onMouse, true);
+    window.addEventListener('mouseup', onMouse, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', onMouse, true);
+      window.removeEventListener('mouseup', onMouse, true);
+    };
   }, [recording, keys]);
 
   const rows = useMemo(() => {
@@ -77,11 +98,35 @@ export function ShortcutsDialog() {
             Apne badlaav hatao{changed ? ` (${changed})` : ''}
           </button>
         </div>
-        <p className="hint">
-          Kisi bhi kaam ke aage <b>+</b> dabao, phir naya key dabao (Esc = cancel). Ek key ek hi kaam ki hoti hai: pehle kahin aur lagi ho to wahan se hat jaati hai.
+        <div className="sc-top">
+          <div className="seg" role="group" aria-label="View">
+            <button aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
+            <button aria-pressed={view === 'map'} onClick={() => setView('map')}>Keyboard map</button>
+          </div>
+          <span style={{ flex: 1 }} />
+          <button
+            className="btn small"
+            onClick={async () => {
+              try {
+                const raw = await openTextFile('tfskeys', 'TFS shortcuts');
+                if (raw == null) return;
+                setState({ keys: parseKeysFile(raw) });
+                toast('Shortcuts import ho gaye');
+              } catch (e) {
+                toast(String((e as Error).message ?? e));
+              }
+            }}
+          >
+            Import .tfskeys
+          </button>
+          <button className="btn small" onClick={() => void saveTextFile('tfs-shortcuts.tfskeys', keysFile(keys))}>Export</button>
+        </div>
+        {view === 'map' && <KeyboardMap keys={keys} map={map} />}
+        <p className="hint" hidden={view !== 'list'}>
+          Kisi bhi kaam ke aage <b>+</b> dabao, phir naya key ya mouse ka side button dabao (Esc = cancel). Ek key ek hi kaam ki hoti hai: pehle kahin aur lagi ho to wahan se hat jaati hai.
           Badlaav is computer pe save rehte hain.
         </p>
-        <div className="sc-list">
+        <div className="sc-list" hidden={view !== 'list'}>
           {GROUPS.map((g) => {
             const items = rows.filter((a) => a.group === g);
             if (!items.length) return null;
@@ -133,4 +178,65 @@ export function useKeyHint() {
   const keys = useStore((s) => s.keys);
   const map = effectiveMap(keys);
   return (text: string, action: Action) => (map[action].length ? `${text} (${prettyCombo(map[action][0])})` : text);
+}
+
+const MODS = ['', 'Ctrl', 'Shift', 'Alt', 'Ctrl+Shift'];
+
+/** Keyboard picture: which key does what (with Ctrl / Shift / Alt), click a key to change it. Mouse side buttons below. */
+function KeyboardMap({ keys, map }: { keys: KeySettings; map: KeyMap }) {
+  const [mod, setMod] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
+  const combo = (k: string) => (mod ? `${mod}+${k}` : k);
+  const short = (a: Action) => label(a).split(' (')[0];
+  const cell = (k: string, text: string, w: number, i: number) => {
+    const c = k ? combo(k) : '';
+    const a = c ? actionForCombo(c, map) : null;
+    const isMod = !k && mod.split('+').includes(text);
+    return (
+      <button
+        key={i}
+        className={`kb-key${a ? ' bound' : ''}${picked === c && c ? ' picked' : ''}${isMod ? ' mod' : ''}`}
+        style={{ flex: w }}
+        disabled={!k}
+        title={a ? `${prettyCombo(c)}: ${label(a)}` : k ? prettyCombo(c) : undefined}
+        onClick={() => setPicked(c)}
+      >
+        <span className="kb-cap">{text}</span>
+        {a && <span className="kb-act">{short(a)}</span>}
+      </button>
+    );
+  };
+  const current = picked ? actionForCombo(picked, map) : null;
+  return (
+    <div className="kb">
+      <div className="seg" role="group" aria-label="Modifier">
+        {MODS.map((m) => <button key={m || 'none'} aria-pressed={mod === m} onClick={() => { setMod(m); setPicked(null); }}>{m || 'Sirf key'}</button>)}
+      </div>
+      {KEYBOARD.map((row, r) => <div key={r} className="kb-row">{row.map(([k, text, w], i) => cell(k, text, w, i))}</div>)}
+      <div className="kb-row mouse">
+        {cell('Mouse4', 'Mouse Back (side)', 3, 0)}
+        {cell('Mouse5', 'Mouse Forward (side)', 3, 1)}
+      </div>
+      {picked && (
+        <div className="kb-edit">
+          <span className="kbd">{prettyCombo(picked)}</span>
+          <select
+            value={current ?? ''}
+            aria-label={`${prettyCombo(picked)}: kaam`}
+            onChange={(e) => {
+              const a = e.target.value as Action | '';
+              let k = keys;
+              if (current) k = unbindKey(k, current, picked);
+              if (a) k = bindKey(k, a, picked).keys;
+              setState({ keys: k });
+            }}
+          >
+            <option value="">Koi kaam nahi</option>
+            {ACTIONS.map((a) => <option key={a.id} value={a.id}>{a.group}: {a.label}</option>)}
+          </select>
+        </div>
+      )}
+      <p className="hint" style={{ margin: 0 }}>Upar Ctrl / Shift / Alt chuno, phir key pe click karke kaam badlo. Peele keys pe kaam laga hai.</p>
+    </div>
+  );
 }

@@ -57,3 +57,22 @@ describe('keymap', () => {
     expect(prettyCombo('Shift+ArrowLeft')).toBe('Shift + ←');
   });
 });
+
+describe('mouse buttons and shortcut files', () => {
+  it('maps the side buttons with modifiers', async () => {
+    const { comboOfMouse, actionForCombo, bindKey, effectiveMap, DEFAULT_KEYS, prettyCombo } = await import('./keymap');
+    expect(comboOfMouse({ button: 3, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false })).toBe('Mouse4');
+    expect(comboOfMouse({ button: 4, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false })).toBe('Ctrl+Mouse5');
+    expect(comboOfMouse({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false })).toBeNull();
+    const k = bindKey(DEFAULT_KEYS, 'undo', 'Mouse4').keys;
+    expect(actionForCombo('Mouse4', effectiveMap(k))).toBe('undo');
+    expect(prettyCombo('Ctrl+Mouse5')).toBe('Ctrl + Mouse Forward');
+  });
+  it('exports and imports .tfskeys, dropping unknown actions', async () => {
+    const { keysFile, parseKeysFile } = await import('./keymap');
+    const k = { preset: 'premiere' as const, custom: { split: ['Ctrl+K', 'Mouse5'] } };
+    expect(parseKeysFile(keysFile(k))).toEqual(k);
+    expect(parseKeysFile('{"kind":"tfs-keys","preset":"zzz","custom":{"nope":["A"],"undo":["Ctrl+Z",5]}}')).toEqual({ preset: 'tfs', custom: { undo: ['Ctrl+Z'] } });
+    expect(() => parseKeysFile('{}')).toThrow();
+  });
+});

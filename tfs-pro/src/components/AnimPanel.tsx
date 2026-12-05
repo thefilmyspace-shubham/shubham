@@ -3,6 +3,7 @@ import { Clip, ClipAnim } from '../model/types';
 import { DEFAULT_ANIM_D, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, setAnim } from '../model/animations';
 import { clipDuration, clipEnd } from '../model/timeline';
 import { seek } from '../actions';
+import { TextFxPanel } from './TextFxPanel';
 
 const SLOTS: { slot: keyof ClipAnim; label: string; list: { id: string; name: string }[]; max: number }[] = [
   { slot: 'in', label: 'In (aate waqt)', list: IN_ANIMS, max: 3 },
@@ -30,6 +31,13 @@ export function AnimPanel({ clip }: { clip: Clip }) {
   };
   return (
     <div className="anim-panel">
+      {clip.text && (
+        <>
+          <TextFxPanel clip={clip} />
+          <hr />
+          <b>Poore text ka animation</b>
+        </>
+      )}
       {SLOTS.map(({ slot, label, list, max }) => {
         const cur = clip.anim?.[slot];
         return (

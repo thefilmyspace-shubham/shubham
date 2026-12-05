@@ -240,6 +240,56 @@ export function comboOf(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'met
   return parts.join('+');
 }
 
+/** Mouse side buttons (back / forward) as combos: "Mouse4", "Ctrl+Mouse5". Other buttons are left alone. */
+export function comboOfMouse(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>): string | null {
+  const name = e.button === 3 ? 'Mouse4' : e.button === 4 ? 'Mouse5' : null;
+  if (!name) return null;
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+  if (e.shiftKey) parts.push('Shift');
+  if (e.altKey) parts.push('Alt');
+  return [...parts, name].join('+');
+}
+
+export function actionForCombo(combo: string, map: KeyMap): Action | null {
+  for (const [action, combos] of Object.entries(map) as [Action, string[]][]) if (combos.includes(combo)) return action;
+  return null;
+}
+
+/** Keyboard picture for the shortcut map: [key name as in combos, label, width in key units]. */
+export const KEYBOARD: [string, string, number][][] = [
+  [['Escape', 'Esc', 1.5], ...['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'].map((k): [string, string, number] => [k, k, 1]), ['Delete', 'Del', 1.5]],
+  [...'`1234567890-='.split('').map((k): [string, string, number] => [k, k, 1]), ['Backspace', '⌫', 2]],
+  [['Tab', 'Tab', 1.5], ...'QWERTYUIOP[]'.split('').map((k): [string, string, number] => [k, k, 1]), ['\\', '\\', 1.5]],
+  [['CapsLock', 'Caps', 1.75], ...("ASDFGHJKL;'").split('').map((k): [string, string, number] => [k, k, 1]), ['Enter', 'Enter', 2.25]],
+  [['', 'Shift', 2.25], ...'ZXCVBNM,./'.split('').map((k): [string, string, number] => [k, k, 1]), ['ArrowUp', '↑', 1], ['', 'Shift', 1.75]],
+  [['', 'Ctrl', 1.5], ['', 'Alt', 1.5], ['Space', 'Space', 6], ['Home', 'Home', 1], ['End', 'End', 1], ['ArrowLeft', '←', 1], ['ArrowDown', '↓', 1], ['ArrowRight', '→', 1]],
+];
+
+/** Shortcuts as a file to share with the team (.tfskeys). */
+export function keysFile(k: KeySettings): string {
+  return JSON.stringify({ kind: 'tfs-keys', version: 1, preset: k.preset, custom: k.custom }, null, 2);
+}
+
+export function parseKeysFile(json: string): KeySettings {
+  let d: { kind?: unknown; preset?: unknown; custom?: unknown };
+  try {
+    d = JSON.parse(json);
+  } catch {
+    throw new Error('Ye .tfskeys file sahi nahi hai (JSON nahi padh paaye).');
+  }
+  if (d?.kind !== 'tfs-keys') throw new Error('Ye TFS Pro ka shortcuts file nahi hai.');
+  const preset = PRESETS.some((p) => p.id === d.preset) ? (d.preset as PresetId) : 'tfs';
+  const custom: Partial<KeyMap> = {};
+  if (d.custom && typeof d.custom === 'object') {
+    for (const [a, combos] of Object.entries(d.custom as Record<string, unknown>)) {
+      if (!ACTIONS.some((x) => x.id === a) || !Array.isArray(combos)) continue;
+      custom[a as Action] = combos.filter((c): c is string => typeof c === 'string' && c.length > 0 && c.length < 40);
+    }
+  }
+  return { preset, custom };
+}
+
 /** True while only modifier keys are down (nothing to bind yet). */
 export const onlyModifiers = (combo: string) => !combo || ['Ctrl', 'Shift', 'Alt'].includes(combo.split('+').pop()!);
 
@@ -255,6 +305,7 @@ export function actionFor(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'm
 export function prettyCombo(combo: string): string {
   const names: Record<string, string> = {
     ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', Delete: 'Del', Backspace: '⌫',
+    Mouse4: 'Mouse Back', Mouse5: 'Mouse Forward',
   };
   const parts = combo.endsWith('++') ? [...combo.slice(0, -2).split('+'), '+'] : combo.split('+');
   return parts.map((p) => names[p] ?? p).join(' + ');

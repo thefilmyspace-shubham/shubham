@@ -539,6 +539,27 @@ export async function saveTextFile(name: string, contents: string): Promise<bool
   return true;
 }
 
+/** Open a text file of one kind (.tfspreset, .tfskeys …) and return its contents, or null. */
+export async function openTextFile(ext: string, label: string): Promise<string | null> {
+  if (isDesktop) {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const path = await open({ filters: [{ name: label, extensions: [ext] }] });
+    if (!path || Array.isArray(path)) return null;
+    const { invoke } = await core();
+    return invoke<string>('read_text', { path });
+  }
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = `.${ext},application/json`;
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      resolve(file ? await file.text() : null);
+    };
+    input.click();
+  });
+}
+
 export async function openProjectFile(): Promise<{ project: Project; path: string | null } | null> {
   if (isDesktop) {
     const { open } = await import('@tauri-apps/plugin-dialog');
