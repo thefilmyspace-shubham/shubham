@@ -153,7 +153,7 @@ export function Timeline() {
     let sel = s.selection;
     if (e.shiftKey || e.ctrlKey || e.metaKey) sel = sel.includes(c.id) ? sel.filter((x) => x !== c.id) : [...sel, c.id];
     else if (!sel.includes(c.id) || sel.length > 1) sel = [c.id];
-    setState({ selection: sel, playing: false });
+    setState({ selection: sel, playing: false, mediaSelection: [] });
     if (track?.locked) return;
     drag.current = { kind, id: c.id, x0: e.clientX, y0: e.clientY, orig: c, before: s.project, started: false };
   };

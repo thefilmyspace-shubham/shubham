@@ -53,6 +53,10 @@ export interface State {
   library: Library;
   libraryReady: boolean;
   homeView: View;
+  /** Media panel: the folder open, selected cards ("m:<id>" media, "b:<path>" folder), delete waiting for a yes. */
+  mediaBin: string;
+  mediaSelection: string[];
+  mediaConfirm: { ids: string[]; bins: string[]; media: number; clips: number } | null;
 }
 
 export interface MediaCache {
@@ -101,6 +105,9 @@ let state: State = {
   library: emptyLibrary(),
   libraryReady: false,
   homeView: { kind: 'all' },
+  mediaBin: '',
+  mediaSelection: [],
+  mediaConfirm: null,
 };
 
 function loadKeys(): KeySettings {
@@ -189,7 +196,10 @@ export function redo() {
 }
 
 export function loadProject(project: Project, filePath: string | null) {
-  setState({ project, past: [], future: [], selection: [], playhead: 0, playing: false, filePath, dirty: false, lastSaved: Date.now() });
+  setState({
+    project, past: [], future: [], selection: [], playhead: 0, playing: false, filePath, dirty: false, lastSaved: Date.now(),
+    mediaBin: '', mediaSelection: [], mediaConfirm: null,
+  });
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

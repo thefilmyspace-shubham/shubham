@@ -1,6 +1,7 @@
 // Everything that differs between the desktop app (Tauri) and the browser preview lives here.
 import { MediaItem, MediaKind, Project, uid } from '../model/types';
 import { Library, parseLibrary } from '../model/library';
+import { binForPath, binForRelative } from '../model/bins';
 import type { FfmpegJob } from '../model/export';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -201,6 +202,8 @@ export async function importPaths(paths: string[], progress?: ImportProgress): P
   const items = await pool(files, 8, async (path) => {
     const item = await importPath(path);
     progress?.(++done, files.length);
+    // A picked folder stays a folder in the Media panel.
+    if (item) item.bin = binForPath(path, paths) || undefined;
     return item;
   });
   return items.filter((x): x is MediaItem => x !== null);
@@ -230,6 +233,8 @@ export async function importFiles(files: File[], progress?: ImportProgress): Pro
     const url = URL.createObjectURL(file);
     const path = (file as File & { path?: string }).path ?? '';
     const item = makeItem(file.name, path, url, kind, await probeElement(url, kind));
+    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+    if (rel) item.bin = binForRelative(rel) || undefined;
     progress?.(++done, media.length);
     return item;
   });

@@ -9,6 +9,9 @@ import { canTransition, DEFAULT_TRANSITION, maxTransition, previousClip, TRANSIT
 import { Action } from './lib/keymap';
 import { fileUrl, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
+import {
+  addBin, allBins, binName, childBins, deleteMedia, deletePlan, freeBinName, inBin, joinBin, moveBin, mediaIn, moveMediaTo, parentBin,
+} from './model/bins';
 import { adoptProject, currentClient, newProjectHere, persistProject, tally } from './home';
 
 const settings = () => getState().settings;
@@ -27,9 +30,85 @@ export function togglePlay() {
 
 export function addMediaItems(items: MediaItem[]) {
   if (!items.length) return;
-  commit((p) => ({ ...p, media: [...p.media, ...items] }));
+  // Imports land in the folder open in the Media panel; picked folders stay folders inside it.
+  const base = getState().mediaBin;
+  const placed = items.map((m) => ({ ...m, bin: joinBin(base, m.bin ?? '') || undefined }));
+  commit((p) => ({ ...p, media: [...p.media, ...placed] }));
   const heavy = items.filter((m) => m.needsProxy).length;
-  toast(`${items.length} file import hui` + (heavy ? ` · ${heavy} ka preview proxy ban raha hai` : ''));
+  const folders = new Set(items.filter((m) => m.bin).map((m) => m.bin!.split('/')[0]));
+  const where = folders.size ? ` · folder: ${[...folders].slice(0, 2).join(', ')}${folders.size > 2 ? '…' : ''}` : '';
+  toast(`${items.length} file import hui${where}` + (heavy ? ` · ${heavy} ka preview proxy ban raha hai` : ''));
+}
+
+// Media panel folders and selection.
+
+export const openBin = (bin: string) => setState({ mediaBin: bin, mediaSelection: [] });
+
+/** Click = only this, Ctrl = add/remove, Shift = range (in the order shown). */
+export function selectMediaCard(key: string, mode: 'only' | 'toggle' | 'range', order: string[]) {
+  const sel = getState().mediaSelection;
+  let next: string[];
+  if (mode === 'toggle') next = sel.includes(key) ? sel.filter((k) => k !== key) : [...sel, key];
+  else if (mode === 'range' && sel.length) {
+    const a = order.indexOf(sel[sel.length - 1]);
+    const b = order.indexOf(key);
+    next = a < 0 || b < 0 ? [key] : [...new Set([...sel, ...order.slice(Math.min(a, b), Math.max(a, b) + 1)])];
+  } else next = [key];
+  setState({ mediaSelection: next, selection: [] });
+}
+
+const split2 = (keys: string[]) => ({
+  ids: keys.filter((k) => k.startsWith('m:')).map((k) => k.slice(2)),
+  bins: keys.filter((k) => k.startsWith('b:')).map((k) => k.slice(2)),
+});
+
+/** Delete key / button: ask first if any of it is on the timeline. */
+export function askDeleteMedia(keys = getState().mediaSelection) {
+  const { ids, bins } = split2(keys);
+  if (!ids.length && !bins.length) return;
+  const plan = deletePlan(getState().project, ids, bins);
+  if (plan.clips.length) setState({ mediaConfirm: { ids, bins, media: plan.media.length, clips: plan.clips.length } });
+  else confirmDeleteMedia(ids, bins);
+}
+
+export function confirmDeleteMedia(ids: string[], bins: string[]) {
+  const plan = deletePlan(getState().project, ids, bins);
+  commit((p) => deleteMedia(p, ids, bins), { mediaSelection: [], mediaConfirm: null, selection: [] });
+  const what = [plan.media.length ? `${plan.media.length} media` : '', bins.length ? `${bins.length} folder` : ''].filter(Boolean).join(' + ');
+  toast(`${what} hataya${plan.clips.length ? ` (${plan.clips.length} clip timeline se bhi)` : ''} · Ctrl+Z se wapas`);
+}
+
+export function newMediaFolder(): string {
+  const s = getState();
+  const bin = joinBin(s.mediaBin, freeBinName(s.project, s.mediaBin));
+  commit((p) => addBin(p, bin));
+  return bin;
+}
+
+export function renameMediaFolder(bin: string, name: string) {
+  const clean = name.replace(/[\\/]/g, '-').trim();
+  if (!clean || clean === binName(bin)) return;
+  const to = joinBin(parentBin(bin), clean);
+  if (allBins(getState().project).includes(to)) return toast(`"${clean}" naam ka folder pehle se hai`);
+  commit((p) => moveBin(p, bin, to), { mediaSelection: [] });
+}
+
+/** Drop media cards (and folders) onto a folder. */
+export function moveMediaKeys(keys: string[], bin: string) {
+  const { ids, bins } = split2(keys);
+  commit((p) => {
+    let q = moveMediaTo(p, ids, bin);
+    for (const b of bins) q = moveBin(q, b, joinBin(bin, binName(b)));
+    return q;
+  }, { mediaSelection: [] });
+  toast(`${ids.length + bins.length} item "${bin ? binName(bin) : 'Media'}" mein gaye`);
+}
+
+/** Media behind a set of cards (folders give everything inside them). */
+export function mediaForKeys(keys: string[]): MediaItem[] {
+  const p = getState().project;
+  const { ids, bins } = split2(keys);
+  return p.media.filter((m) => ids.includes(m.id) || bins.some((b) => inBin(m.bin ?? '', b)));
 }
 
 /** Progress for the import bar; updates are throttled to one per animation frame. */
@@ -401,7 +480,7 @@ export function run(action: Action) {
     case 'detachAudio': return detachSelected();
     case 'shortcuts': return setState({ shortcutsOpen: true, playing: false });
     case 'split': return split();
-    case 'delete': return removeSelected();
+    case 'delete': return s.mediaSelection.length ? askDeleteMedia() : removeSelected();
     case 'deleteLeft': return trimSide('left');
     case 'deleteRight': return trimSide('right');
     case 'marker': return addMarker();
@@ -410,8 +489,13 @@ export function run(action: Action) {
     case 'save': return void save();
     case 'export': return setState({ exportOpen: true, playing: false });
     case 'import': return void importMedia();
-    case 'selectAll': return setState({ selection: s.project.clips.map((c) => c.id) });
-    case 'deselect': return setState(s.tool === 'blade' ? { tool: 'select' } : { selection: [] });
+    case 'selectAll':
+      if (s.mediaSelection.length) {
+        const keys = [...childBins(s.project, s.mediaBin).map((b) => `b:${b}`), ...mediaIn(s.project, s.mediaBin).map((m) => `m:${m.id}`)];
+        return setState({ mediaSelection: keys });
+      }
+      return setState({ selection: s.project.clips.map((c) => c.id) });
+    case 'deselect': return setState(s.tool === 'blade' ? { tool: 'select' } : { selection: [], mediaSelection: [], mediaConfirm: null });
     case 'frameBack': return seek(s.playhead - step);
     case 'frameFwd': return seek(s.playhead + step);
     case 'secBack': return seek(s.playhead - 1);

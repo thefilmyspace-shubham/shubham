@@ -20,6 +20,8 @@ export interface MediaItem {
   needsProxy?: boolean;
   /** The webview can play the original (8-bit H.264) while its proxy is being made. */
   playable?: boolean;
+  /** Media panel folder, like "Kedarnath/Day 1". Empty = top level. */
+  bin?: string;
 }
 
 export type TrackKind = 'video' | 'audio' | 'text';
@@ -110,6 +112,8 @@ export interface Project {
   tracks: Track[];
   clips: Clip[];
   markers: Marker[];
+  /** Media panel folders the user made (folders with media in them are known from the media). */
+  bins?: string[];
   updatedAt: number;
 }
 
