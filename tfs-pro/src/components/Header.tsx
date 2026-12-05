@@ -60,8 +60,8 @@ export function Header() {
       </div>
       <button className="btn small" onClick={() => setState({ layout: 'auto', sizes: { ...DEFAULT_SIZES } })}>Reset</button>
       <div className="seg" role="group" aria-label="Workspace">
-        <button aria-pressed={page === 'edit'} onClick={() => setState({ page: 'edit', gradeBypass: false })}>Edit</button>
-        <button aria-pressed={page === 'color'} title="Exposure, white balance, contrast, LUT (D-Log M)" onClick={() => setState({ page: 'color' })}>Color</button>
+        <button aria-pressed={page === 'edit'} onClick={() => setState({ page: 'edit', gradeBypass: false, gradeSplit: false, colorPick: false, qualView: false })}>Edit</button>
+        <button aria-pressed={page === 'color'} title="DaVinci jaisa grading: wheels, curves, HSL qualifier, nodes, scopes, Color Match" onClick={() => setState({ page: 'color', gradeBypass: false })}>Color</button>
       </div>
       <button className="btn primary" onClick={() => setState({ exportOpen: true, playing: false })}>Export</button>
     </header>

@@ -16,6 +16,7 @@ import { useLut } from '../lib/luts';
 import { GradeCanvas } from './GradeCanvas';
 import { maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
+import { pixelAt } from '../lib/frames';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
 export function cssColor(c: string): string {
@@ -85,7 +86,14 @@ function VisualClip({ c, m, project, selected, sound }: {
   // Colour grade: adjustments + the user's LUT baked into one LUT (the export uses the same one).
   const userLut = useLut(c.color?.lut?.path);
   const bypass = useStore((s) => s.gradeBypass);
-  const lut = useMemo(() => (!bypass && isGraded(c.color) ? bakeGrade(c.color!, userLut.lut) : undefined), [c.color, userLut.lut, bypass]);
+  const colorPage = useStore((s) => s.page === 'color');
+  const split = useStore((s) => colorPage && selected && s.gradeSplit);
+  // Color page: the qualifier's selection in colour, the rest grey.
+  const highlight = useStore((s) => (colorPage && selected && s.qualView ? s.colorNode : 0));
+  const lut = useMemo(
+    () => (!bypass && c.color && (isGraded(c.color) || highlight) ? bakeGrade(c.color, userLut.lut, undefined, { highlight }) : undefined),
+    [c.color, userLut.lut, bypass, highlight],
+  );
   const [gradeFailed, setGradeFailed] = useState(false);
   const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
@@ -157,7 +165,8 @@ function VisualClip({ c, m, project, selected, sound }: {
       ) : (
         <video key={url} ref={ref} src={url} preload="auto" playsInline crossOrigin="anonymous" />
       )}
-      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut!} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
+      {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
+      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut!} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
   );
 }
@@ -272,6 +281,22 @@ export function Preview({ vertical }: { vertical: boolean }) {
   const fps = useStore((s) => s.project.fps);
   const axis = useStore((s) => s.settings.previewAxis);
   const [aw, ah] = aspect.split(':').map(Number);
+  const pick = useStore((s) => s.page === 'color' && s.colorPick);
+
+  /** Color page picker: the colour under the click, from the selected clip's own picture. */
+  const pickColor = (e: React.PointerEvent) => {
+    const id = getState().selection[0];
+    const layer = id ? stage.current?.querySelector<HTMLElement>(`[data-clip="${CSS.escape(id)}"]`) : null;
+    const el = layer?.querySelector<HTMLVideoElement | HTMLImageElement>('video, img');
+    if (!layer || !el) return;
+    const r = layer.getBoundingClientRect();
+    let fx = (e.clientX - r.left) / r.width;
+    const fy = (e.clientY - r.top) / r.height;
+    if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return;
+    if (layer.style.transform.includes('scaleX(-1)')) fx = 1 - fx;
+    const rgb = pixelAt(el, fx, fy);
+    if (rgb) window.dispatchEvent(new CustomEvent('tfs-color-pick', { detail: { clip: id, rgb } }));
+  };
 
   return (
     <main className="preview" aria-label="Preview" style={{ gridArea: 'preview', borderLeft: vertical ? '1px solid var(--line)' : 0 }}>
@@ -290,6 +315,7 @@ export function Preview({ vertical }: { vertical: boolean }) {
             </>
           )}
           {duration === 0 && <div className="offline">Media import karo aur timeline pe daalo</div>}
+          {pick && <div className="pick-overlay" title="Jis rang ko badalna hai us pe click karo" onPointerDown={pickColor} />}
         </div>
       </div>
       <div className="transport">

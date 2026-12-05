@@ -6,13 +6,14 @@ in vec2 p; out vec2 uv;
 void main() { uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler3D;
-uniform sampler2D img; uniform sampler3D lut; uniform float n;
+uniform sampler2D img; uniform sampler3D lut; uniform float n; uniform float split;
 in vec2 uv; out vec4 o;
 void main() {
   vec4 c = texture(img, uv);
   // Sample at texel centres so 0 and 1 hit the first and last LUT entries (like FFmpeg's lut3d).
   vec3 q = (clamp(c.rgb, 0.0, 1.0) * (n - 1.0) + 0.5) / n;
-  o = vec4(texture(lut, q).rgb, c.a);
+  // Before / after split: the left part shows the picture as shot.
+  o = uv.x < split ? c : vec4(texture(lut, q).rgb, c.a);
 }`;
 
 /**
@@ -20,13 +21,15 @@ void main() {
  * in the page, hidden, so playback and seeking work as before). Calls onFail when the GPU
  * path is not available; the caller then shows the plain element.
  */
-export function GradeCanvas({ source, lut, onFail }: {
+export function GradeCanvas({ source, lut, split = -1, onFail }: {
   source: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
   lut: Lut;
+  /** 0..1: left of it shows the ungraded picture. -1 = off. */
+  split?: number;
   onFail: (why: string) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const gl = useRef<{ ctx: WebGL2RenderingContext; lutTex: WebGLTexture; nLoc: WebGLUniformLocation | null } | null>(null);
+  const gl = useRef<{ ctx: WebGL2RenderingContext; lutTex: WebGLTexture; nLoc: WebGLUniformLocation | null; splitLoc: WebGLUniformLocation | null } | null>(null);
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
@@ -66,7 +69,7 @@ export function GradeCanvas({ source, lut, onFail }: {
         ctx.texParameteri(ctx.TEXTURE_3D, k, v);
       ctx.uniform1i(ctx.getUniformLocation(prog, 'img'), 0);
       ctx.uniform1i(ctx.getUniformLocation(prog, 'lut'), 1);
-      gl.current = { ctx, lutTex, nLoc: ctx.getUniformLocation(prog, 'n') };
+      gl.current = { ctx, lutTex, nLoc: ctx.getUniformLocation(prog, 'n'), splitLoc: ctx.getUniformLocation(prog, 'split') };
     } catch (e) {
       failRef.current(String(e));
     }
@@ -86,6 +89,7 @@ export function GradeCanvas({ source, lut, onFail }: {
     ctx.pixelStorei(ctx.UNPACK_ALIGNMENT, 1);
     ctx.texImage3D(ctx.TEXTURE_3D, 0, ctx.RGB16F, lut.size, lut.size, lut.size, 0, ctx.RGB, ctx.FLOAT, lut.data);
     ctx.uniform1f(g.nLoc, lut.size);
+    ctx.uniform1f(g.splitLoc, split);
     draw();
   });
 

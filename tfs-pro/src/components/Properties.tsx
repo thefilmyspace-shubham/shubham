@@ -175,9 +175,7 @@ export function Properties() {
         ? [['audio', 'Audio'], ['speed', 'Speed']]
         : [['basic', 'Basic'], ['color', 'Color'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track']]
     : [];
-  const page = useStore((s) => s.page);
-  // The Color workspace always shows the Color tab of a picture clip.
-  const active = page === 'color' && tabs.some(([id]) => id === 'color') ? 'color' : tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
+  const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
   /** Change a property at the playhead (adds or moves a keyframe when the property is animated). */
   const setProp = (prop: KfProp, v: number, final: boolean) =>
@@ -217,7 +215,7 @@ export function Properties() {
     body = (
       <>
         <h2>{selection.length > 1 ? `${selection.length} clips selected` : 'Project'}</h2>
-        <p className="hint">{page === 'color' ? 'Color: timeline pe ek video ya photo clip select karo.' : 'Clip select karo uski settings dekhne ke liye.'}</p>
+        <p className="hint">Clip select karo uski settings dekhne ke liye.</p>
         <label className="field">
           <span className="field-row">Frame rate</span>
           <select value={project.fps} onChange={(e) => commit((p) => ({ ...p, fps: Number(e.target.value) }))}>
@@ -238,7 +236,7 @@ export function Properties() {
         <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h2>
         <div className="tabs" role="tablist">
           {tabs.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={active === id} onClick={() => { setTab(id); if (page === 'color' || id === 'color') setState({ page: id === 'color' ? 'color' : 'edit', gradeBypass: false }); }}>{label}</button>
+            <button key={id} role="tab" aria-selected={active === id} onClick={() => { setTab(id); if (id !== 'color') setState({ gradeBypass: false }); }}>{label}</button>
           ))}
         </div>
         {active === 'text' && clip.text && (

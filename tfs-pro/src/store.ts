@@ -47,6 +47,14 @@ export interface State {
   page: 'edit' | 'color';
   /** Color page: show the picture without its grade (before / after). */
   gradeBypass: boolean;
+  /** Color page: left half before, right half after. */
+  gradeSplit: boolean;
+  /** Color page: the node being edited (1 = first). */
+  colorNode: number;
+  /** Color page: clicking the preview picks a colour for the qualifier. */
+  colorPick: boolean;
+  /** Color page: show the qualifier's selection (the rest grey). */
+  qualView: boolean;
   /** Timeline tool: select (move / trim) or blade (click a clip to cut it there). */
   tool: 'select' | 'blade';
   /** Keyboard shortcut preset and the user's changes. Saved on this computer. */
@@ -110,6 +118,10 @@ let state: State = {
   transitionFocus: 0,
   page: 'edit',
   gradeBypass: false,
+  gradeSplit: false,
+  colorNode: 1,
+  colorPick: false,
+  qualView: false,
   tool: 'select',
   keys: loadKeys(),
   shortcutsOpen: false,

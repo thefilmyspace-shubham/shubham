@@ -14,6 +14,7 @@ import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from '.
 import { importFiles, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { initLibrary, persistProject } from './home';
 import { Home } from './components/Home';
+import { ColorPage } from './components/color/ColorPage';
 import { listenProxyProgress, processMedia } from './lib/media';
 
 /** CapCut-style: portrait projects put the preview in a tall right column. */
@@ -130,6 +131,7 @@ export default function App() {
   useDesktopDrop();
   useMediaWorker();
   const screen = useStore((s) => s.screen);
+  const page = useStore((s) => s.page);
 
   if (screen === 'home')
     return (
@@ -152,6 +154,7 @@ export default function App() {
       }}
     >
       <Header />
+      {page === 'color' ? <ColorPage /> : (
       <div className="workspace" style={style}>
         <ToolRail />
         <div style={{ gridArea: 'panel', position: 'relative', minWidth: 0, minHeight: 0, display: 'flex' }}>
@@ -162,6 +165,7 @@ export default function App() {
         <Properties />
         <Timeline />
       </div>
+      )}
       {exportOpen && <ExportDialog />}
       {shortcutsOpen && <ShortcutsDialog />}
       {keysOpen && <KeysDialog />}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { commit, setState, toast, useStore } from '../store';
 import { Clip, ColorGrade, Project } from '../model/types';
-import { isGraded, LOOKS, NEUTRAL } from '../model/color';
+import { isGraded, keepGrade, LOOKS, NEUTRAL, Sliders } from '../model/color';
 import { forgetLut, lutLibrary, pickLut, useLut } from '../lib/luts';
 import { liveEdit, Slider } from './Properties';
 
-type Key = Exclude<keyof ColorGrade, 'lut'>;
-const SLIDERS: { key: Key; label: string; min: number; max: number; scale: number; unit: string; step: number }[] = [
+type Key = keyof Sliders;
+export const SLIDERS: { key: Key; label: string; min: number; max: number; scale: number; unit: string; step: number }[] = [
   { key: 'exposure', label: 'Exposure', min: -2, max: 2, scale: 1, unit: 'stop', step: 0.05 },
   { key: 'temperature', label: 'Temperature (garam / thanda)', min: -100, max: 100, scale: 100, unit: '', step: 1 },
   { key: 'tint', label: 'Tint (hara / gulabi)', min: -100, max: 100, scale: 100, unit: '', step: 1 },
@@ -19,13 +19,14 @@ const SLIDERS: { key: Key; label: string; min: number; max: number; scale: numbe
 
 const withGrade = (p: Project, ids: string[], g: ColorGrade | undefined): Project => ({
   ...p,
-  clips: p.clips.map((c) => (ids.includes(c.id) ? { ...c, color: g && isGraded(g) ? g : undefined } : c)),
+  clips: p.clips.map((c) => (ids.includes(c.id) ? { ...c, color: keepGrade(g) ? g : undefined } : c)),
 });
 
 /** Color page for one picture clip: looks, sliders, LUT, before / after, copy to other clips. */
 export function ColorPanel({ clip }: { clip: Clip }) {
   const project = useStore((s) => s.project);
   const bypass = useStore((s) => s.gradeBypass);
+  const page = useStore((s) => s.page);
   const [lib, setLib] = useState(lutLibrary);
   const g: ColorGrade = { ...NEUTRAL, ...clip.color };
   const lutState = useLut(g.lut?.path);
@@ -54,6 +55,11 @@ export function ColorPanel({ clip }: { clip: Clip }) {
 
   return (
     <div className="color-panel">
+      {page === 'edit' && (
+        <button className="btn small primary" title="Wheels, curves, HSL qualifier, nodes, scopes, Color Match" onClick={() => setState({ page: 'color', gradeBypass: false })}>
+          Poora Color page kholo
+        </button>
+      )}
       <div className="field">
         <span className="field-row">Look (shuruaat)</span>
         <div className="anim-grid" role="group" aria-label="Looks">

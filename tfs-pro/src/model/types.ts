@@ -152,8 +152,46 @@ export interface SpeedCurve {
   pts: { x: number; v: number }[];
 }
 
-/** Colour grade of a clip. Sliders run -1..1 (0 = untouched) except exposure (stops). */
-export interface ColorGrade {
+/** A colour wheel: x, y push the colour (inside the unit disc, Cb / Cr directions), m is the master ring (-1..1). */
+export interface Wheel {
+  x: number;
+  y: number;
+  m: number;
+}
+export interface Wheels {
+  lift: Wheel;
+  gamma: Wheel;
+  gain: Wheel;
+  offset: Wheel;
+}
+/** Curve points [x, y], both 0..1. Hue and Luma-vs-Sat curves: y 0.5 = untouched. */
+export type CurvePts = [number, number][];
+export interface Curves {
+  y?: CurvePts;
+  r?: CurvePts;
+  g?: CurvePts;
+  b?: CurvePts;
+  hueSat?: CurvePts;
+  hueHue?: CurvePts;
+  lumSat?: CurvePts;
+}
+/** HSL qualifier: picks a colour range (hue 0..1 with red at 0) and changes only that. */
+export interface Qualifier {
+  hue: number;
+  /** Half width of the hue range (0..0.5 of the circle). */
+  width: number;
+  sat: [number, number];
+  lum: [number, number];
+  /** Edge softness (0..0.3). */
+  soft: number;
+  invert?: boolean;
+  /** Changes inside the selection. */
+  hueShift: number;
+  satAdj: number;
+  expAdj: number;
+}
+/** One set of corrections: sliders run -1..1 (0 = untouched) except exposure (stops). */
+export interface Correction {
   exposure: number;
   temperature: number;
   tint: number;
@@ -162,8 +200,34 @@ export interface ColorGrade {
   shadows: number;
   saturation: number;
   vibrance: number;
+  wheels?: Wheels;
+  curves?: Curves;
+  qual?: Qualifier;
+}
+/** Colour statistics (Lab mean and spread) used by Color Match. */
+export interface ColorStats {
+  m: [number, number, number];
+  s: [number, number, number];
+}
+export interface ColorMatch {
+  ref: string;
+  from: ColorStats;
+  to: ColorStats;
+  strength: number;
+  skin: boolean;
+}
+/** A serial node after the first one (DaVinci style), each with its own corrections. */
+export interface ColorNode extends Correction {
+  id: string;
+  name: string;
+  off?: boolean;
+}
+/** Colour grade of a clip: node 1 (sliders, wheels, curves, qualifier, LUT, Color Match) and more nodes after it. */
+export interface ColorGrade extends Correction {
   /** A .cube LUT (e.g. DJI D-Log M to Rec.709), applied after exposure and white balance. */
   lut?: { path: string; name: string; amount: number };
+  match?: ColorMatch;
+  nodes?: ColorNode[];
 }
 
 export interface ClipAnim {

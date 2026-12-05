@@ -7,7 +7,7 @@ import { ColorGrade, MediaItem, newProject } from './types';
 import { addMedia } from './timeline';
 import { buildExport, MaskPainter } from './export';
 
-import { gradePixel, Lut, NEUTRAL, parseCube } from './color';
+import { gradePixel, Lut, NEUTRAL, NEUTRAL_WHEELS, newNode, parseCube, qualifierFor } from './color';
 import { CURVE_PRESETS, srcAt } from './speedcurve';
 import { Clip } from './types';
 
@@ -39,6 +39,21 @@ describe.skipIf(!hasFfmpeg)('ffmpeg colour grade', () => {
     const got = await graded(src, grade);
     for (let i = 0; i < 3; i++) expect(Math.abs(got[i] - want[i])).toBeLessThan(0.035);
     expect(got[0]).toBeGreaterThan(src[0] + 0.1);
+  }, 60000);
+  it('Color page grade (wheels, curves, qualifier, node, match) exports like the preview maths', async () => {
+    const grade: ColorGrade = {
+      ...NEUTRAL,
+      wheels: { ...NEUTRAL_WHEELS, gain: { x: -0.3, y: 0.4, m: 0.1 }, lift: { x: 0.2, y: -0.1, m: 0.05 } },
+      curves: { y: [[0, 0], [0.3, 0.25], [0.7, 0.78], [1, 1]], hueSat: [[0.1, 0.8], [0.6, 0.5]] },
+      qual: { ...qualifierFor(0.8, 0.45, 0.2), satAdj: 0.4, hueShift: 0.02, expAdj: 0.2 },
+      match: { ref: 'r', from: { m: [50, 0, 0], s: [20, 10, 10] }, to: { m: [55, 6, 12], s: [22, 12, 14] }, strength: 0.6, skin: true },
+      nodes: [{ ...newNode('Look'), contrast: 0.1, saturation: -0.1 }],
+    };
+    for (const src of [[0.8, 0.45, 0.2], [0.3, 0.5, 0.7]] as [number, number, number][]) {
+      const want = gradePixel(grade, undefined, ...src);
+      const got = await graded(src, grade);
+      for (let i = 0; i < 3; i++) expect(Math.abs(got[i] - want[i])).toBeLessThan(0.04);
+    }
   }, 60000);
   it('applies the user LUT', async () => {
     const inv = parseCube('LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n');
