@@ -4,10 +4,11 @@ import {
   addMedia, addText, clipEnd, deleteClips, deleteSide, FRAME, freezeAt, mainTrack, moveClip, projectDuration, separateAudio, splitAt,
   withLinked,
 } from './model/timeline';
-import { Clip, MediaItem, Project, TransitionType, uid } from './model/types';
+import { Clip, MediaItem, Project, Track, TransitionType, uid } from './model/types';
 import { fmtShort } from './lib/time';
 import { canTransition, maxTransition, previousClip, transitionLength, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
+import { BEAT_PRESETS, BeatPreset, beatsOnTimeline, cutToBeats, Density, punchClip } from './model/beats';
 import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile } from './lib/platform';
 import { resetMedia } from './lib/media';
 import { duckKeyframes, speechRanges, VoiceSource } from './model/ducking';
@@ -494,7 +495,7 @@ const hasSound = (c: Clip) => {
 };
 
 /** The music the Auto Beats / ducking buttons act on: selected, else under the playhead, else the first. */
-function musicClip(): Clip | undefined {
+export function musicClip(): Clip | undefined {
   const s = getState();
   const audio = (c: Clip) => mediaOfClip(c)?.kind === 'audio';
   const under = (c: Clip) => s.playhead >= c.start && s.playhead < clipEnd(c);
@@ -813,4 +814,68 @@ export function run(action: Action) {
     case 'copy': return copy();
     case 'paste': return paste();
   }
+}
+
+/**
+ * Guide Track: a reference video or a song (e.g. the Instagram audio) on its own track, to cut to.
+ * It plays in the preview but never goes into the export. A video guide starts hidden (eye = compare).
+ */
+export async function importGuide() {
+  let items: MediaItem[] = [];
+  try {
+    items = await pickMedia(undefined, kitFolder());
+  } catch (e) {
+    return toast(`Import nahi hua: ${String(e)}`);
+  }
+  const m = items.find((x) => x.kind !== 'image');
+  if (!m) return items.length ? toast('Guide Track ke liye video ya audio file chahiye') : undefined;
+  const media: MediaItem = { ...m, reference: true };
+  const kind = m.kind === 'video' ? 'video' : 'audio';
+  const track: Track = { id: uid('tr'), kind, name: m.kind === 'video' ? 'Reference' : 'Guide', guide: true, locked: false, hidden: m.kind === 'video', muted: false };
+  commit((p) => {
+    const tracks = kind === 'audio' ? [...p.tracks, track] : [track, ...p.tracks];
+    const r = addMedia({ ...p, media: [...p.media, media], tracks }, media, 0, settings(), track.id);
+    return r.project;
+  });
+  toast(m.kind === 'video' ? 'Reference video Guide Track pe: export mein nahi jayega (aankh dabao to upar dikhega)' : 'Guide Track laga: preview mein bajega, export mein mute');
+}
+
+/** Turn a track into a Guide Track (or back). */
+export function toggleGuide(trackId: string) {
+  commit((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, guide: !t.guide || undefined } : t)) }));
+}
+
+/** The beats (timeline times) of the music clip, or a message why there are none. */
+function musicBeats(density: Density): { clip: Clip; times: number[] } | string {
+  const c = musicClip();
+  const m = c && mediaOfClip(c);
+  if (!c || !m) return 'Pehle music timeline pe daalo (ya select karo)';
+  if (!m.beats) return 'Pehle Beats dhundho (music pe Auto Beats)';
+  const times = beatsOnTimeline(c, m.beats, density);
+  return times.length ? { clip: c, times } : 'Is density pe koi beat nahi mili: "Every beat" try karo';
+}
+
+/** Auto cut to beat: every cut on the main track moves onto a beat. */
+export function autoCutToBeat(density: Density) {
+  tally('autoCutBeat');
+  const r = musicBeats(density);
+  if (typeof r === 'string') return toast(r);
+  commit((p) => cutToBeats(p, r.times, settings()));
+  toast('Main track ke saare cuts beat pe aa gaye (Ctrl+Z = wapas)');
+}
+
+/** Beat preset on the selected picture clips (or every main-track clip): a hit on each beat. */
+export function beatPreset(preset: BeatPreset, density: Density) {
+  tally('beatPreset');
+  const r = musicBeats(density);
+  if (typeof r === 'string') return toast(r);
+  const s = getState();
+  const isPicture = (c: Clip) => !!c.mediaId && mediaOfClip(c)?.kind !== 'audio' && !c.disabled;
+  const sel = s.project.clips.filter((c) => s.selection.includes(c.id) && isPicture(c));
+  const main = mainTrack(s.project);
+  const targets = sel.length ? sel : s.project.clips.filter((c) => c.trackId === main.id && isPicture(c));
+  if (!targets.length) return toast('Koi video clip nahi mili');
+  const ids = new Set(targets.map((c) => c.id));
+  commit((p) => ({ ...p, clips: p.clips.map((c) => (ids.has(c.id) ? punchClip(c, r.times, preset) : c)) }));
+  toast(`${BEAT_PRESETS.find(([id]) => id === preset)![1]}: ${targets.length} clip${targets.length > 1 ? 's' : ''} pe har beat pe`);
 }

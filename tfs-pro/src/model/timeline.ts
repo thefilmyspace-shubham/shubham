@@ -24,6 +24,12 @@ export function projectDuration(p: Project): number {
   return p.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
 }
 
+/** Length of the export: Guide Tracks (a long reference song) do not make the video longer. */
+export function exportDuration(p: Project): number {
+  const guide = new Set(p.tracks.filter((t) => t.guide).map((t) => t.id));
+  return p.clips.reduce((m, c) => (guide.has(c.trackId) || c.disabled ? m : Math.max(m, clipEnd(c))), 0);
+}
+
 export const trackOf = (p: Project, id: string) => p.tracks.find((t) => t.id === id);
 export const mainTrack = (p: Project) => p.tracks.find((t) => t.main) as Track;
 

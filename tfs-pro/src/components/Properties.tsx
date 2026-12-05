@@ -226,6 +226,15 @@ export function Properties() {
         <div className="field-row"><span>Clips</span><span className="val">{project.clips.length}</span></div>
         <div className="field-row"><span>Markers</span><span className="val">{project.markers.length}</span></div>
         <div className="field-row"><span>Media</span><span className="val">{project.media.length}</span></div>
+        {project.media.some((m) => m.license) && (
+          <div className="card-box">
+            <b>Licences</b>
+            <p className="hint" style={{ margin: 0 }}>Music, SFX aur stock ka licence note project ke saath save hai (client ya platform pooche to).</p>
+            {project.media.filter((m) => m.license).map((m) => (
+              <div key={m.id} className="license-row"><span className="ellipsis media-name">{m.name}</span><small>{m.license}</small></div>
+            ))}
+          </div>
+        )}
       </>
     );
   } else {

@@ -20,9 +20,11 @@ function placeAudio(items: MediaItem[]) {
 const elHeaders = (): [string, string][] => [['xi-api-key', getKey('elevenlabs')], ['Accept', 'audio/mpeg']];
 
 /** POST to ElevenLabs and bring the MP3 in; errors come back readable. */
-async function elGenerate(req: { url: string; body: unknown }, folder: string, name: string) {
+async function elGenerate(req: { url: string; body: unknown }, folder: string, name: string, license?: string) {
   try {
-    placeAudio(await fetchMedia({ method: 'POST', url: req.url, headers: elHeaders(), body: req.body, folder, name, reuse: false }));
+    const items = await fetchMedia({ method: 'POST', url: req.url, headers: elHeaders(), body: req.body, folder, name, reuse: false });
+    // The licence note stays with the file in the project.
+    placeAudio(license ? items.map((m) => ({ ...m, license })) : items);
     return true;
   } catch (e) {
     const msg = String((e as Error).message ?? e);
@@ -128,7 +130,7 @@ export function AudioGen() {
     if (!approveSpend('elevenlabs', 0, `ElevenLabs se ${what} banayein? Aapke account ke credits lagenge.`, toast)) return;
     setBusy(true);
     const ok = mode === 'music'
-      ? await elGenerate(musicRequest(prompt.trim(), msecs, instrumental), 'Music', genFileName('music', prompt))
+      ? await elGenerate(musicRequest(prompt.trim(), msecs, instrumental), 'Music', genFileName('music', prompt), `ElevenLabs Music · commercial use allowed on paid plans · "${prompt.trim().slice(0, 60)}" · ${new Date().toISOString().slice(0, 10)}`)
       : await elGenerate(sfxRequest(prompt.trim(), secs), 'SFX', genFileName('sfx', prompt));
     setBusy(false);
     if (ok) toast(mode === 'music' ? 'Music Audio track pe juda' : 'SFX Audio track pe juda');

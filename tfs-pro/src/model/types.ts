@@ -25,7 +25,20 @@ export interface MediaItem {
   /** Media panel folder, like "Kedarnath/Day 1". Empty = top level. */
   bin?: string;
   /** Auto Beats: tempo and beat times (source seconds). */
-  beats?: { bpm: number; times: number[] };
+  beats?: Beats;
+  /** Reference only (Guide Track): never exported. */
+  reference?: boolean;
+  /** Licence of generated or bought music / SFX, kept with the project (e.g. "ElevenLabs Music · commercial use"). */
+  license?: string;
+}
+
+export interface Beats {
+  bpm: number;
+  times: number[];
+  /** Per beat, 0..1: how hard the kick hits (Strong). */
+  strength?: number[];
+  /** Per beat, 0..1: how loud that part of the song is (Drop / chorus). */
+  energy?: number[];
 }
 
 export type TrackKind = 'video' | 'audio' | 'text';
@@ -38,6 +51,8 @@ export interface Track {
   main?: boolean;
   /** The Auto Captions track. */
   captions?: boolean;
+  /** Guide Track: a reference video or song for timing. Seen and heard in the preview, never exported. */
+  guide?: boolean;
   locked: boolean;
   hidden: boolean;
   muted: boolean;

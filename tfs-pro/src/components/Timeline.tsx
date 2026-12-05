@@ -1,12 +1,13 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { srcAt, timeAt } from '../model/speedcurve';
 import { commit, endLive, getState, live, redo, setState, undo, useStore } from '../store';
-import { Clip, MediaItem, Project, Track } from '../model/types';
+import { Beats, Clip, MediaItem, Project, Track } from '../model/types';
+import { beatKinds } from '../model/beats';
 import {
   clipDuration, clipEnd, kindFor, moveClip, projectDuration, snap, snapPoints, trimClip, withLinked,
 } from '../model/timeline';
 import {
-  addMarker, addMediaItems, autoBeats, autoDuck, bladeCut, copy, copyAttributes, detachAudio, dropOnTimeline, freezeFrame,
+  addMarker, addMediaItems, autoBeats, toggleGuide, autoDuck, bladeCut, copy, copyAttributes, detachAudio, dropOnTimeline, freezeFrame,
   hasAttributes, mirror, paste, pasteAttributes, removeDuck, removeMarker, removeSelected, rotate90, run, seek, setLinked,
   split, toggleClipsOn, trimSide, zoomFit,
 } from '../actions';
@@ -557,9 +558,12 @@ const TrackRow = memo(function TrackRow({ track, project, zoom, selection, onCli
   const flip = (key: 'locked' | 'hidden' | 'muted') =>
     commit((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === track.id ? { ...t, [key]: !t[key] } : t)) }));
   return (
-    <div className={`track${track.main ? ' main' : ''}${track.locked ? ' locked' : ''}`} style={{ height: heightOf(track) }}>
+    <div className={`track${track.main ? ' main' : ''}${track.locked ? ' locked' : ''}${track.guide ? ' guide' : ''}`} style={{ height: heightOf(track) }}>
       <div className="track-head">
-        <span className="name" title={track.name}>{track.main ? 'Main' : track.name}</span>
+        <span className="name" title={track.guide ? `${track.name}: Guide Track, export mein nahi jayega` : track.name}>{track.main ? 'Main' : track.name}</span>
+        {!track.main && track.kind !== 'text' && !track.captions && (clips.length > 0 || track.guide) && (
+          <button className="guide-btn" aria-pressed={!!track.guide} aria-label={`${track.guide ? 'Guide off' : 'Guide Track banao'}: ${track.name}`} title="Guide Track: preview mein chalega, export mein nahi" onClick={() => toggleGuide(track.id)}>G</button>
+        )}
         <button aria-pressed={track.locked} aria-label={`${track.locked ? 'Unlock' : 'Lock'} ${track.name}`} title="Lock" onClick={() => flip('locked')}><IconLock open={!track.locked} /></button>
         {track.kind !== 'audio' && (
           <button aria-pressed={track.hidden} aria-label={`${track.hidden ? 'Show' : 'Hide'} ${track.name}`} title="Hide" onClick={() => flip('hidden')}><IconEye off={track.hidden} /></button>
@@ -662,7 +666,7 @@ function ClipView({ c, media, zoom, selected, onDown, onMenu }: {
     >
       {kind === 'audio' && (cache?.peaks ? <Waveform peaks={cache.peaks} c={c} zoom={zoom} /> : <div className="wave" />)}
       {kind === 'video' && !frozen && c.volume > 0 && cache?.peaks && <Waveform peaks={cache.peaks} c={c} zoom={zoom} small />}
-      {media?.beats && !frozen && <BeatDots beats={media.beats.times} c={c} zoom={zoom} />}
+      {media?.beats && !frozen && <BeatDots beats={media.beats} c={c} zoom={zoom} />}
       {frozen && <span className="badge-tag">❄ Freeze</span>}
       {c.disabled && <span className="badge-tag off">Off</span>}
       {c.transform.flip && <span className="badge-tag flip" title="Mirror">⇋</span>}
@@ -721,15 +725,17 @@ function Waveform({ peaks, c, zoom, small }: { peaks: Uint8Array; c: Clip; zoom:
 }
 
 /** Auto Beats: a dot on each beat inside the clip (thinned out when zoomed far out). */
-function BeatDots({ beats, c, zoom }: { beats: number[]; c: Clip; zoom: number }) {
+function BeatDots({ beats, c, zoom }: { beats: Beats; c: Clip; zoom: number }) {
   const out: React.ReactNode[] = [];
+  const kinds = useMemo(() => beatKinds(beats), [beats]);
   let last = -Infinity;
-  for (const b of beats) {
-    if (b < c.in || b > c.out) continue;
+  beats.times.forEach((b, i) => {
+    if (b < c.in || b > c.out) return;
     const x = (timeAt(c, b) - c.start) * zoom;
-    if (x - last < 6) continue;
+    // Zoomed far out: keep strong beats, drop the rest.
+    if (x - last < 6 && kinds[i] === 0) return;
     last = x;
-    out.push(<span key={b} className="beat" style={{ left: x }} />);
-  }
+    out.push(<span key={b} className={`beat${kinds[i] === 2 ? ' drop' : kinds[i] === 1 ? ' strong' : ''}`} style={{ left: x }} />);
+  });
   return <div className="beats" aria-hidden>{out}</div>;
 }

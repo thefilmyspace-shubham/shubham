@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getState, setState, Tab, useStore } from '../store';
 import {
-  addMediaItems, addTextClip, autoBeats, addToTimeline, applyTransition, askDeleteMedia, confirmDeleteMedia, dropOnTimeline, importFolder, importMedia,
+  addMediaItems, addTextClip, addToTimeline, applyTransition, askDeleteMedia, confirmDeleteMedia, dropOnTimeline, importFolder, importMedia,
   mediaForKeys, moveMediaKeys, newMediaFolder, openBin, relinkMedia, renameMediaFolder, selectMediaCard,
 } from '../actions';
 import { allBins, binName, childBins, mediaIn, mediaUnder } from '../model/bins';
@@ -12,6 +12,7 @@ import { BrollPanel } from './BrollPanel';
 import { AutoEditPanel } from './AutoEditPanel';
 import { GeneratePanel } from './GeneratePanel';
 import { EffectsLibrary } from './EffectsPanel';
+import { BeatsPanel } from './BeatsPanel';
 import { importFiles } from '../lib/platform';
 import { MediaItem } from '../model/types';
 import { fmtShort } from '../lib/time';
@@ -99,6 +100,8 @@ function MediaCard({ m, order }: { m: MediaItem; order: string[] }) {
           </span>
         )}
         {cache?.proxy === 'ready' && <span className="proxy-badge ok" title="Preview proxy se chal raha hai, export original se">P</span>}
+        {m.reference && <span className="proxy-badge ref" title="Reference only: export nahi hoga">Ref</span>}
+        {m.license && <span className="proxy-badge lic" title={`Licence: ${m.license}`}>©</span>}
         {cache?.offline && (
           <>
             <span className="offline-tag">Offline</span>
@@ -329,11 +332,8 @@ export function LeftPanel() {
           <p className="hint">Music, V.O. aur SFX. Audio clip playhead pe judti hai.</p>
           <div className="media-grid">{audio.map((m) => <MediaCard key={m.id} m={m} order={audio.map((x) => `m:${x.id}`)} />)}</div>
           <AudioGen />
-          <div className="feature live">
-            <div className="sw" style={{ background: 'linear-gradient(135deg, #3A3F4A, #111)' }} />
-            <div className="t"><div>Auto Beats · Auto ducking</div><div>Music select karo → Properties › Audio, ya right-click</div></div>
-            <button className="btn small" onClick={() => void autoBeats()}>Beats</button>
-          </div>
+          <BeatsPanel />
+          <p className="hint">Auto ducking: music select karo → Properties › Audio, ya right-click.</p>
         </>
       );
       break;

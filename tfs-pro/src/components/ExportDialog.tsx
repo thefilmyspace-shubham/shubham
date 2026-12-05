@@ -7,7 +7,7 @@ import { checkProject, ProjectIssue } from '../lib/spell';
 import { currentClient } from '../home';
 import { seek } from '../actions';
 import { maskPng } from '../lib/maskImage';
-import { projectDuration } from '../model/timeline';
+import { exportDuration } from '../model/timeline';
 import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport, telegramSend, telegramToken, withVideoColors } from '../lib/platform';
 import { fmtTime } from '../lib/time';
 
@@ -70,7 +70,7 @@ export function ExportDialog() {
   const mediaCache = useStore((s) => s.mediaCache);
   const offlineIds = useMemo(() => new Set(Object.keys(mediaCache).filter((id) => mediaCache[id].offline)), [mediaCache]);
   const checks = useMemo(() => preExportChecks(project, offlineIds), [project, offlineIds]);
-  const duration = projectDuration(project);
+  const duration = exportDuration(project);
 
   useEffect(() => {
     ffmpegInfo().then((i) => {

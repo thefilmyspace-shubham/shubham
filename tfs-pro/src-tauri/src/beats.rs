@@ -17,6 +17,43 @@ pub struct Beats {
     pub bpm: f64,
     /// Beat times in seconds from the start of the file.
     pub times: Vec<f64>,
+    /// Per beat, 0..1: how hard the low end (kick) hits.
+    #[serde(default)]
+    pub strength: Vec<f64>,
+    /// Per beat, 0..1: how loud that part of the song is (drops and choruses are high).
+    #[serde(default)]
+    pub energy: Vec<f64>,
+}
+
+/// Kick strength and section loudness at each beat.
+pub fn beat_features(samples: &[f32], times: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = samples.len();
+    if n == 0 || times.is_empty() {
+        return (vec![], vec![]);
+    }
+    // One-pole low-pass at ~150 Hz keeps the kick drum and bass.
+    let a = 1.0 - (-2.0 * std::f64::consts::PI * 150.0 / RATE as f64).exp();
+    let mut lp = 0.0f64;
+    let mut low = vec![0.0f64; n + 1];
+    let mut all = vec![0.0f64; n + 1];
+    for (i, &x) in samples.iter().enumerate() {
+        lp += a * (x as f64 - lp);
+        low[i + 1] = low[i] + lp * lp;
+        all[i + 1] = all[i] + (x as f64) * (x as f64);
+    }
+    let rms = |sum: &[f64], t0: f64, t1: f64| {
+        let a = ((t0 * RATE as f64).max(0.0) as usize).min(n);
+        let b = ((t1 * RATE as f64).max(0.0) as usize).min(n);
+        if b <= a { 0.0 } else { ((sum[b] - sum[a]) / (b - a) as f64).sqrt() }
+    };
+    let kick: Vec<f64> = times.iter().map(|&t| rms(&low, t - 0.03, t + 0.07)).collect();
+    let loud: Vec<f64> = times.iter().map(|&t| rms(&all, t - 1.0, t + 1.0)).collect();
+    let mut sorted = kick.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let p90 = sorted[((sorted.len() as f64 * 0.9) as usize).min(sorted.len() - 1)].max(1e-9);
+    let top = loud.iter().cloned().fold(1e-9, f64::max);
+    let round = |v: f64| (v.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
+    (kick.iter().map(|k| round(k / p90)).collect(), loud.iter().map(|l| round(l / top)).collect())
 }
 
 /// In-place radix-2 FFT (length must be a power of two).
@@ -168,19 +205,20 @@ fn track(env: &[f64], period: f64) -> Vec<usize> {
 pub fn beats_from_samples(samples: &[f32]) -> Beats {
     let env = onset_envelope(samples);
     let Some(period) = tempo_period(&env) else {
-        return Beats { bpm: 0.0, times: vec![] };
+        return Beats { bpm: 0.0, times: vec![], strength: vec![], energy: vec![] };
     };
     let fps = RATE as f64 / HOP as f64;
     // An onset frame covers WIN samples; the hit it reacts to sits later in the window.
     // Measured on click tracks at 95-140 BPM: about 66 ms after the frame start.
     let shift = 0.066;
-    let times = track(&env, period).into_iter().map(|f| ((f as f64 / fps + shift) * 1000.0).round() / 1000.0).collect();
-    Beats { bpm: (60.0 * fps / period * 10.0).round() / 10.0, times }
+    let times: Vec<f64> = track(&env, period).into_iter().map(|f| ((f as f64 / fps + shift) * 1000.0).round() / 1000.0).collect();
+    let (strength, energy) = beat_features(samples, &times);
+    Beats { bpm: (60.0 * fps / period * 10.0).round() / 10.0, times, strength, energy }
 }
 
 #[tauri::command(async)]
 pub fn detect_beats(app: AppHandle, path: String) -> Result<Beats, String> {
-    let file = cache_dir(&app, "beats")?.join(format!("{}.json", cache_key(&path)?));
+    let file = cache_dir(&app, "beats")?.join(format!("{}.v2.json", cache_key(&path)?));
     if let Ok(s) = std::fs::read_to_string(&file) {
         if let Ok(b) = serde_json::from_str::<Beats>(&s) {
             return Ok(b);
@@ -263,5 +301,23 @@ mod tests {
     #[test]
     fn silence_has_no_beats() {
         assert!(beats_from_samples(&vec![0.0; RATE * 5]).times.len() < 3);
+    }
+
+    #[test]
+    fn kick_strength_and_loud_sections() {
+        // First half quiet hits, second half loud hits: energy and strength follow.
+        let mut s = clicks(120.0, 16.0, 0.25);
+        let half = s.len() / 2;
+        for x in s[..half].iter_mut() {
+            *x *= 0.3;
+        }
+        let b = beats_from_samples(&s);
+        assert_eq!(b.strength.len(), b.times.len());
+        assert_eq!(b.energy.len(), b.times.len());
+        let (early, late): (Vec<usize>, Vec<usize>) = (0..b.times.len()).partition(|&i| b.times[i] < 7.0);
+        let avg = |v: &Vec<f64>, ix: &Vec<usize>| ix.iter().map(|&i| v[i]).sum::<f64>() / ix.len() as f64;
+        let late: Vec<usize> = late.into_iter().filter(|&i| b.times[i] > 9.0).collect();
+        assert!(avg(&b.energy, &late) > avg(&b.energy, &early) * 2.0);
+        assert!(avg(&b.strength, &late) > avg(&b.strength, &early) * 2.0);
     }
 }

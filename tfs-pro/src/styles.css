@@ -654,3 +654,19 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
 @keyframes fx-shake { 0% { transform: translate(2px, 1px) scale(1.08); } 50% { transform: translate(-2px, -1px) scale(1.08); } 100% { transform: translate(1px, -2px) scale(1.08); } }
 @keyframes fx-glitch { 0% { transform: translateX(0); filter: none; } 25% { transform: translateX(6px); filter: hue-rotate(90deg); } 50% { transform: translateX(-4px); } 75% { transform: translateX(0); filter: saturate(3); } }
 @keyframes fx-flash { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
+
+/* Guide Track: reference video / song for timing, never exported. */
+.track.guide .track-lane { background: repeating-linear-gradient(135deg, rgba(255, 210, 94, 0.05) 0 8px, transparent 8px 16px); }
+.track.guide .clip { opacity: 0.75; outline: 1px dashed rgba(255, 210, 94, 0.7); outline-offset: -1px; }
+.track-head .guide-btn { font-size: 10px; font-weight: 700; }
+.track-head .guide-btn[aria-pressed='true'] { color: #ffd25e; background: rgba(255, 210, 94, 0.12); }
+.clip .beat { width: 3px; height: 3px; margin-left: -1.5px; background: rgba(255, 255, 255, 0.7); }
+.clip .beat.strong { width: 5px; height: 5px; margin-left: -2.5px; background: #fff; }
+.clip .beat.drop { width: 6px; height: 6px; margin-left: -3px; background: var(--yellow); }
+.beats-box { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.beats-box hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.beats-box .seg button { font-size: 11px; }
+.proxy-badge.ref { left: auto; right: 4px; background: rgba(255, 210, 94, 0.9); color: #111; }
+.proxy-badge.lic { left: auto; right: 4px; bottom: 4px; top: auto; }
+.license-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+.license-row small { color: var(--muted); word-break: break-word; }

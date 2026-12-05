@@ -83,7 +83,8 @@ export function BrollPanel() {
       }
       if (!url) throw new Error('Is item ka download link nahi mila');
       const items = await fetchMedia({ url, folder: `B-roll ${PROVIDERS.find((p) => p.id === it.provider)!.name}`, name: stockFileName(it, url) });
-      place(items);
+      const prov = PROVIDERS.find((p) => p.id === it.provider)!.name;
+      place(items.map((m) => ({ ...m, license: `${prov} licence · ${it.author ? `by ${it.author} · ` : ''}${it.page} · ${new Date().toISOString().slice(0, 10)}` })));
       toast(`B-roll juda: ${it.title || it.provider} · ${it.author ? `by ${it.author}` : ''}`);
     } catch (e) {
       toast(`Download nahi hua: ${(e as Error).message ?? e}`);

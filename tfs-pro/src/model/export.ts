@@ -3,7 +3,7 @@
 import { Clip, KfProp, Mask, MediaItem, Project } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
-import { clipDuration, clipEnd, projectDuration } from './timeline';
+import { clipDuration, clipEnd, exportDuration } from './timeline';
 import { bakeAnim } from './animations';
 import { bakeGrade, cubeText, isGraded, Lut } from './color';
 import { curvePieces, normalized } from './speedcurve';
@@ -201,7 +201,7 @@ export type MaskPainter = (m: Mask, w: number, h: number) => string;
 export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}, paintMask?: MaskPainter): FfmpegJob {
   // Animation presets become keyframes before anything is drawn.
   p = { ...p, clips: p.clips.map(bakeAnim) };
-  const D = projectDuration(p);
+  const D = exportDuration(p);
   if (D <= 0) throw new Error('Timeline khaali hai: export ke liye kam se kam ek clip chahiye.');
   const W = even(s.width);
   const H = even(s.height);
@@ -249,7 +249,8 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
   // Visual layers: bottom track first. p.tracks is ordered top to bottom as shown in the timeline.
   let base = '0:v';
   let n = 0;
-  const visualTracks = p.tracks.filter((t) => t.kind !== 'audio' && !t.hidden).reverse();
+  // Guide Tracks are for timing only: never in the export.
+  const visualTracks = p.tracks.filter((t) => t.kind !== 'audio' && !t.hidden && !t.guide).reverse();
   for (const track of visualTracks) {
     const clips = visualClips.filter((c) => c.trackId === track.id).sort((a, b) => a.start - b.start);
     for (const c of clips) {
@@ -384,7 +385,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
   for (const c of p.clips) {
     const m = mediaOf(c);
     const track = trackOf(c);
-    if (!m || track.muted || c.disabled || c.freeze !== undefined || (c.volume <= 0 && !isAnimated(c, 'volume')) || track.kind === 'text') continue;
+    if (!m || track.muted || track.guide || c.disabled || c.freeze !== undefined || (c.volume <= 0 && !isAnimated(c, 'volume')) || track.kind === 'text') continue;
     if (m.kind === 'image' || (m.kind === 'video' && !m.hasAudio)) continue;
     if (m.kind === 'video' && track.hidden) continue;
     const k = addInput(c, m);
