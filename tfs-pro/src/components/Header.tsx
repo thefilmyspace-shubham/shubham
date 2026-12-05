@@ -11,6 +11,7 @@ export function Header() {
   const name = useStore((s) => s.project.name);
   const dirty = useStore((s) => s.dirty);
   const layout = useStore((s) => s.layout);
+  const page = useStore((s) => s.page);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const hint = useKeyHint();
@@ -58,8 +59,8 @@ export function Header() {
       </div>
       <button className="btn small" onClick={() => setState({ layout: 'auto', sizes: { ...DEFAULT_SIZES } })}>Reset</button>
       <div className="seg" role="group" aria-label="Workspace">
-        <button aria-pressed="true">Edit</button>
-        <button disabled title="Color page agle phase mein">Color</button>
+        <button aria-pressed={page === 'edit'} onClick={() => setState({ page: 'edit', gradeBypass: false })}>Edit</button>
+        <button aria-pressed={page === 'color'} title="Exposure, white balance, contrast, LUT (D-Log M)" onClick={() => setState({ page: 'color' })}>Color</button>
       </div>
       <button className="btn primary" onClick={() => setState({ exportOpen: true, playing: false })}>Export</button>
     </header>

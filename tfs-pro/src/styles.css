@@ -448,3 +448,7 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 }
 .font-grid button small { font: 10px var(--font); color: var(--muted); }
 .font-grid button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.layer .grade-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.layer.graded > video, .layer.graded > img { visibility: hidden; }
+.color-panel { display: flex; flex-direction: column; gap: 8px; }
+.color-panel .card-box select { width: 100%; }

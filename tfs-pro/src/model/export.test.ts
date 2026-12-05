@@ -3,12 +3,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MediaItem, newProject, Project } from './types';
+import { ColorGrade, MediaItem, newProject, Project } from './types';
 import { addMedia, addText, separateAudio, setSpeed, splitAt, trimClip, updateClip, clipEnd, freezeAt } from './timeline';
 import { atempoChain, buildExport, ExportSettings, FfmpegJob, fontFamilies, wrapText } from './export';
 import { setValueAt, toggleKey } from './keyframes';
 import { setAnim } from './animations';
 import { appFontFile } from './fonts';
+import { gradePixel, Lut, NEUTRAL, parseCube } from './color';
 import { Clip } from './types';
 
 const S = { magnet: true, snapping: true, linkage: true };
@@ -116,6 +117,7 @@ describe.skipIf(!hasFfmpeg)('ffmpeg render', () => {
     const job = buildExport(p, settings);
     writeFileSync(join(dir, 'graph.txt'), job.filter);
     job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
+  job.lutFiles.forEach((txt, i) => writeFileSync(join(dir, `l${i}.cube`), txt));
     placeFonts(job, dir);
     const out = join(dir, `out.${job.extension}`);
     const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], { cwd: dir, encoding: 'utf8' });
@@ -132,6 +134,7 @@ function render(p: ReturnType<typeof newProject>, dir: string) {
   const job = buildExport(p, settings);
   writeFileSync(join(dir, 'graph.txt'), job.filter);
   job.textFiles.forEach((txt, i) => writeFileSync(join(dir, `t${i}.txt`), txt));
+  job.lutFiles.forEach((txt, i) => writeFileSync(join(dir, `l${i}.cube`), txt));
   placeFonts(job, dir);
   const out = join(dir, `out.${job.extension}`);
   const args = ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out];
@@ -234,6 +237,41 @@ describe.skipIf(!hasFfmpeg)('ffmpeg keyframes', () => {
     // Ease in: halfway through the fade it is still mostly there (linear would be half grey).
     expect(half).toBeGreaterThan(180);
     expect(end).toBeLessThan(110);
+  }, 60000);
+});
+
+describe.skipIf(!hasFfmpeg)('ffmpeg colour grade', () => {
+  /** A flat-colour clip, graded, and the RGB the export gives back. */
+  const graded = (rgb: [number, number, number], grade: ColorGrade, luts: Record<string, Lut> = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-col-'));
+    const file = join(dir, 'c.png');
+    const hex = rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=0x${hex}:s=540x960`, '-frames:v', '1', file]);
+    const media: MediaItem[] = [{ id: 'c', name: 'c', kind: 'image', path: file, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false }];
+    const r = addMedia({ ...newProject(), media }, media[0], 0, S);
+    const p = { ...r.project, clips: r.project.clips.map((c) => ({ ...c, color: grade })) };
+    const job = buildExport(p, { ...settings, codec: 'ffv1' }, luts);
+    writeFileSync(join(dir, 'graph.txt'), job.filter);
+    job.lutFiles.forEach((txt, i) => writeFileSync(join(dir, `l${i}.cube`), txt));
+    const out = join(dir, `out.${job.extension}`);
+    const run = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    expect(job.lutFiles.length).toBe(1);
+    return [...execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-vf', 'crop=64:64,scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])].map((v) => v / 255);
+  };
+  it('export colours match the preview maths (exposure, warmth, saturation)', () => {
+    const grade: ColorGrade = { ...NEUTRAL, exposure: 0.6, temperature: 0.4, saturation: 0.3, contrast: 0.1 };
+    const src: [number, number, number] = [0.45, 0.4, 0.35];
+    const want = gradePixel(grade, undefined, ...src);
+    const got = graded(src, grade);
+    for (let i = 0; i < 3; i++) expect(Math.abs(got[i] - want[i])).toBeLessThan(0.035);
+    expect(got[0]).toBeGreaterThan(src[0] + 0.1);
+  }, 60000);
+  it('applies the user LUT', () => {
+    const inv = parseCube('LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n');
+    const got = graded([0.8, 0.2, 0.2], { ...NEUTRAL, lut: { path: 'inv.cube', name: 'inv', amount: 1 } }, { 'inv.cube': inv });
+    expect(got[0]).toBeLessThan(0.3);
+    expect(got[1]).toBeGreaterThan(0.7);
   }, 60000);
 });
 

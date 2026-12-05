@@ -95,6 +95,22 @@ export interface Clip {
   caption?: boolean;
   /** In / out / loop animation presets (turned into keyframes when drawn, so they follow trims). */
   anim?: ClipAnim;
+  /** Colour adjustments and LUT (Color page). */
+  color?: ColorGrade;
+}
+
+/** Colour grade of a clip. Sliders run -1..1 (0 = untouched) except exposure (stops). */
+export interface ColorGrade {
+  exposure: number;
+  temperature: number;
+  tint: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
+  saturation: number;
+  vibrance: number;
+  /** A .cube LUT (e.g. DJI D-Log M to Rec.709), applied after exposure and white balance. */
+  lut?: { path: string; name: string; amount: number };
 }
 
 export interface ClipAnim {

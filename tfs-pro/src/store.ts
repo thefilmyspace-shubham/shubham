@@ -43,6 +43,10 @@ export interface State {
   importing: { done: number; total: number } | null;
   /** Set when a transition mark is clicked, so Properties opens its Transition tab. */
   transitionFocus: number;
+  /** Workspace: Edit, or Color (Properties shows the grade of the selected clip). */
+  page: 'edit' | 'color';
+  /** Color page: show the picture without its grade (before / after). */
+  gradeBypass: boolean;
   /** Timeline tool: select (move / trim) or blade (click a clip to cut it there). */
   tool: 'select' | 'blade';
   /** Keyboard shortcut preset and the user's changes. Saved on this computer. */
@@ -102,6 +106,8 @@ let state: State = {
   mediaCache: {},
   importing: null,
   transitionFocus: 0,
+  page: 'edit',
+  gradeBypass: false,
   tool: 'select',
   keys: loadKeys(),
   shortcutsOpen: false,

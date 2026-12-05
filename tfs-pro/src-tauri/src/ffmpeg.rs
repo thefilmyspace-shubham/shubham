@@ -520,6 +520,8 @@ pub struct ExportJob {
     fonts: Vec<FontRequest>,
     filter: String,
     text_files: Vec<String>,
+    #[serde(default)]
+    lut_files: Vec<String>,
     output: Vec<String>,
     duration: f64,
 }
@@ -550,6 +552,9 @@ pub fn export_video(app: AppHandle, state: tauri::State<'_, ExportState>, job: E
     std::fs::write(work.join("graph.txt"), &job.filter).map_err(|e| e.to_string())?;
     for (i, t) in job.text_files.iter().enumerate() {
         std::fs::write(work.join(format!("t{i}.txt")), t).map_err(|e| e.to_string())?;
+    }
+    for (i, l) in job.lut_files.iter().enumerate() {
+        std::fs::write(work.join(format!("l{i}.cube")), l).map_err(|e| e.to_string())?;
     }
     // Copy each font in under a short name so the filter graph never has to escape Windows paths.
     for (i, req) in job.fonts.iter().enumerate() {

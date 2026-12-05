@@ -5,6 +5,7 @@ import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, projectDuration } from './timeline';
 import { bakeAnim } from './animations';
+import { bakeGrade, cubeText, isGraded, Lut } from './color';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -49,6 +50,8 @@ export interface FfmpegJob {
   filter: string;
   /** Contents for t0.txt, t1.txt … used by drawtext. */
   textFiles: string[];
+  /** Contents for l0.cube, l1.cube … the colour grade of each graded clip. */
+  lutFiles: string[];
   output: string[];
   extension: 'mp4' | 'mov' | 'mkv';
   duration: number;
@@ -171,7 +174,8 @@ function opacityCommands(c: Clip, fps: number, target: string): string {
   return lines.join('\n') + '\n';
 }
 
-export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
+/** `luts`: the user's .cube LUTs by path (loaded by the caller; see loadLuts). */
+export function buildExport(p: Project, s: ExportSettings, luts: Record<string, Lut> = {}): FfmpegJob {
   // Animation presets become keyframes before anything is drawn.
   p = { ...p, clips: p.clips.map(bakeAnim) };
   const D = projectDuration(p);
@@ -185,6 +189,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
   let nextInput = 2;
   const graph: string[] = [];
   const textFiles: string[] = [];
+  const lutFiles: string[] = [];
   const fonts: FontRequest[] = [];
   const fontIndex = (req: FontRequest) => {
     const key = JSON.stringify(req);
@@ -299,7 +304,11 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
           ];
       // HDR is tone mapped after scaling down (much cheaper than at 4K).
       const tone = m.kind === 'video' && (m.color === 'hlg' || m.color === 'pq') ? [TONE_MAP[m.color]] : [];
-      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
+      // Colour grade: one baked LUT, the same one the preview draws with.
+      const grade = isGraded(c.color)
+        ? [`lut3d=file=l${lutFiles.push(cubeText(bakeGrade(c.color!, c.color!.lut ? luts[c.color!.lut.path] : undefined))) - 1}.cube:interp=tetrahedral`]
+        : [];
+      chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...grade, ...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
@@ -348,7 +357,7 @@ export function buildExport(p: Project, s: ExportSettings): FfmpegJob {
 
   const output = ['-map', '[vout]', '-map', '[aout]', '-r', String(s.fps), '-t', f(D), ...codecArgs(s)];
   const extension = s.codec === 'prores4444xq' ? 'mov' : s.codec === 'ffv1' ? 'mkv' : 'mp4';
-  return { inputs, fonts, filter: graph.join(';\n'), textFiles, output, extension, duration: D };
+  return { inputs, fonts, filter: graph.join(';\n'), textFiles, lutFiles, output, extension, duration: D };
 }
 
 export function codecArgs(s: ExportSettings): string[] {

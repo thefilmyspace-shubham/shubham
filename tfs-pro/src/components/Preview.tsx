@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
 import { clipEnd, projectDuration } from '../model/timeline';
@@ -10,6 +10,9 @@ import { previewUrl, waitingForProxy } from '../lib/media';
 import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { renderClips } from '../model/transitions';
 import { bakeAnim } from '../model/animations';
+import { bakeGrade, isGraded } from '../model/color';
+import { useLut } from '../lib/luts';
+import { GradeCanvas } from './GradeCanvas';
 import { Resizer } from './Resizer';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
@@ -76,6 +79,12 @@ function VisualClip({ c, m, project, selected, sound }: {
   sound: [number, number];
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  // Colour grade: adjustments + the user's LUT baked into one LUT (the export uses the same one).
+  const userLut = useLut(c.color?.lut?.path);
+  const bypass = useStore((s) => s.gradeBypass);
+  const lut = useMemo(() => (!bypass && isGraded(c.color) ? bakeGrade(c.color!, userLut.lut) : undefined), [c.color, userLut.lut, bypass]);
+  const [gradeFailed, setGradeFailed] = useState(false);
   const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
   const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
@@ -128,17 +137,19 @@ function VisualClip({ c, m, project, selected, sound }: {
   const fit = Math.min(W / mw, H / mh) * t.scale;
   const size = { width: `${((mw * fit) / W) * 100}%`, height: `${((mh * fit) / H) * 100}%` };
   const url = previewUrl(m, cache);
+  const showGrade = !!lut && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
   return (
-    <div className={`layer${selected ? ' selected' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
+    <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size }}>
       {!m.url || cache?.offline ? (
         <div className="offline">Media offline: {m.name}<br /><small>Media panel mein Relink dabao</small></div>
       ) : m.kind === 'image' ? (
-        <img src={url} alt="" draggable={false} />
+        <img ref={imgRef} src={url} alt="" draggable={false} crossOrigin="anonymous" />
       ) : waitingForProxy(m, cache) ? (
         <div className="offline">Preview ban raha hai… {Math.round(cache?.pct ?? 0)}%<br /><small>{m.name}</small></div>
       ) : (
-        <video key={url} ref={ref} src={url} preload="auto" playsInline />
+        <video key={url} ref={ref} src={url} preload="auto" playsInline crossOrigin="anonymous" />
       )}
+      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut!} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
   );
 }
