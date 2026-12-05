@@ -42,7 +42,7 @@ Saari shortcuts `src/lib/keymap.ts` mein ek map mein rakhi hain. Premiere aur Da
 **Option 1: GitHub se (koi setup nahi chahiye)**
 1. Repo ke **Actions** tab mein **"TFS Pro Windows build"** kholo.
 2. Har push pe ye apne aap chalta hai, ya "Run workflow" dabao.
-3. Run complete hone ke baad **Artifacts** section se `TFS-Pro-Windows` download karo. Usme `.exe` installer aur `.msi` dono hain, aur FFmpeg pehle se bundled hai.
+3. Run complete hone ke baad **Artifacts** section se `TFS-Pro-Windows` download karo. Zip ke andar ek hi `TFS Pro_x.y.z_x64-setup.exe` installer hai, aur FFmpeg pehle se bundled hai.
 
 **Option 2: Apne laptop pe build**
 1. Ye install karo: [Node.js 22](https://nodejs.org), [Rust](https://rustup.rs), aur Visual Studio Build Tools ("Desktop development with C++").
