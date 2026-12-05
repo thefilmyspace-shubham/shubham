@@ -1,7 +1,7 @@
 // Home screen data: clients (with sub-folders and a Client Kit) and where each project lives.
 // Projects themselves are stored one file each; this index only says which client / folder
 // they belong to, plus what the Home screen shows without opening them.
-import { Aspect, Project, uid } from './types';
+import { Aspect, ClipAnim, Project, TextStyle, uid } from './types';
 
 export interface ClientKit {
   /** New projects in this client start with these. */
@@ -10,6 +10,26 @@ export interface ClientKit {
   /** Where this client's footage usually lives: Import opens here. */
   mediaFolder?: string;
   notes?: string;
+  /** Brand fonts: shown first in the font picker. */
+  fonts?: string[];
+  /** Brand colours (#rrggbb): one click in text colour. */
+  brandColors?: string[];
+  /** The client's LUT: one click on the Color page. */
+  lut?: { path: string; name: string };
+  /** Brand / product / people names the spell checker accepts (lower case). */
+  dictionary?: string[];
+  /** Saved text looks (Text tab › Client styles). */
+  textStyles?: SavedTextStyle[];
+  /** What the Export window starts with. */
+  export?: { level: 'simple' | 'advanced' | 'zero'; res: number; fps?: number };
+  /** Telegram chat (group / channel id or @name) to send finished exports to. */
+  telegram?: { chatId: string };
+}
+
+export interface SavedTextStyle {
+  name: string;
+  text: Omit<TextStyle, 'text'>;
+  anim?: ClipAnim;
 }
 
 export interface SubFolder { id: string; name: string }

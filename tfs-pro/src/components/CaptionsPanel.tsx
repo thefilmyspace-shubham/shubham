@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { setState, useStore } from '../store';
+import { getState, setState, useStore } from '../store';
+import { checkProject } from '../lib/spell';
 import { autoCaptions, deleteAllCaptions, editCaption, loadCaptionOptions, saveSrt, seek, stopCaptions } from '../actions';
 import { CAPTION_LANGS, CAPTION_STYLES, CaptionLang } from '../model/captions';
 import { captionModels, CaptionModel, isDesktop } from '../lib/platform';
@@ -23,6 +24,19 @@ export function CaptionsPanel() {
   const selection = useStore((s) => s.selection);
   const captions = useMemo(() => clips.filter((c) => c.caption).sort((a, b) => a.start - b.start), [clips]);
   const [onlySelected, setOnlySelected] = useState(false);
+  // Misspelt captions get a red wavy line (Hinglish and the client's words count as correct).
+  const [bad, setBad] = useState<Set<string>>(new Set());
+  const library = useStore((s) => s.library);
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => {
+      void checkProject({ ...getState().project, clips: captions }).then((x) => live && setBad(new Set(x.map((i) => i.clipId))), () => undefined);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [captions, library]);
 
   useEffect(() => {
     if (job) return;
@@ -145,6 +159,8 @@ export function CaptionsPanel() {
                 </button>
                 <input
                   key={c.text?.text}
+                  className={bad.has(c.id) ? 'misspelt' : undefined}
+                  title={bad.has(c.id) ? 'Spelling check karo (Properties › Text mein sujhav)' : undefined}
                   type="text"
                   defaultValue={c.text?.text}
                   aria-label={`Caption ${mmss(c.start)}`}

@@ -635,3 +635,19 @@ export async function onDesktopFileDrop(cb: (items: MediaItem[], x: number, y: n
     cb(await importPaths(event.payload.paths, importProgress), x / dpr, y / dpr);
   });
 }
+
+/** The user's Telegram bot token, kept on this computer only. */
+export const telegramToken = () => localStorage.getItem('tfs.telegram.token') ?? '';
+export const setTelegramToken = (t: string) => (t ? localStorage.setItem('tfs.telegram.token', t.trim()) : localStorage.removeItem('tfs.telegram.token'));
+
+export async function telegramTest(chat: string): Promise<void> {
+  if (!isDesktop) throw new Error('Telegram desktop app se bhejta hai');
+  const { invoke } = await core();
+  await invoke('telegram_test', { token: telegramToken(), chat });
+}
+
+export async function telegramSend(chat: string, path: string, caption: string): Promise<void> {
+  if (!isDesktop) throw new Error('Telegram desktop app se bhejta hai');
+  const { invoke } = await core();
+  await invoke('telegram_send', { token: telegramToken(), chat, path, caption });
+}

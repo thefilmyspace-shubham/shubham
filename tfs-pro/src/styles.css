@@ -460,3 +460,14 @@ code.path { font-size: 11px; background: var(--bg3); padding: 4px 6px; border-ra
 .curve-graph circle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: ns-resize; }
 .curve-graph text { fill: var(--muted); font-size: 9px; }
 .mask-panel { display: flex; flex-direction: column; gap: 6px; }
+.brand-kit { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.brand-kit h3 { margin: 4px 0 0; font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.brand-kit .chip, .props .chip { font-size: 13px; padding: 4px 10px; }
+.chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.spell-box { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 6px; background: #2a2414; border: 1px solid #5a4a1c; }
+.spell-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.spell-row b { color: var(--yellow); text-decoration: underline wavy #ff6b6b; margin-right: 4px; }
+.swatch.small { width: 18px; height: 18px; }
+.caption-list input.misspelt { text-decoration: underline wavy #ff6b6b; }
+button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--yellow); text-decoration: underline; cursor: pointer; font: inherit; }

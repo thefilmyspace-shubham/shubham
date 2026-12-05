@@ -136,3 +136,6 @@ export function toHinglish(text: string): string {
 }
 
 export const hasDevanagari = (text: string) => [...text].some(isDev);
+
+/** The Roman spellings of the common words (the spell checker accepts them). */
+export const COMMON_ROMAN = [...new Set(Object.values(COMMON).map((w) => w.toLowerCase()))];

@@ -29,6 +29,7 @@ export function ColorPanel({ clip }: { clip: Clip }) {
   const [lib, setLib] = useState(lutLibrary);
   const g: ColorGrade = { ...NEUTRAL, ...clip.color };
   const lutState = useLut(g.lut?.path);
+  const kitLut = useStore((s) => s.library.clients.find((c) => c.id === s.library.projects.find((x) => x.id === s.project.id)?.clientId))?.kit.lut;
   const set = (patch: Partial<ColorGrade>, final: boolean) =>
     liveEdit((p) => {
       const c = p.clips.find((x) => x.id === clip.id)!;
@@ -77,6 +78,9 @@ export function ColorPanel({ clip }: { clip: Clip }) {
           {g.lut && !lib.some((l) => l.path === g.lut!.path) && <option value={g.lut.path}>{g.lut.name}</option>}
         </select>
         <div className="inline">
+          {kitLut && g.lut?.path !== kitLut.path && (
+            <button className="btn small primary" title="Client Kit ka LUT" onClick={() => set({ lut: { ...kitLut, amount: 1 } }, true)}>Client LUT: {kitLut.name}</button>
+          )}
           <button className="btn small" onClick={() => void addLut()}>+ .cube LUT add karo</button>
           {g.lut && lib.some((l) => l.path === g.lut!.path) && (
             <button className="btn small" title="List se hatao (file delete nahi hogi)" onClick={() => { forgetLut(g.lut!.path); setLib(lutLibrary()); }}>List se hatao</button>

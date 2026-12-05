@@ -9,6 +9,11 @@ import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import { TransitionType } from '../model/types';
 import { Resizer } from './Resizer';
 import { AnimPanel } from './AnimPanel';
+import { addWord, useSpelling } from '../lib/spell';
+import { fixWord } from '../model/spell';
+import { editKit } from '../home';
+import { ClientKit } from '../model/library';
+import { toast } from '../store';
 import { MaskPanel } from './MaskPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
@@ -426,8 +431,10 @@ function TextFields({ clip, H, onChange, onSize }: {
     setDraft(t.text);
   }
   const bg = t.background?.split('@')[0] ?? '#000000';
+  const kit = useStore((s) => s.library.clients.find((c) => c.id === s.library.projects.find((x) => x.id === s.project.id)?.clientId))?.kit;
   return (
     <>
+      {kit && <ClientStyles clip={clip} kit={kit} onChange={onChange} />}
       <label className="field">
         <span className="field-row">Text</span>
         <textarea
@@ -438,10 +445,14 @@ function TextFields({ clip, H, onChange, onSize }: {
           onKeyDown={(e) => e.stopPropagation()}
         />
       </label>
+      <SpellHints text={t.text} onFix={(text) => { setDraft(text); onChange({ text }); }} />
       <Slider label="Size" unit="px" value={t.size * H} min={10} max={0.2 * H} lo={4} hi={H} step={1} reset={Math.round(0.05 * H)}
         onChange={(v, final) => onSize(v / H, final)} />
       <div className="inline">
         <label className="inline">Colour <input type="color" value={t.color.slice(0, 7)} onChange={(e) => onChange({ color: e.target.value })} /></label>
+        {(kit?.brandColors ?? []).map((c) => (
+          <button key={c} className={`swatch small${t.color.toLowerCase() === c ? ' on' : ''}`} style={{ background: c }} title={`Brand colour ${c}`} aria-label={`Brand colour ${c}`} onClick={() => onChange({ color: c })} />
+        ))}
         <label className="inline"><input type="checkbox" checked={t.bold} onChange={(e) => onChange({ bold: e.target.checked })} /> Bold</label>
       </div>
       <div className="inline">
@@ -455,10 +466,15 @@ function TextFields({ clip, H, onChange, onSize }: {
       <div className="field">
         <span className="field-row">Font</span>
         <div className="font-grid" role="group" aria-label="Font">
-          {APP_FONTS.map((f) => (
+          {(kit?.fonts ?? []).filter((f) => !APP_FONTS.some((a) => a.family === f)).map((f) => (
+            <button key={f} aria-pressed={t.font === f} title="Client font" onClick={() => onChange({ font: f })} style={{ fontFamily: `"${f}"`, fontWeight: t.bold ? 800 : 400 }}>
+              Aa <small>{f} ★</small>
+            </button>
+          ))}
+          {[...APP_FONTS].sort((a, b) => Number((kit?.fonts ?? []).includes(b.family)) - Number((kit?.fonts ?? []).includes(a.family))).map((f) => (
             <button key={f.family} aria-pressed={t.font === f.family} title={f.note} onClick={() => onChange({ font: f.family })}
               style={{ fontFamily: `"${f.family}"`, fontWeight: t.bold ? 800 : 400 }}>
-              {f.hindi ? 'Aa अ' : 'Aa'} <small>{f.family}</small>
+              {f.hindi ? 'Aa अ' : 'Aa'} <small>{f.family}{kit?.fonts?.includes(f.family) ? ' ★' : ''}</small>
             </button>
           ))}
         </div>
@@ -469,3 +485,48 @@ function TextFields({ clip, H, onChange, onSize }: {
     </>
   );
 }
+
+/** Misspelt words with one-click fixes (Hinglish and the client's words count as correct). */
+function SpellHints({ text, onFix }: { text: string; onFix: (text: string) => void }) {
+  const issues = useSpelling(text);
+  if (!issues.length) return null;
+  return (
+    <div className="spell-box" role="status">
+      {issues.slice(0, 5).map((i) => (
+        <div key={`${i.start}-${i.word}`} className="spell-row">
+          <b>{i.word}</b>
+          {i.suggestions.map((sg) => <button key={sg} className="btn small" onClick={() => onFix(fixWord(text, i, sg))}>{sg}</button>)}
+          <button className="btn small" title="Sahi hai: aage se galat nahi bolega" onClick={() => addWord(i.word, addClientWord)}>+ Dictionary</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Client Kit text looks: apply one, or save the current look. */
+function ClientStyles({ clip, kit, onChange }: { clip: Clip; kit: ClientKit; onChange: (p: Partial<TextStyle>) => void }) {
+  const styles = kit.textStyles ?? [];
+  return (
+    <div className="field">
+      <span className="field-row">Client styles</span>
+      <div className="chips">
+        {styles.map((st, i) => (
+          <button key={i} className="chip" style={{ fontFamily: `"${st.text.font}"`, color: st.text.color, fontWeight: st.text.bold ? 800 : 400 }}
+            onClick={() => {
+              onChange({ ...st.text });
+              if (st.anim) commit((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, anim: st.anim } : c)) }));
+            }}>{st.name}</button>
+        ))}
+        <button className="chip" title="Is text ka look (font, colour, outline, box, animation) client kit mein save karo" onClick={() => {
+          const name = prompt('Style ka naam', `Style ${styles.length + 1}`);
+          if (!name) return;
+          const { text: _t, ...look } = clip.text!;
+          editKit((k) => ({ textStyles: [...(k.textStyles ?? []), { name, text: look, anim: clip.anim }] }));
+          toast('Client Kit mein save hua');
+        }}>+ Save look</button>
+      </div>
+    </div>
+  );
+}
+
+const addClientWord = (w: string) => editKit((k) => ({ dictionary: [...new Set([...(k.dictionary ?? []), w])] }));

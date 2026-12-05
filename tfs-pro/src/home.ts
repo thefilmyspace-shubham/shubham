@@ -205,6 +205,12 @@ export function newClient(name: string) {
 
 export const editClient = (id: string, patch: Partial<Omit<Client, 'id'>>) => setLibrary(updateClient(lib(), id, patch));
 
+/** Change the current project's client kit (no-op without a client). */
+export function editKit(patch: (kit: Client['kit']) => Partial<Client['kit']>) {
+  const c = currentClient();
+  if (c) editClient(c.id, { kit: { ...c.kit, ...patch(c.kit) } });
+}
+
 export function deleteClient(id: string) {
   setLibrary(removeClient(lib(), id));
   setState({ homeView: { kind: 'all' } });

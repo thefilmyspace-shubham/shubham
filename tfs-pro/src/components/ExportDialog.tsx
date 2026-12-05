@@ -3,9 +3,12 @@ import { setState, useStore } from '../store';
 import { ASPECT_SIZE, Project } from '../model/types';
 import { buildExport, Codec, ExportSettings, QUALITY_LEVELS } from '../model/export';
 import { loadLuts } from '../lib/luts';
+import { checkProject, ProjectIssue } from '../lib/spell';
+import { currentClient } from '../home';
+import { seek } from '../actions';
 import { maskPng } from '../lib/maskImage';
 import { projectDuration } from '../model/timeline';
-import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport, withVideoColors } from '../lib/platform';
+import { chooseExportPath, ExportProgress, ffmpegInfo, FfmpegInfo, isDesktop, runExport, telegramSend, telegramToken, withVideoColors } from '../lib/platform';
 import { fmtTime } from '../lib/time';
 
 type Level = keyof typeof QUALITY_LEVELS;
@@ -29,7 +32,6 @@ export function preExportChecks(p: Project, offlineIds: Set<string> = new Set())
   const empty = p.tracks.filter((t) => t.hidden && p.clips.some((c) => c.trackId === t.id));
   if (empty.length) out.push({ ok: false, text: `${empty.length} track hidden hai, wo export mein nahi aayega.` });
   if (!out.length) out.push({ ok: true, text: 'Sab theek: koi warning nahi.' });
-  out.push({ ok: true, text: 'Spelling checker Phase 2 mein (Client Kit dictionary ke saath).' });
   return out;
 }
 
@@ -42,8 +44,19 @@ function sizeFor(p: Project, short: number) {
 
 export function ExportDialog() {
   const project = useStore((s) => s.project);
-  const [level, setLevel] = useState<Level>('simple');
-  const [res, setRes] = useState(1080);
+  // The client's default export (Client Kit) is where the window starts.
+  const kit = useMemo(() => currentClient()?.kit, []);
+  const [level, setLevel] = useState<Level>(kit?.export?.level ?? 'simple');
+  const [res, setRes] = useState(kit?.export?.res ?? 1080);
+  const [spelling, setSpelling] = useState<ProjectIssue[] | null>(null);
+  const [tg, setTg] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    checkProject(project).then((x) => live && setSpelling(x), () => live && setSpelling([]));
+    return () => {
+      live = false;
+    };
+  }, [project]);
   const [fps, setFps] = useState(project.fps);
   const [quality, setQuality] = useState(18);
   const [gpu, setGpu] = useState(false);
@@ -190,9 +203,25 @@ export function ExportDialog() {
 
         <div className="field">
           <strong>Pre-export check</strong>
-          {checks.map((c, i) => (
+          {checks.filter((c) => !(c.ok && spelling?.length && c.text.startsWith('Sab theek'))).map((c, i) => (
             <div key={i} className={`check ${c.ok ? 'ok' : 'warn'}`}>{c.text}</div>
           ))}
+          {spelling === null ? (
+            <div className="check ok">Spelling check ho raha hai…</div>
+          ) : spelling.length ? (
+            <div className="check warn">
+              {spelling.length} spelling galti ho sakti hai:{' '}
+              {spelling.slice(0, 8).map((i, k) => (
+                <button key={k} className="link" title="Us text pe jao" onClick={() => {
+                  const c = project.clips.find((x) => x.id === i.clipId);
+                  if (c) seek(c.start + 0.01);
+                  setState({ selection: [i.clipId], mediaSelection: [], exportOpen: false });
+                }}>{i.word}{i.suggestions[0] ? ` → ${i.suggestions[0]}` : ''}</button>
+              ))}
+            </div>
+          ) : (
+            <div className="check ok">Spelling theek (English + Hinglish{kit?.dictionary?.length ? ` + client ke ${kit.dictionary.length} shabd` : ''}).</div>
+          )}
           {checks.some((c) => !c.ok) && <p className="hint">Ye sirf warning hai. Aap phir bhi export kar sakte ho.</p>}
         </div>
 
@@ -203,7 +232,7 @@ export function ExportDialog() {
               {progress.error
                 ? `Export fail: ${progress.error}`
                 : progress.done
-                  ? `Ho gaya: ${progress.output}`
+                  ? `Ho gaya: ${progress.output}${tg ? ` · ${tg}` : ''}`
                   : `Export ho raha hai… ${Math.round((progress.seconds / Math.max(0.01, duration)) * 100)}%`}
             </div>
           </div>
@@ -215,6 +244,18 @@ export function ExportDialog() {
         )}
         <div className="inline" style={{ justifyContent: 'flex-end' }}>
           {busy && <button className="btn" onClick={() => cancel.current?.()}>Cancel</button>}
+          {progress?.done && !progress.error && kit?.telegram && (
+            <button className="btn" disabled={tg === 'Telegram pe bhej rahe hain…'} title={telegramToken() ? kit.telegram.chatId : 'Client Kit mein bot token daalo'} onClick={async () => {
+              if (!telegramToken()) return setTg('Client Kit mein Telegram bot token daalo');
+              setTg('Telegram pe bhej rahe hain…');
+              try {
+                await telegramSend(kit.telegram!.chatId, progress.output, project.name);
+                setTg('Telegram pe chala gaya ✓');
+              } catch (e) {
+                setTg(`Telegram: ${e}`);
+              }
+            }}>Telegram pe bhejo</button>
+          )}
           <button className="btn primary" disabled={!isDesktop || busy || !duration || (info !== null && !info.found)} onClick={() => void start()}>
             {checks.some((c) => !c.ok) ? 'Ignore & Export' : 'Export'}
           </button>
