@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Griha Saarthi | गृह सारथी: सही लोन, सही रास्ता</title>
+<meta name="description" content="Griha Saarthi: Home Loan, Loan Against Property, Personal, Business aur Auto Loan ke offers compare karein. Free, no spam, expert guidance.">
+<meta name="theme-color" content="#14324a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314324a'/%3E%3Cpath d='M12 32 32 14l20 18' fill='none' stroke='%23f2a03d' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19 30v20h26V30' fill='none' stroke='%23fff' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M32 50c0-8 6-10 6-16' fill='none' stroke='%23f2a03d' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#14324a; --ink-2:#1f4a6b; --saffron:#f2a03d; --saffron-d:#d9832a;
+  --cream:#fbf7f0; --sand:#f3ebdd; --line:#e4dccd; --text:#22313d; --muted:#637381;
+  --ok:#1f8a5b; --warn:#b5651d; --bad:#b3261e; --white:#fff;
+  --r:16px; --shadow:0 10px 30px rgba(20,50,74,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Mukta",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:var(--text);background:var(--cream);font-size:17px;line-height:1.55}
+img,svg{display:block}
+a{color:inherit}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+h1,h2,h3{color:var(--ink);line-height:1.15;margin:0 0 .4em}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:800}
+.eyebrow{display:inline-block;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--saffron-d);margin-bottom:8px}
+.lead{color:var(--muted);font-size:19px;max-width:640px}
+section{padding:84px 0}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:13px 24px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;transition:transform .15s,box-shadow .15s,background .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:var(--saffron);color:#2a1a05;box-shadow:0 6px 18px rgba(242,160,61,.35)}
+.btn-primary:hover{background:#f5ad55}
+.btn-dark{background:var(--ink);color:#fff}
+.btn-ghost{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+.btn-wa{background:#1fa855;color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+/* header */
+header{position:sticky;top:0;z-index:50;background:rgba(251,247,240,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;height:72px;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand-name{font-weight:800;font-size:22px;color:var(--ink);line-height:1}
+.brand-name small{display:block;font-size:13px;font-weight:600;color:var(--saffron-d);letter-spacing:.02em}
+.menu{display:flex;gap:26px;list-style:none;margin:0;padding:0}
+.menu a{text-decoration:none;font-weight:600;color:var(--ink-2)}
+.menu a:hover{color:var(--saffron-d)}
+.nav-cta{padding:10px 20px}
+.burger{display:none;background:none;border:0;cursor:pointer;padding:8px}
+.burger span{display:block;width:24px;height:3px;background:var(--ink);margin:4px 0;border-radius:2px}
+
+/* hero */
+.hero{padding:64px 0 72px;background:
+  radial-gradient(900px 400px at 90% -10%,rgba(242,160,61,.22),transparent 60%),
+  radial-gradient(700px 380px at -10% 110%,rgba(31,74,107,.12),transparent 60%)}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
+.hero h1{font-size:clamp(38px,5.4vw,62px);font-weight:800;letter-spacing:-.01em}
+.hero h1 .hl{color:var(--saffron-d)}
+.hero .hi{font-size:clamp(22px,2.6vw,28px);font-weight:700;color:var(--ink-2);margin-bottom:14px}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0;list-style:none}
+.chips li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:600;color:var(--ink-2)}
+.chips li::before{content:"✓";color:var(--ok);margin-right:6px;font-weight:800}
+.quick{background:#fff;border-radius:22px;box-shadow:var(--shadow);padding:26px;border:1px solid var(--line)}
+.quick h3{font-size:22px}
+.quick p.sub{color:var(--muted);margin:0 0 16px;font-size:15px}
+.quick-out{margin-top:18px;background:var(--ink);color:#fff;border-radius:14px;padding:18px}
+.quick-out .big{font-size:34px;font-weight:800;color:var(--saffron)}
+.quick-out small{opacity:.8}
+
+/* fields */
+.field{margin-bottom:14px}
+.field label{display:block;font-weight:600;font-size:15px;color:var(--ink);margin-bottom:5px}
+.field label .req{color:var(--bad)}
+.field .hint{font-size:13px;color:var(--muted);margin-top:4px}
+.field .err{font-size:13px;color:var(--bad);margin-top:4px;display:none}
+.field.invalid .err{display:block}
+.field.invalid input,.field.invalid select{border-color:var(--bad)}
+input[type=text],input[type=tel],input[type=email],input[type=number],select{width:100%;font:inherit;font-size:16px;padding:11px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus{border-color:var(--ink-2);box-shadow:0 0 0 3px rgba(31,74,107,.12)}
+.money{position:relative}
+.money::before{content:"₹";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600}
+.money input{padding-left:30px}
+.words{font-size:13px;color:var(--saffron-d);font-weight:600;margin-top:4px;min-height:18px}
+input[type=range]{width:100%;accent-color:var(--saffron-d);margin:6px 0 0}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{font:inherit;font-size:15px;font-weight:600;border:1.5px solid var(--line);background:#fff;color:var(--ink-2);padding:8px 14px;border-radius:999px;cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* trust strip */
+.strip{background:var(--ink);color:#fff;padding:22px 0}
+.strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.strip b{display:block;color:var(--saffron);font-size:18px}
+.strip span{font-size:15px;opacity:.85}
+
+/* loans */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:34px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px;transition:box-shadow .2s,transform .2s;display:flex;flex-direction:column}
+.card:hover{box-shadow:var(--shadow);transform:translateY(-3px)}
+.card .ico{width:52px;height:52px;border-radius:14px;background:var(--sand);display:grid;place-items:center;margin-bottom:14px}
+.card h3{font-size:22px;margin-bottom:4px}
+.card .hi-t{color:var(--saffron-d);font-weight:700;font-size:15px;margin-bottom:8px}
+.card p{color:var(--muted);margin:0 0 14px;font-size:16px;flex:1}
+.card ul{margin:0 0 16px;padding-left:18px;color:var(--text);font-size:15px}
+.card .go{align-self:flex-start;background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--saffron);text-underline-offset:4px}
+
+/* eligibility form */
+#apply{background:var(--sand)}
+.apply-grid{display:grid;grid-template-columns:.8fr 1.2fr;gap:40px;align-items:start}
+.apply-side ul{padding-left:0;list-style:none;margin:18px 0}
+.apply-side li{padding:10px 0 10px 34px;position:relative;border-bottom:1px dashed var(--line)}
+.apply-side li::before{content:"";position:absolute;left:0;top:13px;width:22px;height:22px;border-radius:50%;background:var(--saffron) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12l4 4 8-8' fill='none' stroke='%232a1a05' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.formcard{background:#fff;border-radius:22px;box-shadow:var(--shadow);padding:28px;border:1px solid var(--line)}
+.steps-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.steps-bar div{font-size:14px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px}
+.steps-bar div i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--sand);color:var(--ink);font-size:13px;flex:none}
+.steps-bar div.on{color:var(--ink)}
+.steps-bar div.on i{background:var(--ink);color:#fff}
+.steps-bar div.done i{background:var(--ok);color:#fff}
+.progress{height:6px;background:var(--sand);border-radius:6px;overflow:hidden;margin-bottom:22px}
+.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--saffron),var(--saffron-d));transition:width .3s}
+.step{display:none}
+.step.on{display:block;animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.step h3{font-size:24px}
+.step .sub{color:var(--muted);margin:-4px 0 18px}
+.form-actions{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);margin-top:8px}
+.consent input{margin-top:4px;width:18px;height:18px;accent-color:var(--ink)}
+.result{display:none}
+.result.on{display:block;animation:fade .3s}
+.res-top{background:var(--ink);color:#fff;border-radius:16px;padding:22px;margin-bottom:16px}
+.res-top .big{font-size:40px;font-weight:800;color:var(--saffron);line-height:1.1}
+.res-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.res-grid div{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:12px}
+.res-grid small{display:block;color:var(--muted);font-size:13px}
+.res-grid b{font-size:19px;color:var(--ink)}
+.tips{background:#fff8ec;border:1px solid #f3d9a4;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:15px}
+.tips ul{margin:6px 0 0;padding-left:18px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700}
+.badge.ok{background:#e3f4ec;color:var(--ok)}.badge.warn{background:#fdf0e2;color:var(--warn)}.badge.bad{background:#fbe5e3;color:var(--bad)}
+.fine{font-size:13px;color:var(--muted)}
+
+/* calculators */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 22px}
+.tabs button{font:inherit;font-weight:700;border:1.5px solid var(--line);background:#fff;color:var(--ink-2);padding:10px 20px;border-radius:999px;cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.calc{display:none;grid-template-columns:1fr 1fr;gap:28px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:28px;box-shadow:var(--shadow)}
+.calc.on{display:grid}
+.range-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.range-row input[type=number]{width:150px;text-align:right;padding:7px 10px}
+.out{background:var(--cream);border-radius:16px;padding:22px;border:1px solid var(--line)}
+.out .label{color:var(--muted);font-weight:600;font-size:15px}
+.out .big{font-size:42px;font-weight:800;color:var(--ink);line-height:1.1;margin-bottom:14px}
+.donut-row{display:flex;align-items:center;gap:22px;margin:10px 0 16px}
+.donut{width:130px;height:130px;border-radius:50%;flex:none;position:relative}
+.donut::after{content:"";position:absolute;inset:22px;background:var(--cream);border-radius:50%}
+.legend div{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:16px}
+.kv span{color:var(--muted)}.kv b{color:var(--ink);text-align:right}
+.save{font-size:34px;font-weight:800;color:var(--ok)}
+.schedule{grid-column:1/-1;display:none;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.schedule.on{display:block}
+.schedule table{width:100%;border-collapse:collapse;font-size:15px}
+.schedule th{position:sticky;top:0;background:var(--sand);text-align:right;padding:8px 12px;color:var(--ink)}
+.schedule td{padding:7px 12px;text-align:right;border-top:1px solid var(--line)}
+.schedule th:first-child,.schedule td:first-child{text-align:left}
+.linkbtn{background:none;border:0;font:inherit;font-weight:700;color:var(--ink-2);cursor:pointer;text-decoration:underline;padding:0}
+
+/* how it works */
+.how{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-top:34px;counter-reset:s}
+.how div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:22px 18px;position:relative}
+.how div::before{counter-increment:s;content:"0" counter(s);font-size:30px;font-weight:800;color:var(--saffron);display:block;margin-bottom:6px}
+.how h3{font-size:19px}
+.how p{margin:0;color:var(--muted);font-size:15px}
+
+/* why */
+#why{background:var(--ink);color:#e9eef3}
+#why h2,#why h3{color:#fff}
+#why .lead{color:#b9c7d3}
+.why-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:30px}
+.why-grid div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:var(--r);padding:24px}
+.why-grid h3{font-size:20px}
+.why-grid p{margin:0;color:#c3d0db;font-size:16px}
+.why-grid .n{color:var(--saffron);font-weight:800;font-size:15px;letter-spacing:.06em}
+
+/* faq */
+.faq{max-width:860px;margin:30px auto 0}
+.faq details{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:0 20px}
+.faq summary{cursor:pointer;list-style:none;font-weight:700;color:var(--ink);padding:16px 30px 16px 0;position:relative;font-size:18px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";position:absolute;right:0;top:12px;font-size:26px;color:var(--saffron-d);transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0 0 16px;color:var(--muted)}
+
+/* rbi + contact */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:22px;padding:28px}
+.panel ul{list-style:none;padding:0;margin:14px 0 0}
+.panel li{padding:10px 0;border-bottom:1px solid var(--line)}
+.panel li:last-child{border:0}
+.panel a{color:var(--ink-2);font-weight:600}
+.contact-row{display:flex;gap:12px;align-items:center}
+.contact-row .ci{width:40px;height:40px;border-radius:12px;background:var(--sand);display:grid;place-items:center;flex:none}
+
+footer{background:#0e2536;color:#b9c7d3;padding:56px 0 28px;font-size:15px}
+.foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:28px}
+footer h4{color:#fff;margin:0 0 12px;font-size:17px}
+footer ul{list-style:none;margin:0;padding:0}
+footer li{margin:6px 0}
+footer a{text-decoration:none;color:#b9c7d3}
+footer a:hover{color:var(--saffron)}
+.disclaimer{border-top:1px solid rgba(255,255,255,.12);margin-top:34px;padding-top:20px;font-size:13px;line-height:1.6;color:#8fa2b3}
+.wa-float{position:fixed;right:20px;bottom:20px;z-index:60;width:58px;height:58px;border-radius:50%;background:#1fa855;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);border:0;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:#fff;padding:12px 20px;border-radius:12px;z-index:70;transition:transform .25s;font-weight:600;max-width:90vw}
+.toast.on{transform:translateX(-50%) translateY(0)}
+
+@media (max-width:980px){
+  .hero-grid,.apply-grid,.calc.on,.duo{grid-template-columns:1fr}
+  .cards,.why-grid{grid-template-columns:1fr 1fr}
+  .how{grid-template-columns:1fr 1fr}
+  .strip .wrap{grid-template-columns:1fr 1fr}
+  .foot-grid{grid-template-columns:1fr 1fr}
+  .menu{display:none;position:absolute;top:72px;left:0;right:0;background:var(--cream);flex-direction:column;gap:0;padding:8px 20px 16px;border-bottom:1px solid var(--line)}
+  .menu.open{display:flex}
+  .menu li a{display:block;padding:12px 0;border-bottom:1px solid var(--line)}
+  .burger{display:block}
+  .nav-cta{display:none}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  section{padding:60px 0}
+  .cards,.why-grid,.how,.grid2,.res-grid,.foot-grid{grid-template-columns:1fr}
+  .steps-bar div span{display:none}
+  .formcard,.calc.on,.panel{padding:20px}
+  .out .big{font-size:34px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Griha Saarthi home">
+      <svg width="42" height="42" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#14324a"/><path d="M12 32 32 14l20 18" fill="none" stroke="#f2a03d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 30v20h26V30" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M32 50c0-8 6-10 6-16" fill="none" stroke="#f2a03d" stroke-width="4" stroke-linecap="round"/></svg>
+      <span class="brand-name">Griha Saarthi<small>गृह सारथी</small></span>
+    </a>
+    <ul class="menu" id="menu">
+      <li><a href="#loans">Loans</a></li>
+      <li><a href="#calculators">Calculators</a></li>
+      <li><a href="#how">Process</a></li>
+      <li><a href="#why">About</a></li>
+      <li><a href="#faq">FAQs</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+    <a href="#apply" class="btn btn-primary nav-cta">Eligibility check karein</a>
+    <button class="burger" id="burger" aria-label="Menu kholein" aria-expanded="false"><span></span><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow">Loan ka sahi saathi</span>
+      <h1>Sahi loan, <span class="hl">sahi raasta.</span></h1>
+      <p class="hi">घर का सपना हो या बिज़नेस का विस्तार, सारथी साथ है।</p>
+      <p class="lead">Kai banks aur NBFCs ke loan offers ek jagah compare karein. Apni eligibility jaanein, phir khud tay karein kahan apply karna hai. Bilkul free, bina spam calls ke.</p>
+      <div class="hero-actions">
+        <a href="#apply" class="btn btn-primary">Apni eligibility jaanein →</a>
+        <a href="#calculators" class="btn btn-ghost">EMI calculate karein</a>
+      </div>
+      <ul class="chips">
+        <li>100% free service</li>
+        <li>No spam calls</li>
+        <li>Expert guidance</li>
+        <li>RBI-regulated lenders</li>
+      </ul>
+    </div>
+    <div class="quick" aria-labelledby="quick-h">
+      <h3 id="quick-h">Aap kitna Home Loan le sakte hain?</h3>
+      <p class="sub">Sirf 2 baatein bataiye, turant andaaza paaiye.</p>
+      <div class="field">
+        <label for="q-income">Monthly in-hand income</label>
+        <div class="money"><input type="text" inputmode="numeric" id="q-income" value="75,000"></div>
+        <div class="words" id="q-income-w"></div>
+      </div>
+      <div class="field">
+        <label for="q-emi">Abhi chal rahi EMIs (total per month)</label>
+        <div class="money"><input type="text" inputmode="numeric" id="q-emi" value="0" placeholder="0"></div>
+      </div>
+      <div class="quick-out">
+        <small>Andaazit home loan eligibility (20 saal, 8.5%)</small>
+        <div class="big" id="q-out">₹0</div>
+        <small id="q-sub"></small>
+      </div>
+      <a href="#apply" class="btn btn-dark" style="margin-top:16px;width:100%;justify-content:center">Poora eligibility check →</a>
+    </div>
+  </div>
+</section>
+
+<div class="strip">
+  <div class="wrap">
+    <div><b>6 tarah ke loans</b><span>Home se Auto tak, ek hi jagah</span></div>
+    <div><b>4 minute</b><span>Eligibility form poora karne mein</span></div>
+    <div><b>₹0 fees</b><span>Hamari service ke liye aapse koi charge nahi</span></div>
+    <div><b>Saath-saath guidance</b><span>Apply se disbursal tak</span></div>
+  </div>
+</div>
+
+<!-- LOANS -->
+<section id="loans">
+  <div class="wrap">
+    <span class="eyebrow">Loan products</span>
+    <h2>Har zaroorat ke liye sahi loan</h2>
+    <p class="lead">Loan chuniye, details bhariye aur alag-alag lenders ke offers ek saath dekhiye.</p>
+    <div class="cards" id="loan-cards"></div>
+  </div>
+</section>
+
+<!-- APPLY / ELIGIBILITY -->
+<section id="apply">
+  <div class="wrap apply-grid">
+    <div class="apply-side">
+      <span class="eyebrow">Eligibility check</span>
+      <h2>4 steps. Lagbhag 4 minute.</h2>
+      <p class="lead">Apply karne se pehle jaan lijiye ki aap kitne loan ke liye eligible ho sakte hain, aur kya aapki EMI aapki income mein fit baithti hai.</p>
+      <ul>
+        <li>Credit score par asar nahi: ye sirf ek andaaza hai, koi hard enquiry nahi</li>
+        <li>Aapki details tabhi aage jaati hain jab aap khud bhejein</li>
+        <li>Result ke saath aapke profile ke hisaab se tips</li>
+        <li>Expert se WhatsApp par seedhi baat</li>
+      </ul>
+    </div>
+
+    <div class="formcard">
+      <form id="elig" novalidate>
+        <div class="steps-bar" id="steps-bar">
+          <div class="on"><i>1</i><span>Loan</span></div>
+          <div><i>2</i><span>Credit</span></div>
+          <div><i>3</i><span>Personal</span></div>
+          <div><i>4</i><span>Kaam</span></div>
+        </div>
+        <div class="progress"><span id="prog"></span></div>
+
+        <!-- step 1 -->
+        <div class="step on" data-step="1">
+          <h3>Loan ke baare mein bataiye</h3>
+          <p class="sub">Kuch basic details, taaki sahi lenders se match ho sake.</p>
+          <div class="field">
+            <label for="f-type">Loan type <span class="req">*</span></label>
+            <select id="f-type" required></select>
+            <div class="err">Loan type chuniye</div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-amount">Kitna loan chahiye? <span class="req">*</span></label>
+              <div class="money"><input type="text" inputmode="numeric" id="f-amount" placeholder="25,00,000" required></div>
+              <div class="words" id="f-amount-w"></div>
+              <div class="err" id="f-amount-e">Sahi amount bhariye</div>
+            </div>
+            <div class="field">
+              <label for="f-tenure">Tenure (saal) <span class="req">*</span></label>
+              <input type="number" id="f-tenure" min="1" max="30" value="20" required>
+              <div class="hint" id="f-tenure-h"></div>
+              <div class="err" id="f-tenure-e">Tenure sahi range mein bhariye</div>
+            </div>
+          </div>
+          <div class="field" id="wrap-prop">
+            <label for="f-prop">Property ki value <span class="req">*</span></label>
+            <div class="money"><input type="text" inputmode="numeric" id="f-prop" placeholder="35,00,000"></div>
+            <div class="words" id="f-prop-w"></div>
+            <div class="hint">Market value ka andaaza bhi chalega</div>
+            <div class="err">Property value bhariye</div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-purpose">Loan ka purpose <span class="req">*</span></label>
+              <select id="f-purpose" required></select>
+              <div class="err">Purpose chuniye</div>
+            </div>
+            <div class="field">
+              <label for="f-city">Shahar <span class="req">*</span></label>
+              <input type="text" id="f-city" placeholder="Jaise: Indore" required autocomplete="address-level2">
+              <div class="err">Shahar ka naam bhariye</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- step 2 -->
+        <div class="step" data-step="2">
+          <h3>Credit details</h3>
+          <p class="sub">Credit score aur chal rahe loans se eligibility tay hoti hai.</p>
+          <div class="field">
+            <label>CIBIL / credit score <span class="req">*</span></label>
+            <div class="seg" data-name="score">
+              <button type="button" data-v="780">750+</button>
+              <button type="button" data-v="720">700–749</button>
+              <button type="button" data-v="670">650–699</button>
+              <button type="button" data-v="620">650 se kam</button>
+              <button type="button" data-v="0">Pata nahi</button>
+            </div>
+            <div class="err">Ek option chuniye</div>
+          </div>
+          <div class="field">
+            <label for="f-emis">Abhi chal rahi EMIs (total per month)</label>
+            <div class="money"><input type="text" inputmode="numeric" id="f-emis" value="0" placeholder="0"></div>
+            <div class="hint">Car, personal, credit card EMI sab jodkar. Koi nahi to 0.</div>
+          </div>
+          <div class="field">
+            <label>Pichhle 2 saal mein koi EMI miss / default hua? <span class="req">*</span></label>
+            <div class="seg" data-name="default">
+              <button type="button" data-v="no">Nahi</button>
+              <button type="button" data-v="yes">Haan</button>
+            </div>
+            <div class="err">Ek option chuniye</div>
+          </div>
+        </div>
+
+        <!-- step 3 -->
+        <div class="step" data-step="3">
+          <h3>Aapke baare mein</h3>
+          <p class="sub">Taaki hamare expert aapse sampark kar sakein.</p>
+          <div class="field">
+            <label for="f-name">Poora naam <span class="req">*</span></label>
+            <input type="text" id="f-name" autocomplete="name" required>
+            <div class="err">Naam bhariye</div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-mobile">Mobile number <span class="req">*</span></label>
+              <input type="tel" id="f-mobile" inputmode="numeric" maxlength="10" placeholder="10 digit" autocomplete="tel-national" required>
+              <div class="err">Sahi 10-digit mobile number bhariye</div>
+            </div>
+            <div class="field">
+              <label for="f-email">Email</label>
+              <input type="email" id="f-email" autocomplete="email" placeholder="optional">
+              <div class="err">Sahi email bhariye</div>
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-age">Umar (saal) <span class="req">*</span></label>
+              <input type="number" id="f-age" min="18" max="75" required>
+              <div class="err">Umar 21 se 65 ke beech honi chahiye</div>
+            </div>
+            <div class="field">
+              <label for="f-pin">PIN code <span class="req">*</span></label>
+              <input type="text" id="f-pin" inputmode="numeric" maxlength="6" required autocomplete="postal-code">
+              <div class="err">Sahi 6-digit PIN code bhariye</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- step 4 -->
+        <div class="step" data-step="4">
+          <h3>Kaam aur income</h3>
+          <p class="sub">Income ke hisaab se lender EMI ki limit tay karte hain.</p>
+          <div class="field">
+            <label>Employment type <span class="req">*</span></label>
+            <div class="seg" data-name="emp">
+              <button type="button" data-v="salaried">Salaried</button>
+              <button type="button" data-v="business">Self-employed (Business)</button>
+              <button type="button" data-v="professional">Self-employed Professional</button>
+            </div>
+            <div class="err">Ek option chuniye</div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-income" id="f-income-l">Monthly in-hand income <span class="req">*</span></label>
+              <div class="money"><input type="text" inputmode="numeric" id="f-income" required></div>
+              <div class="words" id="f-income-w"></div>
+              <div class="err">Income bhariye</div>
+            </div>
+            <div class="field">
+              <label for="f-exp">Kaam ka anubhav (saal) <span class="req">*</span></label>
+              <input type="number" id="f-exp" min="0" max="50" required>
+              <div class="err">Anubhav bhariye</div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-org" id="f-org-l">Company / business ka naam</label>
+            <input type="text" id="f-org" placeholder="optional">
+          </div>
+          <label class="consent"><input type="checkbox" id="f-consent"> <span>Main Griha Saarthi aur uske lending partners ko call, SMS ya WhatsApp par mujhse sampark karne ki anumati deta/deti hoon. <a href="#privacy">Privacy policy</a></span></label>
+          <div class="field" id="consent-wrap"><div class="err">Aage badhne ke liye anumati zaroori hai</div></div>
+        </div>
+
+        <div class="form-actions" id="form-actions">
+          <button type="button" class="btn btn-ghost" id="back" style="visibility:hidden">← Peeche</button>
+          <button type="button" class="btn btn-dark" id="next">Aage →</button>
+        </div>
+
+        <!-- result -->
+        <div class="result" id="result">
+          <div class="res-top">
+            <small id="r-for"></small>
+            <div class="big" id="r-max"></div>
+            <span id="r-badge"></span>
+          </div>
+          <div class="res-grid">
+            <div><small>Aapka maanga loan</small><b id="r-req"></b></div>
+            <div><small>Andaazit EMI</small><b id="r-emi"></b></div>
+            <div><small>Andaazit rate</small><b id="r-rate"></b></div>
+            <div><small>Income ka EMI mein hissa</small><b id="r-foir"></b></div>
+            <div><small>Max tenure (umar ke hisaab se)</small><b id="r-ten"></b></div>
+            <div><small>Credit profile</small><b id="r-score"></b></div>
+          </div>
+          <div class="tips" id="r-tips"></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button type="button" class="btn btn-wa" id="r-wa">WhatsApp par expert se baat karein</button>
+            <button type="button" class="btn btn-ghost" id="r-edit">Details badlein</button>
+          </div>
+          <p class="fine" style="margin-top:14px">Ye sirf ek andaaza hai. Asli loan amount, rate aur terms lender aapke documents aur credit check ke baad tay karta hai.</p>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- CALCULATORS -->
+<section id="calculators">
+  <div class="wrap">
+    <span class="eyebrow">Loan calculators</span>
+    <h2>Pehle hisaab, phir faisla</h2>
+    <p class="lead">EMI, prepayment se bachat, aur aapki eligibility: sab kuch turant calculate karein.</p>
+    <div class="tabs" role="tablist">
+      <button class="on" data-tab="emi" role="tab">EMI Calculator</button>
+      <button data-tab="pre" role="tab">Prepayment Calculator</button>
+      <button data-tab="elc" role="tab">Eligibility Calculator</button>
+    </div>
+
+    <!-- EMI -->
+    <div class="calc on" id="calc-emi">
+      <div>
+        <div class="field"><div class="range-row"><label for="e-amt">Loan amount</label><input type="number" id="e-amt-n"></div><input type="range" id="e-amt" min="100000" max="50000000" step="50000" value="2500000"><div class="words" id="e-amt-w"></div></div>
+        <div class="field"><div class="range-row"><label for="e-rate">Interest rate (% saalana)</label><input type="number" id="e-rate-n" step="0.05"></div><input type="range" id="e-rate" min="6" max="20" step="0.05" value="8.5"></div>
+        <div class="field"><div class="range-row"><label for="e-ten">Tenure (saal)</label><input type="number" id="e-ten-n"></div><input type="range" id="e-ten" min="1" max="30" step="1" value="20"></div>
+      </div>
+      <div class="out">
+        <div class="label">Aapki monthly EMI</div>
+        <div class="big" id="e-emi">₹0</div>
+        <div class="donut-row">
+          <div class="donut" id="e-donut"></div>
+          <div class="legend">
+            <div><i style="background:var(--ink)"></i>Principal <b id="e-pp" style="margin-left:4px"></b></div>
+            <div><i style="background:var(--saffron)"></i>Interest <b id="e-ip" style="margin-left:4px"></b></div>
+          </div>
+        </div>
+        <div class="kv">
+          <span>Principal</span><b id="e-p"></b>
+          <span>Kul interest</span><b id="e-i"></b>
+          <span>Kul bhugtaan</span><b id="e-t"></b>
+        </div>
+        <p style="margin:16px 0 0"><button class="linkbtn" id="e-sched-btn">Saal-dar-saal schedule dekhein ↓</button></p>
+      </div>
+      <div class="schedule" id="e-sched"></div>
+    </div>
+
+    <!-- PREPAYMENT -->
+    <div class="calc" id="calc-pre">
+      <div>
+        <div class="field">
+          <label>Prepayment ka tareeka</label>
+          <div class="seg" id="p-mode">
+            <button type="button" class="on" data-v="lump">Ek-musht (lump sum)</button>
+            <button type="button" data-v="13">Saal mein 1 extra EMI</button>
+            <button type="button" data-v="step">Har saal EMI +5%</button>
+            <button type="button" data-v="combo">Teeno saath</button>
+          </div>
+          <div class="hint" id="p-mode-h"></div>
+        </div>
+        <div class="field"><div class="range-row"><label for="p-bal">Bacha hua loan (outstanding)</label><input type="number" id="p-bal-n"></div><input type="range" id="p-bal" min="100000" max="30000000" step="50000" value="2000000"><div class="words" id="p-bal-w"></div></div>
+        <div class="field"><div class="range-row"><label for="p-rate">Interest rate (%)</label><input type="number" id="p-rate-n" step="0.05"></div><input type="range" id="p-rate" min="6" max="20" step="0.05" value="9"></div>
+        <div class="field"><div class="range-row"><label for="p-ten">Bacha hua tenure (saal)</label><input type="number" id="p-ten-n"></div><input type="range" id="p-ten" min="1" max="30" step="1" value="15"></div>
+        <div class="field" id="p-lump-wrap"><div class="range-row"><label for="p-lump">Ek-musht prepayment</label><input type="number" id="p-lump-n"></div><input type="range" id="p-lump" min="0" max="5000000" step="10000" value="200000"><div class="words" id="p-lump-w"></div></div>
+        <div class="field" id="p-goal-wrap">
+          <label>Prepayment ke baad</label>
+          <div class="seg" id="p-goal">
+            <button type="button" class="on" data-v="tenure">Tenure kam karo</button>
+            <button type="button" data-v="emi">EMI kam karo</button>
+          </div>
+        </div>
+      </div>
+      <div class="out">
+        <div class="label">Aapki bachat (interest mein)</div>
+        <div class="save" id="p-save">₹0</div>
+        <p style="margin:2px 0 16px;font-weight:600;color:var(--ink)" id="p-line"></p>
+        <div class="kv">
+          <span>Pehle ka kul interest</span><b id="p-i0"></b>
+          <span>Ab ka kul interest</span><b id="p-i1"></b>
+          <span>Tenure</span><b id="p-t"></b>
+          <span>Monthly EMI</span><b id="p-e"></b>
+        </div>
+        <p class="fine" style="margin-top:16px">Kuch lenders prepayment par charge lete hain (floating-rate home loan par aam taur par nahi). Apne loan agreement mein check karein.</p>
+      </div>
+    </div>
+
+    <!-- ELIGIBILITY CALC -->
+    <div class="calc" id="calc-elc">
+      <div>
+        <div class="field"><div class="range-row"><label for="l-inc">Monthly in-hand income</label><input type="number" id="l-inc-n"></div><input type="range" id="l-inc" min="10000" max="1000000" step="5000" value="80000"><div class="words" id="l-inc-w"></div></div>
+        <div class="field"><div class="range-row"><label for="l-emi">Abhi chal rahi EMIs</label><input type="number" id="l-emi-n"></div><input type="range" id="l-emi" min="0" max="300000" step="1000" value="5000"></div>
+        <div class="field"><div class="range-row"><label for="l-rate">Interest rate (%)</label><input type="number" id="l-rate-n" step="0.05"></div><input type="range" id="l-rate" min="6" max="20" step="0.05" value="8.5"></div>
+        <div class="field"><div class="range-row"><label for="l-ten">Tenure (saal)</label><input type="number" id="l-ten-n"></div><input type="range" id="l-ten" min="1" max="30" step="1" value="20"></div>
+      </div>
+      <div class="out">
+        <div class="label">Aap lagbhag itna loan le sakte hain</div>
+        <div class="big" id="l-max">₹0</div>
+        <div class="kv">
+          <span>Max EMI jo lender allow kar sakte hain</span><b id="l-maxemi"></b>
+          <span>Income ka hissa (FOIR)</span><b id="l-foir"></b>
+          <span>Nayi EMI ke baad haath mein bachega</span><b id="l-left"></b>
+        </div>
+        <p class="fine" style="margin-top:16px">Ye calculation 50–55% FOIR (income ka kitna hissa EMIs mein ja sakta hai) par based hai. Har lender ka niyam alag hota hai.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW -->
+<section id="how" style="background:var(--sand)">
+  <div class="wrap">
+    <span class="eyebrow">Process</span>
+    <h2>Kaise kaam karta hai</h2>
+    <p class="lead">Search se disbursal tak, har kadam par saath.</p>
+    <div class="how">
+      <div><h3>Eligibility jaanein</h3><p>Ek chhota form bhariye aur dekhiye aap kitne loan ke liye eligible ho sakte hain.</p></div>
+      <div><h3>Offers compare karein</h3><p>Rate, processing fee aur terms aasaan bhasha mein, side by side.</p></div>
+      <div><h3>Lender chuniye</h3><p>Faisla aapka. Hum dabaav nahi daalte.</p></div>
+      <div><h3>Documents aur apply</h3><p>Aapke profile ke hisaab se document checklist aur application mein madad.</p></div>
+      <div><h3>Disbursal</h3><p>Paisa aapke account mein aane tak hum status follow karte hain.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- WHY / ABOUT -->
+<section id="why">
+  <div class="wrap">
+    <span class="eyebrow">Griha Saarthi kyun</span>
+    <h2>Loan lena mushkil nahi, bas sahi raasta chahiye</h2>
+    <p class="lead">Mahabharat mein sarathi ne raasta dikhaya, faisla Arjun ne liya. Hum bhi yahi karte hain: aapko saari jaankari aur sahi options dete hain, faisla aapka hota hai.</p>
+    <div class="why-grid">
+      <div><span class="n">01</span><h3>Ek jagah sab options</h3><p>Alag-alag bank ke chakkar lagane ki zaroorat nahi. Sab offers ek jagah.</p></div>
+      <div><span class="n">02</span><h3>Saaf-saaf jaankari</h3><p>Rate, processing fee, prepayment charges: koi chhupi shart nahi, sab aasaan bhasha mein.</p></div>
+      <div><span class="n">03</span><h3>Spam-free</h3><p>Aapka number sirf usi lender tak jaata hai jise aap khud chunte hain.</p></div>
+      <div><span class="n">04</span><h3>Insaani madad</h3><p>Hamara loan expert documents se disbursal tak aapke saath rehta hai.</p></div>
+      <div><span class="n">05</span><h3>Bilkul free</h3><p>Aapse hamari service ka koi charge nahi liya jaata.</p></div>
+      <div><span class="n">06</span><h3>Data surakshit</h3><p>Aapki jaankari sirf loan process ke liye, aapki anumati ke saath use hoti hai.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+  <div class="wrap">
+    <div style="text-align:center">
+      <span class="eyebrow">FAQs</span>
+      <h2>Aksar pooche jaane wale sawaal</h2>
+    </div>
+    <div class="faq" id="faq-list"></div>
+  </div>
+</section>
+
+<!-- RBI + CONTACT -->
+<section id="contact" style="padding-top:0">
+  <div class="wrap duo">
+    <div class="panel">
+      <span class="eyebrow">Borrower ki jaankari</span>
+      <h3 style="font-size:24px">RBI resources</h3>
+      <p class="fine" style="font-size:15px">Reserve Bank of India ki official jaankari aur shikayat ke liye:</p>
+      <ul>
+        <li><a href="https://www.rbi.org.in/" target="_blank" rel="noopener">Reserve Bank of India (official website) ↗</a></li>
+        <li><a href="https://cms.rbi.org.in/" target="_blank" rel="noopener">RBI Complaint Management System (CMS) ↗</a></li>
+        <li><a href="https://rbikehtahai.rbi.org.in/" target="_blank" rel="noopener">RBI Kehta Hai: awareness ↗</a></li>
+        <li><a href="https://sachet.rbi.org.in/" target="_blank" rel="noopener">Sachet: unauthorised lenders ki report ↗</a></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <span class="eyebrow">Sampark karein</span>
+      <h3 style="font-size:24px">Hum se baat karein</h3>
+      <ul>
+        <li class="contact-row"><span class="ci">📞</span><span><b data-cfg="phoneDisplay"></b><br><small class="fine" data-cfg="hours"></small></span></li>
+        <li class="contact-row"><span class="ci">💬</span><span><button class="linkbtn wa-open">WhatsApp par chat karein</button></span></li>
+        <li class="contact-row"><span class="ci">✉️</span><span data-cfg="email"></span></li>
+        <li class="contact-row"><span class="ci">📍</span><span data-cfg="address"></span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="#top" style="margin-bottom:12px">
+          <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#f2a03d"/><path d="M12 32 32 14l20 18" fill="none" stroke="#14324a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 30v20h26V30" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M32 50c0-8 6-10 6-16" fill="none" stroke="#14324a" stroke-width="4" stroke-linecap="round"/></svg>
+          <span class="brand-name" style="color:#fff">Griha Saarthi<small>गृह सारथी</small></span>
+        </a>
+        <p>Sahi loan, sahi raasta. Loan dhoondhne, samajhne aur compare karne ka aasaan tareeka.</p>
+      </div>
+      <div><h4>Loans</h4><ul id="foot-loans"></ul></div>
+      <div><h4>Tools</h4><ul>
+        <li><a href="#calculators" data-tab-link="emi">EMI Calculator</a></li>
+        <li><a href="#calculators" data-tab-link="pre">Prepayment Calculator</a></li>
+        <li><a href="#calculators" data-tab-link="elc">Eligibility Calculator</a></li>
+        <li><a href="#apply">Eligibility Check</a></li>
+      </ul></div>
+      <div><h4>Company</h4><ul>
+        <li><a href="#why">About</a></li>
+        <li><a href="#faq">FAQs</a></li>
+        <li><a href="#contact">Contact</a></li>
+        <li><a href="#privacy" id="privacy">Privacy Policy</a></li>
+        <li><a href="#terms">Terms of Use</a></li>
+      </ul></div>
+    </div>
+    <div class="disclaimer">
+      <p><b data-cfg="legalName"></b> <span data-cfg="cinLine"></span> · <span data-cfg="address"></span></p>
+      <p><b>Disclaimer:</b> Griha Saarthi ek loan comparison aur facilitation platform hai, lender nahi. Loan RBI-regulated banks aur NBFCs dete hain. Har loan lender ki credit approval aur terms par nirbhar hai. Interest rate, processing fee aur anya charges loan type aur borrower profile ke hisaab se badalte hain. Is website par di gayi jaankari sirf general information ke liye hai, financial advice nahi. Calculators ke figures sirf planning ke liye andaaza hain.</p>
+      <p>© <span id="yr"></span> Griha Saarthi. All rights reserved.</p>
+    </div>
+  </div>
+</footer>
+
+<button class="wa-float wa-open" aria-label="WhatsApp par chat karein">
+  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.7 3.7 0 0 0-1.1 2.7 6.5 6.5 0 0 0 1.3 3.4 14.8 14.8 0 0 0 5.7 5c2.1.9 2.9 1 4 .8a3.4 3.4 0 0 0 2.2-1.6 2.8 2.8 0 0 0 .2-1.6c0-.2-.3-.3-.6-.5z"/></svg>
+</button>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* =========================================================
+   CONFIG: yahan apni asli details bhariye
+   ========================================================= */
+const CONFIG = {
+  whatsapp: "",                       // jaise "919876543210" (country code ke saath, bina + ke)
+  phoneDisplay: "+91 XXXXX XXXXX",
+  email: "hello@grihasaarthi.in",
+  hours: "Support: subah 9 se raat 9 baje tak",
+  legalName: "[Company ka registered naam]",
+  cin: "",                            // CIN number, agar company registered hai
+  address: "[Registered office ka address]"
+};
+
+/* ---------- loan data (indicative) ---------- */
+const LOANS = {
+  home:{name:"Home Loan",hi:"गृह ऋण",desc:"Ghar khareedna, banana ya renovate karna.",pts:["Lambi tenure, 30 saal tak","Kam interest rate","Tax benefits (80C, 24b)"],rate:8.5,maxTen:30,min:500000,max:250000000,prop:true,
+        purposes:["Ready property khareedna","Under-construction property","Plot khareedna","Plot + construction","Khud ka ghar banana","Ghar ka renovation"]},
+  bt:{name:"Home Loan Balance Transfer",hi:"बैलेंस ट्रांसफर",desc:"Mehenga home loan kam rate wale lender par shift karein.",pts:["EMI kam karne ka mauka","Top-up loan bhi saath mein","Bachat ka poora hisaab"],rate:8.4,maxTen:30,min:500000,max:250000000,prop:true,
+        purposes:["Kam rate ke liye transfer","Transfer + top-up"]},
+  lap:{name:"Loan Against Property",hi:"संपत्ति पर ऋण",desc:"Apni property ki value se bada loan.",pts:["Property value ka 60–70% tak","Business ya personal use","Lambi tenure, kam EMI"],rate:9.75,maxTen:20,min:500000,max:250000000,prop:true,
+        purposes:["Business expansion","Working capital","Bachchon ki padhai","Shaadi","Purane loans chukana","Medical / anya"]},
+  personal:{name:"Personal Loan",hi:"पर्सनल लोन",desc:"Kisi bhi zaroorat ke liye, bina collateral.",pts:["Koi guarantee nahi","Jaldi disbursal","1 se 5 saal tenure"],rate:11.5,maxTen:5,min:50000,max:4000000,prop:false,
+        purposes:["Medical","Shaadi","Travel","Ghar ka saaman / renovation","Purane loans chukana","Anya"]},
+  business:{name:"Business Loan",hi:"बिज़नेस लोन",desc:"Business badhane aur cash flow ke liye.",pts:["Working capital","Machinery / stock","GST-based options"],rate:14,maxTen:5,min:100000,max:50000000,prop:false,
+        purposes:["Working capital","Business expansion","Machinery khareedna","Stock / inventory","Anya"]},
+  auto:{name:"Auto Loan",hi:"वाहन ऋण",desc:"Nayi ya purani car ke liye.",pts:["On-road price ka 90% tak","7 saal tak tenure","Nayi aur used car dono"],rate:9.25,maxTen:7,min:100000,max:20000000,prop:false,
+        purposes:["Nayi car","Used car","Commercial vehicle","Two-wheeler"]}
+};
+const ICONS = {
+  home:'<path d="M4 12 14 3l10 9M7 10v12h14V10" />',
+  bt:'<path d="M4 9h16l-4-4M24 19H8l4 4" />',
+  lap:'<path d="M3 23h22M5 23V11l6-4 6 4v12M17 23V14h6v9M9 14h4M9 18h4" />',
+  personal:'<circle cx="14" cy="9" r="4.5"/><path d="M5 24c1-5 4.5-7.5 9-7.5s8 2.5 9 7.5" />',
+  business:'<rect x="3" y="8" width="22" height="15" rx="2"/><path d="M10 8V5h8v3M3 14h22" />',
+  auto:'<path d="M4 18v-4l2.5-6h15L24 14v4M4 18h20v3h-3v-2H7v2H4zM8 15h.5M19.5 15h.5" />'
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const inr = n => "₹" + Math.round(Math.max(0,n)).toLocaleString("en-IN");
+const num = v => +String(v).replace(/[^\d.]/g,"") || 0;
+function short(n){ n=Math.round(n); if(n>=1e7) return "₹"+(n/1e7).toFixed(n%1e7?2:0).replace(/\.?0+$/,"")+" Cr"; if(n>=1e5) return "₹"+(n/1e5).toFixed(2).replace(/\.?0+$/,"")+" Lakh"; return inr(n); }
+function words(n){ n=Math.round(n); if(!n) return ""; if(n>=1e7) return (n/1e7).toFixed(2).replace(/\.?0+$/,"")+" Crore Rupaye"; if(n>=1e5) return (n/1e5).toFixed(2).replace(/\.?0+$/,"")+" Lakh Rupaye"; if(n>=1e3) return (n/1e3).toFixed(1).replace(/\.0$/,"")+" Hazaar Rupaye"; return n+" Rupaye"; }
+function emiOf(P,annual,months){ const r=annual/1200; if(!months) return 0; if(!r) return P/months; const k=Math.pow(1+r,months); return P*r*k/(k-1); }
+function pvOf(emi,annual,months){ const r=annual/1200; if(!r) return emi*months; const k=Math.pow(1+r,months); return emi*(k-1)/(r*k); }
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),3200); }
+function moneyInput(el, wEl, cb){
+  const fmt=()=>{ const v=num(el.value); el.value = v? v.toLocaleString("en-IN"):""; if(wEl) wEl.textContent=words(v); cb&&cb(); };
+  el.addEventListener("input",()=>{ const pos=el.value.length-el.selectionStart; fmt(); const p=Math.max(0,el.value.length-pos); el.setSelectionRange(p,p); });
+  fmt();
+}
+function openWA(text){
+  if(!CONFIG.whatsapp){ toast("WhatsApp number abhi set nahi hai (CONFIG.whatsapp bhariye)."); return; }
+  window.open("https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(text),"_blank","noopener");
+}
+
+/* ---------- config into page ---------- */
+const CFG_TEXT = {...CONFIG, cinLine: CONFIG.cin ? "· CIN: "+CONFIG.cin : ""};
+$$("[data-cfg]").forEach(el=>{ el.textContent = CFG_TEXT[el.dataset.cfg]||""; });
+$("#yr").textContent = new Date().getFullYear();
+$$(".wa-open").forEach(b=>b.addEventListener("click",()=>openWA("Namaste! Mujhe loan options compare karne hain aur eligibility check karni hai.")));
+
+/* ---------- nav ---------- */
+$("#burger").addEventListener("click",e=>{ const m=$("#menu"); m.classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded",m.classList.contains("open")); });
+$$("#menu a").forEach(a=>a.addEventListener("click",()=>$("#menu").classList.remove("open")));
+
+/* ---------- loan cards ---------- */
+$("#loan-cards").innerHTML = Object.entries(LOANS).map(([k,l])=>`
+  <article class="card">
+    <div class="ico"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#14324a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></div>
+    <h3>${l.name}</h3><div class="hi-t">${l.hi}</div>
+    <p>${l.desc}</p>
+    <ul>${l.pts.map(p=>`<li>${p}</li>`).join("")}</ul>
+    <button class="go" data-loan="${k}">Eligibility check karein →</button>
+  </article>`).join("");
+$("#foot-loans").innerHTML = Object.entries(LOANS).map(([k,l])=>`<li><a href="#apply" data-loan="${k}">${l.name}</a></li>`).join("");
+$$("[data-loan]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault(); setLoanType(b.dataset.loan); showStep(1); $("#apply").scrollIntoView(); }));
+
+/* ---------- quick estimate (hero) ---------- */
+function quick(){
+  const inc=num($("#q-income").value), ex=num($("#q-emi").value);
+  const foir = inc>=75000?0.55:0.5;
+  const maxEmi=Math.max(0,inc*foir-ex);
+  const amt=pvOf(maxEmi,8.5,240);
+  $("#q-out").textContent = amt>0? short(amt) : "₹0";
+  $("#q-sub").textContent = amt>0? `EMI lagbhag ${inr(maxEmi)} / mahina tak` : "Income EMIs ke hisaab se kam hai";
+}
+moneyInput($("#q-income"),$("#q-income-w"),quick);
+moneyInput($("#q-emi"),null,quick);
+
+/* ---------- eligibility form ---------- */
+const typeSel=$("#f-type");
+typeSel.innerHTML = '<option value="">Loan type chuniye</option>' + Object.entries(LOANS).map(([k,l])=>`<option value="${k}">${l.name}</option>`).join("");
+function setLoanType(k){
+  typeSel.value=k; const l=LOANS[k]; if(!l) return;
+  $("#f-purpose").innerHTML='<option value="">Chuniye</option>'+l.purposes.map(p=>`<option>${p}</option>`).join("");
+  $("#wrap-prop").style.display = l.prop? "":"none";
+  const t=$("#f-tenure"); t.max=l.maxTen; if(+t.value>l.maxTen||!+t.value) t.value=Math.min(l.maxTen, k==="home"||k==="bt"?20:l.maxTen);
+  $("#f-tenure-h").textContent = `${l.maxTen} saal tak`;
+  $("#f-amount-e").textContent = `${short(l.min)} se ${short(l.max)} ke beech bhariye`;
+}
+typeSel.addEventListener("change",()=>setLoanType(typeSel.value));
+setLoanType("home");
+moneyInput($("#f-amount"),$("#f-amount-w"));
+moneyInput($("#f-prop"),$("#f-prop-w"));
+moneyInput($("#f-emis"),null);
+moneyInput($("#f-income"),$("#f-income-w"));
+const seg={};
+$$("#elig .seg").forEach(g=>{ g.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); seg[g.dataset.name]=b.dataset.v; g.closest(".field").classList.remove("invalid");
+  if(g.dataset.name==="emp"){ const se=b.dataset.v!=="salaried"; $("#f-income-l").innerHTML=(se?"Average monthly income (ITR ke hisaab se)":"Monthly in-hand income")+' <span class="req">*</span>'; $("#f-org-l").textContent=se?"Business / practice ka naam":"Company ka naam"; }
+});});
+
+let step=1;
+function showStep(n){
+  step=n;
+  $$(".step").forEach(s=>s.classList.toggle("on",+s.dataset.step===n));
+  $$("#steps-bar div").forEach((d,i)=>{ d.classList.toggle("on",i+1===n); d.classList.toggle("done",i+1<n); });
+  $("#prog").style.width = ((n-1)/4*100+6)+"%";
+  $("#back").style.visibility = n>1? "visible":"hidden";
+  $("#next").textContent = n<4? "Aage →" : "Result dekhein →";
+  $("#form-actions").style.display=""; $("#result").classList.remove("on");
+}
+function mark(el,bad){ el.closest(".field").classList.toggle("invalid",bad); return !bad; }
+function validate(n){
+  let ok=true; const v=(c)=>{ ok = c && ok; };
+  if(n===1){
+    const l=LOANS[typeSel.value];
+    v(mark(typeSel,!l));
+    if(l){
+      const a=num($("#f-amount").value); v(mark($("#f-amount"), a<l.min||a>l.max));
+      const t=+$("#f-tenure").value; v(mark($("#f-tenure"), !(t>=1&&t<=l.maxTen)));
+      if(l.prop){ v(mark($("#f-prop"), num($("#f-prop").value)<=0)); }
+      v(mark($("#f-purpose"), !$("#f-purpose").value));
+    }
+    v(mark($("#f-city"), $("#f-city").value.trim().length<2));
+  }
+  if(n===2){ v(mark($('[data-name=score]'),!seg.score)); v(mark($('[data-name=default]'),!seg.default)); }
+  if(n===3){
+    v(mark($("#f-name"), $("#f-name").value.trim().length<2));
+    v(mark($("#f-mobile"), !/^[6-9]\d{9}$/.test($("#f-mobile").value.trim())));
+    const em=$("#f-email").value.trim(); v(mark($("#f-email"), em!=="" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)));
+    const age=+$("#f-age").value; v(mark($("#f-age"), !(age>=21&&age<=65)));
+    v(mark($("#f-pin"), !/^[1-9]\d{5}$/.test($("#f-pin").value.trim())));
+  }
+  if(n===4){
+    v(mark($('[data-name=emp]'),!seg.emp));
+    v(mark($("#f-income"), num($("#f-income").value)<=0));
+    v(mark($("#f-exp"), $("#f-exp").value===""||+$("#f-exp").value<0));
+    const c=$("#f-consent").checked; $("#consent-wrap").classList.toggle("invalid",!c); v(c);
+  }
+  if(!ok){ const f=document.querySelector(".step.on .invalid input, .step.on .invalid select"); f&&f.focus(); }
+  return ok;
+}
+$("#next").addEventListener("click",()=>{ if(!validate(step)) return; if(step<4) showStep(step+1); else showResult(); });
+$("#back").addEventListener("click",()=>showStep(Math.max(1,step-1)));
+$("#r-edit").addEventListener("click",()=>showStep(1));
+$("#f-consent").addEventListener("change",()=>$("#consent-wrap").classList.remove("invalid"));
+$$("#elig input, #elig select").forEach(el=>el.addEventListener("input",()=>el.closest(".field")&&el.closest(".field").classList.remove("invalid")));
+
+let lastSummary="";
+function showResult(){
+  const k=typeSel.value, l=LOANS[k];
+  const amt=num($("#f-amount").value), prop=num($("#f-prop").value), ten=+$("#f-tenure").value;
+  const inc=num($("#f-income").value), ex=num($("#f-emis").value), age=+$("#f-age").value;
+  const score=+seg.score, emp=seg.emp, def=seg.default==="yes";
+  // rate adjust by score
+  let rate=l.rate + (score>=750?0: score>=700?0.35: score>=650?1: score?2:0.5);
+  // FOIR
+  let foir = inc>=100000?0.6: inc>=50000?0.55:0.5;
+  if(score && score<700) foir-=0.05;
+  if(def) foir-=0.1;
+  // tenure cap by age (retirement 60 salaried / 65 self-employed)
+  const retire = emp==="salaried"?60:65;
+  const maxTenAge=Math.max(1,Math.min(l.maxTen, retire-age));
+  const useTen=Math.min(ten,maxTenAge);
+  const maxEmi=Math.max(0,inc*foir-ex);
+  let maxLoan=pvOf(maxEmi,rate,useTen*12);
+  // property LTV caps
+  let ltvCap=Infinity;
+  if(l.prop && prop>0){
+    if(k==="lap") ltvCap=prop*0.65;
+    else { const ltv = amt<=3000000?0.9: amt<=7500000?0.8:0.75; ltvCap=prop*ltv; }
+  }
+  if(k==="auto") ltvCap=Math.min(ltvCap, Infinity);
+  maxLoan=Math.max(0,Math.min(maxLoan,ltvCap,l.max));
+  const emi=emiOf(amt,rate,useTen*12);
+  const share = inc? (emi+ex)/inc : 1;
+  const fits = amt<=maxLoan;
+  $("#r-for").textContent = `${l.name}: aapki andaazit eligibility`;
+  $("#r-max").textContent = maxLoan>0? "~ "+short(maxLoan) : "Abhi eligibility kam hai";
+  const badge = def||score&&score<650? ["bad","Lender extra jaanch karenge"] : fits? ["ok","Aapka maanga amount range mein hai"] : ["warn","Maanga amount eligibility se zyada hai"];
+  $("#r-badge").innerHTML = `<span class="badge ${badge[0]}">${badge[1]}</span>`;
+  $("#r-req").textContent=short(amt);
+  $("#r-emi").textContent=inr(emi)+" /mo";
+  $("#r-rate").textContent=rate.toFixed(2)+"% *";
+  $("#r-foir").textContent=Math.round(share*100)+"%";
+  $("#r-ten").textContent=maxTenAge+" saal";
+  $("#r-score").textContent= score>=750?"Bahut achha": score>=700?"Achha": score>=650?"Theek-thaak": score?"Sudhaar chahiye":"Pata nahi";
+  const tips=[];
+  if(!fits && maxLoan>0) tips.push(`Maanga amount ${short(amt)} hai, eligibility lagbhag ${short(maxLoan)}. Co-applicant (jaise spouse ya parent) jodne se eligibility badh sakti hai.`);
+  if(ten<maxTenAge && !fits) tips.push(`Tenure ${maxTenAge} saal tak badhane se EMI kam hogi aur eligibility badhegi.`);
+  if(ten>maxTenAge) tips.push(`Aapki umar ke hisaab se lender aam taur par ${maxTenAge} saal tak ki tenure dete hain, isliye calculation ${maxTenAge} saal par kiya gaya.`);
+  if(ex>0 && share>0.55) tips.push("Chhote loans ya credit card dues pehle chuka dene se FOIR kam hoga aur better rate mil sakta hai.");
+  if(score && score<700) tips.push("Credit score 750+ hone par aam taur par kam interest rate milta hai. Time par EMI aur card bill bharein.");
+  if(!score) tips.push("Apna free credit report CIBIL, Experian ya CRIF se nikaal lein. Isse sahi rate ka andaaza milega.");
+  if(def) tips.push("Purane default ki wajah se kuch lenders mana kar sakte hain. Hamara expert aise lenders dhoondhne mein madad karega jo aapke case ko samjhein.");
+  if(emp!=="salaried") tips.push("Self-employed ke liye pichhle 2–3 saal ke ITR, bank statement aur GST returns tayyar rakhein.");
+  if(l.prop && prop>0 && maxLoan===ltvCap) tips.push(`Property value ke hisaab se lender ${k==="lap"?"lagbhag 65%":"80–90%"} tak hi loan dete hain. Baaki down payment aapko karni hogi.`);
+  if(!tips.length) tips.push("Aapka profile achha lag raha hai. Agla kadam: lenders ke offers compare karein.");
+  $("#r-tips").innerHTML = "<b>Aapke liye tips</b><ul>"+tips.map(t=>`<li>${t}</li>`).join("")+"</ul>";
+  lastSummary = [
+    "Namaste Griha Saarthi! Mera eligibility check:",
+    `Loan: ${l.name} (${$("#f-purpose").value})`,
+    `Amount: ${short(amt)}, Tenure: ${ten} saal`+(l.prop&&prop?`, Property: ${short(prop)}`:""),
+    `Shahar: ${$("#f-city").value.trim()} (${$("#f-pin").value.trim()})`,
+    `Naam: ${$("#f-name").value.trim()}, Mobile: ${$("#f-mobile").value.trim()}, Umar: ${age}`,
+    `Kaam: ${emp}, Income: ${inr(inc)}/mo, Existing EMI: ${inr(ex)}`,
+    `Credit score: ${$('[data-name=score] .on').textContent}`,
+    `Andaazit eligibility: ${short(maxLoan)}`
+  ].join("\n");
+  $$(".step").forEach(s=>s.classList.remove("on"));
+  $("#form-actions").style.display="none";
+  $$("#steps-bar div").forEach(d=>{d.classList.remove("on");d.classList.add("done");});
+  $("#prog").style.width="100%";
+  $("#result").classList.add("on");
+  $("#result").scrollIntoView({block:"nearest"});
+}
+$("#r-wa").addEventListener("click",()=>openWA(lastSummary));
+showStep(1);
+
+/* ---------- calculators: tabs ---------- */
+function setTab(t){ $$(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t)); $$(".calc").forEach(c=>c.classList.toggle("on",c.id==="calc-"+t)); }
+$$(".tabs button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+$$("[data-tab-link]").forEach(a=>a.addEventListener("click",()=>setTab(a.dataset.tabLink)));
+
+/* slider <-> number pairing */
+function pair(id,cb,wordsId){
+  const r=$("#"+id), n=$("#"+id+"-n");
+  const sync=(from)=>{ if(from==="n"){ let v=+n.value; if(isNaN(v)) return; if(v>+r.max) r.max=v; r.value=v; } else n.value=r.value; if(wordsId) $("#"+wordsId).textContent=words(+n.value); cb(); };
+  r.addEventListener("input",()=>sync("r")); n.addEventListener("input",()=>sync("n"));
+  n.value=r.value; if(wordsId) $("#"+wordsId).textContent=words(+n.value);
+  return ()=> +n.value||0;
+}
+
+/* EMI */
+let eAmt,eRate,eTen;
+function calcEMI(){
+  const P=eAmt(), R=eRate(), n=Math.round(eTen()*12); if(!P||!n) return;
+  const emi=emiOf(P,R,n), tot=emi*n, I=tot-P, pp=P/tot*100;
+  $("#e-emi").textContent=inr(emi);
+  $("#e-p").textContent=inr(P); $("#e-i").textContent=inr(I); $("#e-t").textContent=inr(tot);
+  $("#e-pp").textContent=Math.round(pp)+"%"; $("#e-ip").textContent=Math.round(100-pp)+"%";
+  $("#e-donut").style.background=`conic-gradient(var(--ink) 0 ${pp}%, var(--saffron) ${pp}% 100%)`;
+  // yearly schedule
+  const r=R/1200; let bal=P, rows=""; for(let y=1; y<=Math.ceil(n/12); y++){ let pi=0,ii=0; for(let m=0;m<12&&bal>0.5;m++){ const it=bal*r, pr=Math.min(emi-it,bal); ii+=it; pi+=pr; bal-=pr; } rows+=`<tr><td>Saal ${y}</td><td>${inr(pi)}</td><td>${inr(ii)}</td><td>${inr(bal)}</td></tr>`; }
+  $("#e-sched").innerHTML=`<table><thead><tr><th>Saal</th><th>Principal</th><th>Interest</th><th>Bacha loan</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+eAmt=pair("e-amt",calcEMI,"e-amt-w"); eRate=pair("e-rate",calcEMI); eTen=pair("e-ten",calcEMI);
+$("#e-sched-btn").addEventListener("click",e=>{ const s=$("#e-sched"); s.classList.toggle("on"); e.target.textContent = s.classList.contains("on")?"Schedule chhupayein ↑":"Saal-dar-saal schedule dekhein ↓"; });
+calcEMI();
+
+/* PREPAYMENT */
+let pMode="lump", pGoal="tenure", pBal,pRate,pTen,pLump;
+function simulate(P,R,n,o){
+  const r=R/1200, base=emiOf(P,R,n);
+  let bal=P-(o.lump||0), emi=base, interest=0, m=0;
+  if(bal<=0) return {months:0,interest:0,emi:0,firstEmi:0};
+  if(o.goal==="emi") emi=emiOf(bal,R,n);
+  const firstEmi=emi;
+  while(bal>0.5 && m<1200){
+    m++; const it=bal*r; interest+=it; const pay=Math.min(emi,bal+it); bal=bal+it-pay;
+    if(m%12===0 && bal>0.5){
+      if(o.extra){ bal-=Math.min(emi,bal); if(o.goal==="emi" && n-m>0 && bal>0.5) emi=emiOf(bal,R,n-m); }
+      if(o.step && o.goal!=="emi") emi*=1.05;
+    }
+  }
+  return {months:m,interest,emi,firstEmi};
+}
+function ym(m){ const y=Math.floor(m/12), mm=m%12; return (y?y+" saal ":"")+(mm?mm+" mahine":"")||"0"; }
+function calcPre(){
+  const P=pBal(), R=pRate(), n=Math.round(pTen()*12); if(!P||!n) return;
+  const usesLump = pMode==="lump"||pMode==="combo";
+  const hasStep = pMode==="step"||pMode==="combo";
+  $("#p-lump-wrap").style.display = usesLump?"":"none";
+  if(hasStep && pGoal==="emi"){ pGoal="tenure"; $$("#p-goal button").forEach(b=>b.classList.toggle("on",b.dataset.v==="tenure")); }
+  $$("#p-goal button")[1].disabled = hasStep;
+  $("#p-mode-h").textContent = {lump:"Bonus ya bachat ka ek-musht paisa seedha principal mein.",13:"Har saal ek extra EMI principal mein. Chhota kadam, badi bachat.",step:"Income badhne ke saath har saal EMI 5% badhayein.",combo:"Ek-musht + saal mein 1 extra EMI + har saal 5% step-up."}[pMode];
+  const base=emiOf(P,R,n), baseI=base*n-P;
+  const s=simulate(P,R,n,{lump:usesLump?Math.min(pLump(),P):0, extra:pMode==="13"||pMode==="combo", step:hasStep, goal:pGoal});
+  const saved=Math.max(0,baseI-s.interest);
+  $("#p-save").textContent=inr(saved);
+  $("#p-i0").textContent=inr(baseI); $("#p-i1").textContent=inr(s.interest);
+  $("#p-t").textContent = `${n} → ${s.months} mahine`;
+  $("#p-e").textContent = pGoal==="emi"? `${inr(base)} → ${inr(s.firstEmi)}` : hasStep? `${inr(base)} se shuru, +5%/saal` : inr(base);
+  $("#p-line").textContent = s.months<n? `Loan ${ym(n-s.months)} pehle khatam hoga` : (pGoal==="emi"? `EMI ${inr(base-s.firstEmi)} kam hogi har mahine` : "");
+}
+pBal=pair("p-bal",calcPre,"p-bal-w"); pRate=pair("p-rate",calcPre); pTen=pair("p-ten",calcPre); pLump=pair("p-lump",calcPre,"p-lump-w");
+$("#p-mode").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; pMode=b.dataset.v; $$("#p-mode button").forEach(x=>x.classList.toggle("on",x===b)); calcPre(); });
+$("#p-goal").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b||b.disabled) return; pGoal=b.dataset.v; $$("#p-goal button").forEach(x=>x.classList.toggle("on",x===b)); calcPre(); });
+calcPre();
+
+/* ELIGIBILITY CALC */
+let lInc,lEmi,lRate,lTen;
+function calcElc(){
+  const inc=lInc(), ex=lEmi(), R=lRate(), n=Math.round(lTen()*12);
+  const foir=inc>=100000?0.6: inc>=50000?0.55:0.5;
+  const maxEmi=Math.max(0,inc*foir-ex), amt=pvOf(maxEmi,R,n);
+  $("#l-max").textContent = amt>0? short(amt):"₹0";
+  $("#l-maxemi").textContent=inr(maxEmi)+" /mo";
+  $("#l-foir").textContent=Math.round(foir*100)+"%";
+  $("#l-left").textContent=inr(inc-ex-maxEmi)+" /mo";
+}
+lInc=pair("l-inc",calcElc,"l-inc-w"); lEmi=pair("l-emi",calcElc); lRate=pair("l-rate",calcElc); lTen=pair("l-ten",calcElc);
+calcElc();
+
+/* ---------- FAQ ---------- */
+const FAQ=[
+ ["Griha Saarthi kya hai?","Griha Saarthi ek loan comparison aur guidance platform hai. Hum aapko alag-alag banks aur NBFCs ke loan options samajhne, compare karne aur sahi lender chunne mein madad karte hain."],
+ ["Kya Griha Saarthi khud loan deta hai?","Nahi. Hum lender nahi hain. Loan RBI-regulated banks aur NBFCs dete hain. Approval, interest rate aur terms lender hi tay karte hain."],
+ ["Kya ye service free hai?","Haan, borrowers ke liye hamari service bilkul free hai. Hum aapse koi fees nahi lete."],
+ ["Eligibility check karne se credit score par asar padega?","Nahi. Hamara eligibility check sirf aapki di gayi jaankari par based andaaza hai, isme koi hard credit enquiry nahi hoti. Jab aap kisi lender ke paas apply karte hain, tab lender credit check karta hai."],
+ ["Kya mujhe spam calls aayengi?","Nahi. Aapki details sirf usi lender ke saath share hoti hain jise aap chunte hain, aur sirf aapki anumati se."],
+ ["Home loan ke liye kaunse documents chahiye?","Aam taur par: PAN, Aadhaar, address proof, 3–6 mahine ki salary slip ya 2–3 saal ke ITR, 6–12 mahine ka bank statement, aur property ke papers. Hamara expert aapke case ke hisaab se poori checklist dega."],
+ ["FOIR kya hota hai?","FOIR (Fixed Obligation to Income Ratio) batata hai ki aapki monthly income ka kitna hissa EMIs mein jaata hai. Zyadatar lenders 50–60% tak FOIR allow karte hain."],
+ ["Credit score kam hai to kya loan milega?","Mil sakta hai, lekin rate zyada ho sakta hai ya amount kam. Co-applicant jodna, purane dues chukana ya secured loan (jaise LAP) lena madad kar sakta hai."],
+ ["Prepayment karna faydemand hai?","Aam taur par haan, khaaskar loan ke shuruaati saalon mein, kyunki tab EMI ka bada hissa interest hota hai. Floating-rate home loan par individuals se aam taur par prepayment charge nahi liya jaata. Hamara Prepayment Calculator try karein."],
+ ["Balance transfer kab karna chahiye?","Jab naye lender ka rate kam se kam 0.5% kam ho aur loan ki kaafi tenure bachi ho. Processing fee aur anya charges jodkar bachat ka hisaab zaroor lagayein."]
+];
+$("#faq-list").innerHTML = FAQ.map(([q,a],i)=>`<details${i===0?" open":""}><summary>${q}</summary><p>${a}</p></details>`).join("");
+</script>
+</body>
+</html>
