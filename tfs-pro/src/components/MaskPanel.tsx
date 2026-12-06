@@ -1,5 +1,9 @@
-import { commit } from '../store';
+import { useSyncExternalStore } from 'react';
+import { commit, getState, toast, useStore } from '../store';
 import { Clip, Mask, MaskShape, Project } from '../model/types';
+import { cutoutJob, makeCutout, subscribeCutouts } from '../lib/segment';
+import { cutoutStale, personLayer } from '../model/cutout';
+import { previewUrl } from '../lib/media';
 import { defaultMask, MASK_SHAPES } from '../lib/maskImage';
 import { liveEdit, Slider } from './Properties';
 
@@ -22,7 +26,73 @@ export function MaskPanel({ clip, W, H }: { clip: Clip; W: number; H: number }) 
     <div className="mask-panel">
       <MaskControls m={m} W={W} H={H} onPick={pick} onSet={set} label="Mask shape" />
       {m && <p className="hint" style={{ margin: 0 }}>Mask clip ke saath chalta hai (scale, position, rotation, keyframes). Neeche wali track peeche dikhegi. Preview aur export same shape.</p>}
-      <p className="hint" style={{ margin: 0 }}>AI object mask (sirf insaan / cheez kaatna) abhi nahi: uske liye segmentation model chahiye, baad mein.</p>
+      <hr />
+      <CutoutControls clip={clip} />
+    </div>
+  );
+}
+
+/** AI person cutout (CapCut Auto cutout): made once per clip, then preview and export use the same frames. */
+function CutoutControls({ clip }: { clip: Clip }) {
+  const job = useSyncExternalStore(subscribeCutouts, cutoutJob);
+  const m = useStore((s) => s.project.media.find((x) => x.id === clip.mediaId));
+  const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
+  const fps = useStore((s) => Math.min(30, s.project.fps || 30));
+  if (!m || m.kind === 'audio') return null;
+  const cut = clip.cutout;
+  const mine = job?.clipId === clip.id;
+  const setCut = (cutout: Clip['cutout']) => commit((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, cutout } : c)) }));
+  const run = async () => {
+    try {
+      const c = getState().project.clips.find((x) => x.id === clip.id) ?? clip;
+      const made = await makeCutout(c, m, previewUrl(m, cache), fps);
+      if (getState().project.clips.some((x) => x.id === clip.id)) {
+        setCut({ ...made, invert: cut?.invert });
+        toast(made.count > 1 ? `Person cutout ready (${made.count} frames)` : 'Person cutout ready');
+      }
+    } catch (e) {
+      toast(String((e as Error).message ?? e));
+    }
+  };
+  const isImage = m.kind === 'image';
+  return (
+    <div className="field">
+      <b>AI cutout (person)</b>
+      {mine && job ? (
+        <>
+          <progress max={job.total} value={job.done} style={{ width: '100%' }} aria-label="Cutout progress" />
+          <div className="inline">
+            <span className="dim">{job.done} / {job.total} frames</span>
+            <button className="btn small" onClick={job.cancel}>Cancel</button>
+          </div>
+        </>
+      ) : !cut ? (
+        <>
+          <button className="btn" disabled={!!job} onClick={run}>AI se person kaato</button>
+          <p className="hint" style={{ margin: 0 }}>
+            Har frame mein insaan dhundh ke baaki hata deta hai (model app ke andar hai, internet nahi chahiye). Sirf insaan pe chalta hai, cheezein (product) nahi.
+            {!isImage && ` Video: ${fps} frames/sec, lambi clip mein time lagta hai.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <label className="inline"><input type="checkbox" checked={!!cut.invert} onChange={(e) => setCut({ ...cut, invert: e.target.checked })} /> Invert (person hatao, background rakho)</label>
+          {cutoutStale(clip, isImage) && <p className="hint warn-text" style={{ margin: 0 }}>Clip lambi ho gayi: naye hisse ka cutout nahi bana. Dobara banao.</p>}
+          <div className="inline">
+            <button className="btn small" disabled={!!job} onClick={run}>Dobara banao</button>
+            <button className="btn small" onClick={() => setCut(undefined)}>Cutout hatao</button>
+          </div>
+          <button className="btn" onClick={() => { commit((p) => personLayer(p, clip.id)); toast('Person sabse upar wali track pe: text ab person ke peeche dikhega'); }}>
+            Person alag layer pe (text peeche)
+          </button>
+          {isImage && (
+            <button className="btn" onClick={() => { commit((p) => personLayer(p, clip.id, true)); toast('2.5D zoom: background dheere, person tez'); }}>
+              2.5D zoom (photo)
+            </button>
+          )}
+          <p className="hint" style={{ margin: 0 }}>Preview aur export same mask frames. Edge thoda soft hai; baal aur haath ke kinare perfect nahi honge.</p>
+        </>
+      )}
     </div>
   );
 }

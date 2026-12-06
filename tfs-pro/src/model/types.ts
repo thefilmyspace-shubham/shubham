@@ -149,6 +149,8 @@ export interface Clip {
   smooth?: 'blend' | 'flow';
   /** Shape mask (CapCut Mask), in the clip's own frame: it moves, scales and turns with the clip. */
   mask?: Mask;
+  /** AI person cutout (CapCut Auto cutout): a mask picture per frame, found by the segmentation model. */
+  cutout?: Cutout;
   /** Motion tracking result (Track tab): the box's path through the clip, for Follow and Stabilize. */
   tracking?: Tracking;
   /** Video effects (Effects tab), drawn in a fixed order after the colour grade. */
@@ -184,6 +186,20 @@ export interface Tracking {
   path: TrackPoint[];
   /** Source time where the box was lost, if it was. */
   lostAt?: number;
+}
+
+export interface Cutout {
+  /** Folder of 00000.png, 00001.png …: white pictures whose alpha is how sure the model is it is a person. */
+  dir: string;
+  /** Frames per second of source time; frame 0 is at `from`. */
+  fps: number;
+  from: number;
+  count: number;
+  /** Size of the mask pictures. */
+  w: number;
+  h: number;
+  /** Show everything but the person. */
+  invert?: boolean;
 }
 
 export type MaskShape = 'linear' | 'mirror' | 'circle' | 'rect' | 'heart' | 'star';

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
 import { clipDuration, clipEnd, projectDuration } from '../model/timeline';
@@ -21,6 +21,8 @@ import { QUALITY_SIZE, setPerf } from '../lib/perf';
 import { drawMask, maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
 import { pixelAt } from '../lib/frames';
+import { cutoutUrls, subscribeCutouts } from '../lib/segment';
+import { cutoutIndex } from '../model/cutout';
 
 /** FFmpeg colours like "#000000@0.6" become CSS rgba(). */
 export function cssColor(c: string): string {
@@ -115,6 +117,8 @@ function VisualClip({ c, m, project, selected, sound }: {
   const playhead = useStore(viewTime);
   const playing = useStore((s) => s.playing);
   const cache = useStore((s) => (m ? s.mediaCache[m.id] : undefined));
+  // AI cutout: the person's mask frames (loaded once, kept in memory).
+  const cutUrls = useSyncExternalStore(subscribeCutouts, () => cutoutUrls(c.cutout));
   const track = project.tracks.find((t) => t.id === c.trackId)!;
   const active = playhead >= c.start && playhead < clipEnd(c);
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
@@ -177,7 +181,8 @@ function VisualClip({ c, m, project, selected, sound }: {
   // Mask: drawn small for the preview (the export draws it at full size, same shape).
   const k = Math.min(1, 480 / Math.max(mw, mh));
   const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
-  const maskStyle: React.CSSProperties = maskUrl ? maskCss(maskUrl) : {};
+  const cutUrl = c.cutout && cutUrls?.length ? cutUrls[cutoutIndex(c.cutout, srcNow)] : undefined;
+  const maskStyle = maskLayers(maskUrl, cutUrl, c.cutout?.invert);
   return (
     <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size, ...maskStyle }}>
       {!m.url || cache?.offline ? (
@@ -195,7 +200,22 @@ function VisualClip({ c, m, project, selected, sound }: {
   );
 }
 
-const maskCss = (url: string): React.CSSProperties => ({ maskImage: `url(${url})`, maskSize: '100% 100%', WebkitMaskImage: `url(${url})`, WebkitMaskSize: '100% 100%' });
+/** CSS mask layers: the shape and the person (inverted: everything but the person), shown where both are. */
+function maskLayers(shape?: string, cut?: string, invert?: boolean): React.CSSProperties {
+  const layers: [string, string, string][] = []; // image, operator, -webkit- operator
+  if (shape) layers.push([`url(${shape})`, 'intersect', 'source-in']);
+  if (cut) {
+    layers.push([`url(${cut})`, invert ? 'exclude' : 'intersect', invert ? 'xor' : 'source-in']);
+    if (invert) layers.push(['linear-gradient(#000, #000)', 'add', 'source-over']);
+  }
+  if (!layers.length) return {};
+  const img = layers.map((l) => l[0]).join(', ');
+  const size = layers.map(() => '100% 100%').join(', ');
+  return {
+    maskImage: img, maskSize: size, maskRepeat: 'no-repeat', maskComposite: layers.map((l) => l[1]).join(', '),
+    WebkitMaskImage: img, WebkitMaskSize: size, WebkitMaskRepeat: 'no-repeat', WebkitMaskComposite: layers.map((l) => l[2]).join(', '),
+  };
+}
 
 /** Letter / word / line animation: every piece is a span with its own fade, move and size (same maths as the export). */
 function FxText({ c, lines, local }: { c: Clip; lines: string; local: number }) {

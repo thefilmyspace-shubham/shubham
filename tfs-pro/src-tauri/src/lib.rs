@@ -5,6 +5,7 @@ mod beats;
 mod captions;
 mod telegram;
 mod web;
+mod cutout;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -58,6 +59,8 @@ pub fn run() {
             media::missing_files,
             beats::detect_beats,
             ffmpeg::scene_cuts,
+            cutout::cutout_start,
+            cutout::cutout_frame,
             captions::captions_models,
             captions::captions_download,
             captions::captions_cancel,

@@ -462,6 +462,8 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
               ? [`tpad=start_mode=clone:start_duration=${f(c.padStart ?? 0)}:stop_mode=clone:stop_duration=${f(c.padEnd ?? 0)}`]
               : []),
           ];
+      // AI cutout masks: the same timing as the picture (speed, curve, frozen lead-in), no new frames made up.
+      const timing = chain.filter((x) => !x.startsWith('minterpolate') && !x.startsWith('framerate'));
       // HDR is tone mapped after scaling down (much cheaper than at 4K).
       const tone = m.kind === 'video' && (m.color === 'hlg' || m.color === 'pq') ? [TONE_MAP[m.color]] : [];
       // Colour grade: one baked LUT, the same one the preview draws with.
@@ -510,13 +512,38 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         head = `[fxb${n}]`;
         chain.length = 0;
       }
-      if (c.mask && paintMask) {
-        // Cut the clip with its mask picture (drawn once, repeated for every frame), before the flip so it flips along.
-        const i = maskFiles.push(paintMask(c.mask, size.w, size.h)) - 1;
-        const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
+      // (A freeze frame needs the one mask made for it; a browser-only cutout has no files.)
+      const cut = c.cutout && !c.cutout.dir.startsWith('mem:') && (!frozen || c.cutout.count === 1) ? c.cutout : undefined;
+      if ((c.mask && paintMask) || cut) {
+        // Cut the clip with its mask picture(s), before the flip so they flip along.
+        const masks: string[] = [];
+        if (c.mask && paintMask) {
+          // A shape: drawn once, repeated for every frame.
+          const i = maskFiles.push(paintMask(c.mask, size.w, size.h)) - 1;
+          const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
+          graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[mkb${n}]`);
+          masks.push(`[mkb${n}]`);
+        }
+        if (cut) {
+          // The person: one mask picture per frame, read like the clip itself (same range, same timing).
+          const pattern = `${cut.dir}${cut.dir.includes('\\') ? '\\' : '/'}%05d.png`;
+          if (m.kind === 'image' || cut.count <= 1) {
+            inputs.push('-loop', '1', '-framerate', String(s.fps), '-t', f(clipDuration(c)), '-i', pattern.replace('%05d', '00000'));
+          } else {
+            const from = Math.max(0, c.in);
+            inputs.push('-framerate', f(cut.fps), '-ss', f(Math.max(0, from - cut.from)), '-t', f(c.out - from), '-i', pattern);
+          }
+          const ci = nextInput++;
+          graph.push(`[${ci}:v]format=rgba,${timing.join(',')},scale=${size.w}:${size.h}:flags=bilinear,format=rgba,alphaextract,format=gray${cut.invert ? ',negate' : ''}[mkc${n}]`);
+          masks.push(`[mkc${n}]`);
+        }
+        let mk = masks[0];
+        if (masks.length > 1) {
+          graph.push(`${masks.join('')}blend=all_mode=multiply[mkm${n}]`);
+          mk = `[mkm${n}]`;
+        }
         graph.push(`${head}${[...chain, 'format=yuva444p'].join(',')}[mka${n}]`);
-        graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[mkb${n}]`);
-        head = `[mka${n}][mkb${n}]alphamerge,`;
+        head = `[mka${n}]${mk}alphamerge,`;
         chain.length = 0;
       }
       chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');

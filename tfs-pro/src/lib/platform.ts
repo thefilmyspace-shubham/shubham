@@ -679,3 +679,15 @@ export async function telegramSend(chat: string, path: string, caption: string, 
   const { invoke } = await core();
   await invoke('telegram_send', { token: telegramToken(), chat, path, caption, document });
 }
+
+/** Desktop: a fresh cache folder for a clip's AI cutout frames. */
+export async function cutoutStart(path: string, tag: string): Promise<string> {
+  const { invoke } = await core();
+  return invoke<string>('cutout_start', { path, tag });
+}
+
+/** Desktop: one AI cutout frame (base64 PNG) into that folder. */
+export async function cutoutFrame(dir: string, index: number, png: string): Promise<void> {
+  const { invoke } = await core();
+  await invoke('cutout_frame', { dir, index, png });
+}
