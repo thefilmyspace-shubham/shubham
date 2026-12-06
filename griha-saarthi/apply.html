@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Check eligibility | Griha Saarthi</title>
+<meta name="description" content="Check your loan eligibility across banks and NBFCs in about 4 minutes. No spam calls.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16397f">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js" defer></script>
+</head>
+<body data-page="loans">
+<main class="apply">
+  <aside class="ap-side">
+    <a class="back" href="index.html#loans">← All loans</a>
+    <h1 id="ap-title">Compare loan offers in minutes</h1>
+    <p id="ap-desc"></p>
+    <p class="fine">4 sections · about 4 minutes</p>
+    <ol class="ap-steps">
+      <li class="on"><small>01</small>Loan Details</li>
+      <li><small>02</small>Credit Details</li>
+      <li><small>03</small>Personal Details</li>
+      <li><small>04</small>Employment Details</li>
+    </ol>
+  </aside>
+
+  <div class="ap-main">
+    <form class="ap-form" id="ap-form" novalidate onsubmit="return false">
+      <div class="ap-head" id="ap-head"><span class="n" id="ap-n">01</span><h2 id="ap-h">Tell us about your loan</h2></div>
+      <p class="ap-sub" id="ap-s"></p>
+
+      <div class="step on" data-step="1"><div class="fgrid">
+        <div class="f"><label for="f-type">Loan type <span class="r">*</span></label><select id="f-type"></select></div>
+        <div class="f"><label for="f-amount">Loan amount (₹) <span class="r">*</span></label><div class="money"><input id="f-amount" inputmode="numeric" autocomplete="off"></div><span class="words" id="f-amount-w"></span><span class="hint" id="f-amount-h"></span><span class="err">Enter an amount within the allowed range</span></div>
+        <div class="f" id="w-prop"><label for="f-prop">Property value (₹) <span class="r">*</span></label><div class="money"><input id="f-prop" inputmode="numeric" placeholder="Total value including construction"></div><span class="words" id="f-prop-w"></span><span class="hint">Estimated market value is fine</span><span class="err">Enter the property value</span></div>
+        <div class="f"><label for="f-tenure">Tenure (years) <span class="r">*</span></label><input id="f-tenure" type="number" min="1" max="30" value="20"><span class="hint" id="f-tenure-h"></span><span class="err">Enter a tenure within the allowed range</span></div>
+        <div class="f"><label for="f-purpose">Purpose of loan <span class="r">*</span></label><select id="f-purpose"></select><span class="err">Select a purpose</span></div>
+        <div class="f"><label for="f-city">City <span class="r">*</span></label><input id="f-city" placeholder="e.g. Indore" autocomplete="address-level2"><span class="err">Enter your city</span></div>
+      </div></div>
+
+      <div class="step" data-step="2"><div class="fgrid">
+        <div class="f full"><label>Credit score (CIBIL) <span class="r">*</span></label><div class="choice" data-name="score"><button type="button" data-v="780">750 and above</button><button type="button" data-v="720">700–749</button><button type="button" data-v="670">650–699</button><button type="button" data-v="620">Below 650</button><button type="button" data-v="0">I don't know</button></div><span class="err">Select an option</span></div>
+        <div class="f"><label for="f-emis">Existing EMIs per month (₹)</label><div class="money"><input id="f-emis" inputmode="numeric" placeholder="0"></div><span class="hint">Car, personal, card EMIs together. Leave blank if none.</span></div>
+        <div class="f"><label>Any missed EMI or default in the last 2 years? <span class="r">*</span></label><div class="choice" data-name="default"><button type="button" data-v="no">No</button><button type="button" data-v="yes">Yes</button></div><span class="err">Select an option</span></div>
+      </div></div>
+
+      <div class="step" data-step="3"><div class="fgrid">
+        <div class="f full"><label for="f-name">Full name (as on PAN) <span class="r">*</span></label><input id="f-name" autocomplete="name"><span class="err">Enter your name</span></div>
+        <div class="f"><label for="f-mobile">Mobile number <span class="r">*</span></label><input id="f-mobile" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="tel-national"><span class="err">Enter a valid 10-digit mobile number</span></div>
+        <div class="f"><label for="f-email">Email</label><input id="f-email" type="email" autocomplete="email" placeholder="Optional"><span class="err">Enter a valid email</span></div>
+        <div class="f"><label for="f-age">Age (years) <span class="r">*</span></label><input id="f-age" type="number" min="18" max="75"><span class="err">Age must be between 21 and 65</span></div>
+        <div class="f"><label for="f-pin">PIN code <span class="r">*</span></label><input id="f-pin" inputmode="numeric" maxlength="6" autocomplete="postal-code"><span class="err">Enter a valid 6-digit PIN code</span></div>
+      </div></div>
+
+      <div class="step" data-step="4"><div class="fgrid">
+        <div class="f full"><label>Employment type <span class="r">*</span></label><div class="choice" data-name="emp"><button type="button" data-v="salaried">Salaried</button><button type="button" data-v="business">Self-employed business</button><button type="button" data-v="professional">Self-employed professional</button></div><span class="err">Select an option</span></div>
+        <div class="f"><label for="f-income" id="f-income-l">Monthly net salary <span class="r">*</span></label><div class="money"><input id="f-income" inputmode="numeric"></div><span class="words" id="f-income-w"></span><span class="err">Enter your income</span></div>
+        <div class="f"><label for="f-exp">Work experience (years) <span class="r">*</span></label><input id="f-exp" type="number" min="0" max="50"><span class="err">Enter your work experience</span></div>
+        <div class="f full"><label for="f-org" id="f-org-l">Company name</label><input id="f-org" placeholder="Optional"></div>
+        <div class="f full"><label class="consent" for="f-consent"><input type="checkbox" id="f-consent"><span>I agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>, and allow Griha Saarthi and the lender I choose to contact me by call, SMS or WhatsApp about my loan request.</span></label><span class="err">Please give your consent to continue</span></div>
+      </div></div>
+
+      <div class="result" id="result">
+        <div class="res-hero"><small id="r-for"></small><div class="big" id="r-max"></div><span class="badge" id="r-badge"></span></div>
+        <div class="res-grid">
+          <div><small>You asked for</small><b id="r-req"></b></div>
+          <div><small>Estimated EMI</small><b id="r-emi"></b></div>
+          <div><small>Indicative rate</small><b id="r-rate"></b></div>
+          <div><small>Income going to EMIs</small><b id="r-foir"></b></div>
+          <div><small>Max tenure for your age</small><b id="r-ten"></b></div>
+          <div><small>Credit profile</small><b id="r-score"></b></div>
+        </div>
+        <div class="tips" id="r-tips"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-wa" id="r-wa" type="button">Talk to a loan expert on WhatsApp</button><button class="btn btn-outline" id="r-edit" type="button">Edit details</button></div>
+        <p class="fine" style="margin-top:16px">This is an indicative estimate. The final amount, rate and terms are decided by the lender after verifying your documents and credit report.</p>
+      </div>
+    </form>
+
+
+    <div class="ap-bar" id="ap-bar"><span class="note" id="bar-note"></span><span class="acts"><button class="btn btn-outline" id="back" type="button">← Back</button><button class="btn btn-primary" id="next" type="button">Next →</button></span></div>
+  </div>
+</main>
+<div class="partners-note"><div class="wrap split">
+  <div><h2 style="font-size:30px">Offers from multiple lenders, side by side</h2><p class="muted">Griha Saarthi does not lend. Offers come from RBI-regulated banks and NBFCs, and you choose which one to apply to. Approval and terms are decided by the lender.</p></div>
+  <div class="contact-cta" style="margin:0"><div><h3>Prefer to talk?</h3><p class="muted" style="margin:0">Our loan expert can fill this in with you.</p></div><button class="btn btn-wa wa-open" type="button">Chat on WhatsApp</button></div>
+</div></div>
+</body>
+</html>
