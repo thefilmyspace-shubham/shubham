@@ -325,7 +325,9 @@ export async function fileUrl(path: string): Promise<string> {
 /** Desktop: build (or reuse) a preview proxy. Resolves to a URL the webview can play. */
 export async function buildProxy(m: MediaItem): Promise<string> {
   const { invoke, convertFileSrc } = await core();
-  const path = await invoke<string>('make_proxy', { path: m.path, duration: m.duration });
+  // Team folder: reuse a teammate's proxy of the same footage, and share the ones made here.
+  const team = localStorage.getItem('tfs.team.dir') || null;
+  const path = await invoke<string>('make_proxy', { path: m.path, duration: m.duration, team });
   return convertFileSrc(path);
 }
 

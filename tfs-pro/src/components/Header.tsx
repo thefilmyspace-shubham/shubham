@@ -5,12 +5,14 @@ import { IconHome, IconKeyboard, IconRedo, IconUndo } from './Icons';
 import { useKeyHint } from './ShortcutsDialog';
 import { isDesktop } from '../lib/platform';
 import { LangSwitch } from './LangSwitch';
+import { STATUS_LABEL } from '../model/review';
 
 const LAYOUTS = [['auto', 'Auto'], ['vertical', 'Vertical'], ['classic', 'Classic']] as const;
 
 export function Header() {
   const name = useStore((s) => s.project.name);
   const dirty = useStore((s) => s.dirty);
+  const reviewStatus = useStore((s) => s.project.review?.status ?? 'draft');
   const layout = useStore((s) => s.layout);
   const page = useStore((s) => s.page);
   const canUndo = useStore((s) => s.past.length > 0);
@@ -50,6 +52,9 @@ export function Header() {
       </div>
       <button className="btn small" title={hint('Keyboard shortcuts dekho / badlo', 'shortcuts')} onClick={() => setState({ shortcutsOpen: true, playing: false })}>
         <span className="inline"><IconKeyboard /> Shortcuts</span>
+      </button>
+      <button className="btn small" title="Team folder ke projects, kaun kya khole hai, review / approval" onClick={() => setState({ teamOpen: true, playing: false })}>
+        Team{reviewStatus !== 'draft' ? ` · ${STATUS_LABEL[reviewStatus]}` : ''}
       </button>
       <button className="btn small" title="Bhasha, services on/off, API keys, credit limits" onClick={() => setState({ keysOpen: true, playing: false })}>Settings</button>
       <LangSwitch />

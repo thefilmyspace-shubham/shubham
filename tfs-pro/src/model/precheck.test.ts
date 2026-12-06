@@ -36,3 +36,15 @@ describe('pre-export check', () => {
     expect(fillCaption('{client} – {project} – v{version} – {editor}', { project: 'Reel', version: 1 })).toBe('Reel – v1');
   });
 });
+
+describe('team review check', () => {
+  it('warns until the project is approved', async () => {
+    const { moveReview } = await import('./review');
+    const { newProject } = await import('./types');
+    const p = newProject('x');
+    expect(preExportChecks(p).some((c) => c.id === 'review')).toBe(false);
+    const sent = moveReview(p, 'editor', 'M', 'review', '');
+    expect(preExportChecks(sent).find((c) => c.id === 'review')?.ok).toBe(false);
+    expect(preExportChecks(moveReview(sent, 'admin', 'S', 'approved', '')).some((c) => c.id === 'review')).toBe(false);
+  });
+});

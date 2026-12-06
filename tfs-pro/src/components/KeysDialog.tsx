@@ -1,5 +1,7 @@
 import { setPerf } from '../lib/perf';
 import { editorName, loadSend, saveSend, setEditorName } from '../lib/sendPrefs';
+import { setTeamDir, setTeamRole, teamDir, teamRole } from '../lib/team';
+import { isDesktop, pickDirectory } from '../lib/platform';
 import { useEffect, useState } from 'react';
 import { setState, useStore } from '../store';
 import { getKey, KeyId, KEYS, setKey } from '../lib/web';
@@ -75,13 +77,14 @@ function KeyBox({ id, compact, saved }: { id: KeyId; compact?: boolean; saved: s
   );
 }
 
-type Section = 'general' | 'performance' | 'integrations' | 'credits' | 'later';
+type Section = 'general' | 'team' | 'performance' | 'integrations' | 'credits' | 'later';
 const SECTIONS: [Section, string, string][] = [
   ['general', 'General', 'Bhasha aur app ki basic settings.'],
+  ['team', 'Team', 'Ek shared folder (Google Drive for desktop, OneDrive, NAS) se team ke projects, lock, review aur proxies.'],
   ['performance', 'Performance', 'Laptop pe preview halka chalane ke liye. Export pe koi asar nahi.'],
   ['integrations', 'Integrations', 'Har service ka on/off. API keys sirf is computer pe save hoti hain.'],
   ['credits', 'Credits & limits', 'Har paid service ki mahine ki limit aur ab tak ka kharcha.'],
-  ['later', 'Team, Drive, Learning', 'Ye hisse abhi nahi bane: inke liye TFS ka server chahiye.'],
+  ['later', 'Abhi nahi', 'Ye hisse abhi nahi bane, aur kyun.'],
 ];
 
 /** Settings: language, integrations (on/off + keys), credits & limits. Saved on this computer. */
@@ -111,6 +114,7 @@ export function KeysDialog() {
               </label>
             </>
           )}
+          {sec === 'team' && <TeamSettings />}
           {sec === 'performance' && <PerformanceSettings />}
           {sec === 'integrations' && <TelegramPrefs />}
           {sec === 'integrations' && (
@@ -149,15 +153,60 @@ export function KeysDialog() {
           )}
           {sec === 'later' && (
             <ul className="hint later-list">
-              <li>Team &amp; permissions (kaun editor kaun si paid service use kare, approval request): login aur server chahiye.</li>
-              <li>Logins aur saved Telegram destinations team ke liye: abhi har client ka Telegram group Client Kit mein hai.</li>
-              <li>Google Drive proxies (phone pe edit): abhi nahi.</li>
+              <li>Asli login aur permissions (password, kaun kya kar sakta hai server pe check ho): iske liye TFS ka server chahiye. Abhi Team folder mein Admin / Editor sirf bharose wala role hai.</li>
+              <li>Ek saath do log ek hi project edit karein (live co-editing): server chahiye. Abhi lock batata hai ki project kisne khola hai.</li>
+              <li>Phone pe edit (Android app): ye desktop app hai, Android ke liye alag app banana padega.</li>
               <li>Learning data (har client ka style seekhna): edit log project ke saath save hota hai, seekhne wala hissa abhi nahi.</li>
             </ul>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function TeamSettings() {
+  const [dir, setDir] = useState(teamDir());
+  const [role, setRole] = useState(teamRole());
+  return (
+    <>
+      <div className="field-row">
+        <span>Team folder</span>
+        <span className="val" style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }} title={dir}>{dir || 'Nahi chuna'}</span>
+      </div>
+      <div className="inline">
+        <button
+          className="btn small"
+          disabled={!isDesktop}
+          onClick={async () => {
+            const d = await pickDirectory('Team folder chuno (sabke computer pe synced)');
+            if (d) { setTeamDir(d); setDir(d); }
+          }}
+        >
+          Folder chuno
+        </button>
+        <button className="btn small" disabled={!dir} onClick={() => { setTeamDir(''); setDir(''); }}>Hatao</button>
+      </div>
+      {!isDesktop && <p className="hint">Team folder sirf desktop app mein chalta hai.</p>}
+      <label className="field">
+        <span>Aapka naam (lock aur review notes mein dikhega)</span>
+        <input defaultValue={editorName()} placeholder="Muskan" onChange={(e) => setEditorName(e.target.value)} />
+      </label>
+      <div className="field-row">
+        <span>Role</span>
+        <div className="seg" role="group" aria-label="Team role">
+          <button aria-pressed={role === 'editor'} onClick={() => { setTeamRole('editor'); setRole('editor'); }}>Editor</button>
+          <button aria-pressed={role === 'admin'} onClick={() => { setTeamRole('admin'); setRole('admin'); }}>Admin</button>
+        </div>
+      </div>
+      <p className="hint">
+        Har computer pe wahi folder chuno (Google Drive for desktop ka shared folder sabse aasan). Projects <b>projects</b> mein, preview proxies <b>proxies</b> mein jaate hain:
+        ek editor ki banayi proxy baaki sab ke kaam aati hai (same footage, kisi bhi folder mein ho). Footage khud har computer pe honi chahiye; nahi mili to Relink.
+      </p>
+      <p className="hint">
+        Sach: ye login nahi hai. Folder jiske paas hai wo sab badal sakta hai, Admin bas ek setting hai jo is computer pe review ke buttons kholti hai.
+      </p>
+    </>
   );
 }
 

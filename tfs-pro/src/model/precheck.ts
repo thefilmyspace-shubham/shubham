@@ -50,6 +50,14 @@ export function applySpelling(p: Project, fixes: SpellFix[]): Project {
 
 export function preExportChecks(p: Project, offlineIds: Set<string> = new Set(), spelling: SpellFix[] = []): Check[] {
   const out: Check[] = [];
+  if (p.review && p.review.status !== 'approved')
+    out.push({
+      id: 'review',
+      ok: false,
+      text: p.review.status === 'changes'
+        ? 'Admin ne changes maange the, abhi approve nahi hua (Team › Review dekho)'
+        : 'Ye team project abhi approve nahi hua. Client ko bhejne se pehle approval le lo.',
+    });
   if (p.markers.length)
     out.push({
       id: 'markers',

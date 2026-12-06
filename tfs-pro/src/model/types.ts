@@ -360,7 +360,25 @@ export interface Project {
   markers: Marker[];
   /** Media panel folders the user made (folders with media in them are known from the media). */
   bins?: string[];
+  /** Team review: where the project is (draft → review → approved / changes) and the notes on it. */
+  review?: Review;
   updatedAt: number;
+}
+
+export type ReviewStatus = 'draft' | 'review' | 'changes' | 'approved';
+
+export interface ReviewNote {
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The status this note moved the project to. */
+  status: ReviewStatus;
+  text: string;
+}
+
+export interface Review {
+  status: ReviewStatus;
+  notes: ReviewNote[];
 }
 
 export const ASPECT_SIZE: Record<Aspect, { w: number; h: number }> = {

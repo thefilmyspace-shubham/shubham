@@ -173,7 +173,7 @@ struct ProxyProgress {
 /// Make (or reuse) a light 720p H.264 copy for smooth preview. Exports always use the original.
 /// Proxies live in the app cache, keyed by path + size + modified time, so edits to the file make a new one.
 #[tauri::command(async)]
-pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String, String> {
+pub fn make_proxy(app: AppHandle, path: String, duration: f64, team: Option<String>) -> Result<String, String> {
     let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
     let key = cache_key(&path)?;
     let dir = cache_dir(&app, "proxies")?;
@@ -181,8 +181,16 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
     let hdr = probe_media(app.clone(), path.clone()).map(|p| p.hdr).unwrap_or_default();
     let tone = tone_map(&hdr);
     let out = dir.join(if tone.is_some() { format!("{key}-sdr.mp4") } else { format!("{key}.mp4") });
+    // Team folder: a teammate may already have made this proxy (same footage, any path).
+    let shared = team.filter(|t| !t.is_empty()).and_then(|t| crate::team::team_proxy(&t, Path::new(&path), tone.is_some()).ok());
     if out.is_file() {
+        if let Some(sh) = &shared {
+            crate::team::share_proxy(&out, sh);
+        }
         return Ok(out.to_string_lossy().to_string());
+    }
+    if let Some(sh) = shared.as_ref().filter(|sh| sh.is_file()) {
+        return Ok(sh.to_string_lossy().to_string());
     }
     static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -225,6 +233,9 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64) -> Result<String,
         std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     } else {
         let _ = std::fs::remove_file(&tmp);
+    }
+    if let Some(sh) = &shared {
+        crate::team::share_proxy(&out, sh);
     }
     Ok(out.to_string_lossy().to_string())
 }

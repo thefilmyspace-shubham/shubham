@@ -7,6 +7,7 @@ mod telegram;
 mod web;
 mod cutout;
 mod localvoice;
+mod team;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -66,6 +67,8 @@ pub fn run() {
             cutout::cutout_frame,
             localvoice::local_voices,
             localvoice::local_tts,
+            team::team_list,
+            team::team_lock,
             captions::captions_models,
             captions::captions_download,
             captions::captions_cancel,

@@ -93,6 +93,7 @@ export function Home() {
           <div className="spacer" />
           <input type="text" className="home-search" placeholder="Project ya client dhundo…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search projects" />
           <button className="btn small" onClick={() => void open()} title="Kahin bhi rakhi .tfsproj file kholo">Project file kholo</button>
+          <button className="btn small" onClick={() => setState({ teamOpen: true })} title="Team folder ke projects: kaun kya khole hai, review status">Team</button>
         </div>
 
         {client && view.kind === 'client' && <FolderBar client={client} view={view} />}

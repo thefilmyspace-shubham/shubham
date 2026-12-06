@@ -5,6 +5,8 @@ import { EditSettings, pruneTracks } from './model/timeline';
 import { DEFAULT_KEYS, KeySettings } from './lib/keymap';
 import { emptyLibrary, Library, View } from './model/library';
 import { DEFAULT_PERF, Perf } from './lib/perf';
+import { afterEdit } from './model/review';
+import { editorName } from './lib/sendPrefs';
 
 export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
 export type Layout = 'auto' | 'vertical' | 'classic';
@@ -63,6 +65,8 @@ export interface State {
   shortcutsOpen: boolean;
   /** Settings › API keys dialog. */
   keysOpen: boolean;
+  /** Team dialog: team folder projects, locks, review. */
+  teamOpen: boolean;
   /** Home (clients and projects) or the editor. */
   screen: 'home' | 'edit';
   library: Library;
@@ -129,6 +133,7 @@ let state: State = {
   keys: loadKeys(),
   shortcutsOpen: false,
   keysOpen: false,
+  teamOpen: false,
   screen: 'home',
   library: emptyLibrary(),
   libraryReady: false,
@@ -204,7 +209,9 @@ export function commit(edit: (p: Project, s: State) => Project, extra: Partial<S
     if (Object.keys(extra).length) setState(extra);
     return;
   }
-  const project = { ...pruneTracks(after), updatedAt: Date.now() };
+  // Changing an approved cut takes the approval back (unless this edit is the review itself).
+  const checked = after.review?.status === 'approved' && after.review === before.review ? afterEdit(after, editorName()) : after;
+  const project = { ...pruneTracks(checked), updatedAt: Date.now() };
   setState({
     project,
     past: [...state.past.slice(-HISTORY + 1), before],
@@ -224,7 +231,9 @@ export function live(project: Project) {
 
 export function endLive(before: Project) {
   if (before === state.project) return;
-  setState({ past: [...state.past.slice(-HISTORY + 1), before], future: [], project: pruneTracks(state.project) });
+  const now = state.project;
+  const checked = now.review?.status === 'approved' && now.review === before.review ? afterEdit(now, editorName()) : now;
+  setState({ past: [...state.past.slice(-HISTORY + 1), before], future: [], project: pruneTracks(checked) });
 }
 
 export function undo() {

@@ -10,9 +10,11 @@ import { Resizer } from './components/Resizer';
 import { actionFor, actionForCombo, comboOfMouse, effectiveMap } from './lib/keymap';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { KeysDialog } from './components/KeysDialog';
+import { TeamDialog } from './components/TeamDialog';
 import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from './actions';
 import { importFiles, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { initLibrary, persistProject } from './home';
+import { autosaveTeam, followTeamProject } from './lib/team';
 import { Home } from './components/Home';
 import { ColorPage } from './components/color/ColorPage';
 import { listenProxyProgress, processMedia } from './lib/media';
@@ -87,6 +89,8 @@ function useAutosave() {
   const project = useStore((s) => s.project);
   const dirty = useStore((s) => s.dirty);
   const screen = useStore((s) => s.screen);
+  const filePath = useStore((s) => s.filePath);
+  useEffect(() => followTeamProject(filePath, screen), [filePath, screen]);
   useEffect(() => {
     void initLibrary();
   }, []);
@@ -94,6 +98,7 @@ function useAutosave() {
     if (!dirty || screen !== 'edit') return;
     const t = setTimeout(() => {
       persistProject(project)
+        .then(() => autosaveTeam(project))
         .then(() => {
           if (getState().project === project) setState({ dirty: false, lastSaved: Date.now() });
         })
@@ -141,6 +146,7 @@ export default function App() {
   const exportOpen = useStore((s) => s.exportOpen);
   const shortcutsOpen = useStore((s) => s.shortcutsOpen);
   const keysOpen = useStore((s) => s.keysOpen);
+  const teamOpen = useStore((s) => s.teamOpen);
   const toast = useStore((s) => s.toast);
   const ghost = useStore((s) => s.dragGhost);
   useShortcuts();
@@ -156,6 +162,7 @@ export default function App() {
         <Home />
         {shortcutsOpen && <ShortcutsDialog />}
         {keysOpen && <KeysDialog />}
+        {teamOpen && <TeamDialog />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     );
@@ -186,6 +193,7 @@ export default function App() {
       {exportOpen && <ExportDialog />}
       {shortcutsOpen && <ShortcutsDialog />}
       {keysOpen && <KeysDialog />}
+      {teamOpen && <TeamDialog />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {ghost && (
         <div className="ghost" style={{ left: ghost.x + 8, top: ghost.y + 8, backgroundImage: ghost.thumb ? `url(${ghost.thumb})` : undefined }}>
