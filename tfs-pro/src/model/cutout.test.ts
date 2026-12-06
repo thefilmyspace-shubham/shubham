@@ -105,3 +105,19 @@ describe.skipIf(!hasFfmpeg)('ffmpeg AI cutout', () => {
     expect(await luma(out, 1, 'crop=100:100:50:700,')).toBeLessThan(40);
   }, 60000);
 });
+
+describe('object cutout follows the object', () => {
+  it('points at the middle of the mask, on the object itself', async () => {
+    const { nextPoint } = await import('../lib/segment');
+    // A 10 × 10 mask with a filled square at x 6..8, y 1..3.
+    const a = new Uint8Array(100 * 4);
+    for (let y = 1; y <= 3; y++) for (let x = 6; x <= 8; x++) a[(y * 10 + x) * 4 + 3] = 255;
+    expect(nextPoint(a, 10, 10)).toEqual({ x: 0.75, y: 0.25 });
+    // A "C" shape: its middle is empty, the point moves onto the C.
+    const c = new Uint8Array(100 * 4);
+    for (let y = 2; y <= 7; y++) for (let x = 2; x <= 7; x++) if (x === 2 || y === 2 || y === 7) c[(y * 10 + x) * 4 + 3] = 255;
+    const p = nextPoint(c, 10, 10)!;
+    expect(c[(Math.floor(p.y * 10) * 10 + Math.floor(p.x * 10)) * 4 + 3]).toBe(255);
+    expect(nextPoint(new Uint8Array(400), 10, 10)).toBeNull();
+  });
+});

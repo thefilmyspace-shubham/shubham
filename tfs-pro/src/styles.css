@@ -703,3 +703,4 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
 .ff-hits { display: flex; flex-direction: column; gap: 6px; }
 .ff-hit { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .ff-sample { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.picking .preview .layer { cursor: crosshair; }

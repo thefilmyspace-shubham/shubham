@@ -202,6 +202,8 @@ export interface Cutout {
   h: number;
   /** Show everything but the person. */
   invert?: boolean;
+  /** Object cutout: the point the user clicked (fractions of the frame) and its source time. */
+  object?: { x: number; y: number; at: number };
 }
 
 export type MaskShape = 'linear' | 'mirror' | 'circle' | 'rect' | 'heart' | 'star';

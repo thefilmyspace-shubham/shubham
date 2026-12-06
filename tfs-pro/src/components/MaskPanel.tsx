@@ -1,9 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { commit, getState, toast, useStore } from '../store';
-import { Clip, Mask, MaskShape, Project } from '../model/types';
+import { Clip, Cutout, Mask, MaskShape, Project } from '../model/types';
 import { cutoutJob, makeCutout, subscribeCutouts } from '../lib/segment';
 import { cutoutStale, personLayer } from '../model/cutout';
 import { previewUrl } from '../lib/media';
+import { srcAt } from '../model/speedcurve';
+import { clipEnd } from '../model/timeline';
 import { defaultMask, MASK_SHAPES } from '../lib/maskImage';
 import { liveEdit, Slider } from './Properties';
 
@@ -41,14 +43,42 @@ function CutoutControls({ clip }: { clip: Clip }) {
   if (!m || m.kind === 'audio') return null;
   const cut = clip.cutout;
   const mine = job?.clipId === clip.id;
+  const [picking, setPicking] = useState(false);
+  // Object cutout: the next click on this clip in the preview chooses the object.
+  useEffect(() => {
+    if (!picking) return;
+    document.body.classList.add('picking');
+    const onClick = (e: MouseEvent) => {
+      const layer = document.querySelector<HTMLElement>(`.preview .layer[data-clip="${clip.id}"]`);
+      const r = layer?.getBoundingClientRect();
+      if (!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPicking(false);
+      const c = getState().project.clips.find((x) => x.id === clip.id) ?? clip;
+      let x = (e.clientX - r.left) / r.width;
+      if (c.transform.flip) x = 1 - x;
+      const T = Math.min(Math.max(getState().playhead, c.start), clipEnd(c) - 1e-3);
+      void run({ x, y: (e.clientY - r.top) / r.height, at: m?.kind === 'image' ? 0 : srcAt(c, T) });
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(false);
+    window.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.body.classList.remove('picking');
+      window.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [picking]);
   const setCut = (cutout: Clip['cutout']) => commit((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, cutout } : c)) }));
-  const run = async () => {
+  const run = async (object?: Cutout['object']) => {
     try {
       const c = getState().project.clips.find((x) => x.id === clip.id) ?? clip;
-      const made = await makeCutout(c, m, previewUrl(m, cache), fps);
+      const made = await makeCutout(c, m, previewUrl(m, cache), fps, object);
       if (getState().project.clips.some((x) => x.id === clip.id)) {
         setCut({ ...made, invert: cut?.invert });
-        toast(made.count > 1 ? `Person cutout ready (${made.count} frames)` : 'Person cutout ready');
+        const what = object ? 'Object cutout ready' : 'Person cutout ready';
+        toast(made.count > 1 ? `${what} (${made.count} frames)` : what);
       }
     } catch (e) {
       toast(String((e as Error).message ?? e));
@@ -57,7 +87,7 @@ function CutoutControls({ clip }: { clip: Clip }) {
   const isImage = m.kind === 'image';
   return (
     <div className="field">
-      <b>AI cutout (person)</b>
+      <b>AI cutout</b>
       {mine && job ? (
         <>
           <progress max={job.total} value={job.done} style={{ width: '100%' }} aria-label="Cutout progress" />
@@ -68,29 +98,34 @@ function CutoutControls({ clip }: { clip: Clip }) {
         </>
       ) : !cut ? (
         <>
-          <button className="btn" disabled={!!job} onClick={run}>AI se person kaato</button>
+          <button className="btn" disabled={!!job} onClick={() => void run()}>AI se person kaato</button>
+          {picking ? (
+            <p className="hint warn-text" style={{ margin: 0 }}>Preview mein us cheez pe click karo jo kaatni hai… (Esc = ruko)</p>
+          ) : (
+            <button className="btn" disabled={!!job} onClick={() => setPicking(true)}>Koi bhi cheez kaato (click karo)</button>
+          )}
           <p className="hint" style={{ margin: 0 }}>
-            Har frame mein insaan dhundh ke baaki hata deta hai (model app ke andar hai, internet nahi chahiye). Sirf insaan pe chalta hai, cheezein (product) nahi.
+            Person: har frame mein insaan dhundh ke baaki hata deta hai. Cheez (product, bottle, car…): playhead us frame pe rakho jahan wo saaf dikhe, phir preview mein us pe click karo; video mein wo cheez aage-peeche follow hoti hai. Models app ke andar hain, internet nahi chahiye.
             {!isImage && ` Video: ${fps} frames/sec, lambi clip mein time lagta hai.`}
           </p>
         </>
       ) : (
         <>
-          <label className="inline"><input type="checkbox" checked={!!cut.invert} onChange={(e) => setCut({ ...cut, invert: e.target.checked })} /> Invert (person hatao, background rakho)</label>
+          <label className="inline"><input type="checkbox" checked={!!cut.invert} onChange={(e) => setCut({ ...cut, invert: e.target.checked })} /> {cut.object ? 'Invert (cheez hatao, background rakho)' : 'Invert (person hatao, background rakho)'}</label>
           {cutoutStale(clip, isImage) && <p className="hint warn-text" style={{ margin: 0 }}>Clip lambi ho gayi: naye hisse ka cutout nahi bana. Dobara banao.</p>}
           <div className="inline">
-            <button className="btn small" disabled={!!job} onClick={run}>Dobara banao</button>
+            <button className="btn small" disabled={!!job} onClick={() => void run(cut.object)}>Dobara banao</button>
             <button className="btn small" onClick={() => setCut(undefined)}>Cutout hatao</button>
           </div>
           <button className="btn" onClick={() => { commit((p) => personLayer(p, clip.id)); toast('Person sabse upar wali track pe: text ab person ke peeche dikhega'); }}>
-            Person alag layer pe (text peeche)
+            {cut.object ? 'Cheez alag layer pe (text peeche)' : 'Person alag layer pe (text peeche)'}
           </button>
           {isImage && (
             <button className="btn" onClick={() => { commit((p) => personLayer(p, clip.id, true)); toast('2.5D zoom: background dheere, person tez'); }}>
               2.5D zoom (photo)
             </button>
           )}
-          <p className="hint" style={{ margin: 0 }}>Preview aur export same mask frames. Edge thoda soft hai; baal aur haath ke kinare perfect nahi honge.</p>
+          <p className="hint" style={{ margin: 0 }}>Preview aur export same mask frames. Edge thoda soft hai; baal aur haath ke kinare perfect nahi honge. Cheez tez chale ya chhup jaaye to follow chhoot sakta hai: tab us frame se dobara click karo.</p>
         </>
       )}
     </div>
