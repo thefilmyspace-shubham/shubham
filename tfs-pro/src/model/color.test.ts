@@ -197,3 +197,38 @@ describe('color', () => {
     });
   });
 });
+
+describe('parallel nodes and grade steps', () => {
+  it('parallel nodes start from the same picture and are averaged', async () => {
+    const { gradePixel, NEUTRAL, newNode } = await import('./color');
+    const a = { ...newNode('A'), exposure: 1 };
+    const b = { ...newNode('B'), saturation: -1 };
+    const v = 0.4;
+    const ra = gradePixel({ ...NEUTRAL, nodes: [a] }, undefined, v, 0.2, 0.1);
+    const rb = gradePixel({ ...NEUTRAL, nodes: [b] }, undefined, v, 0.2, 0.1);
+    const par = gradePixel({ ...NEUTRAL, nodes: [a, { ...b, parallel: true }] }, undefined, v, 0.2, 0.1);
+    for (let i = 0; i < 3; i++) expect(par[i]).toBeCloseTo((ra[i] + rb[i]) / 2, 6);
+    const serial = gradePixel({ ...NEUTRAL, nodes: [a, b] }, undefined, v, 0.2, 0.1);
+    expect(Math.abs(serial[0] - par[0])).toBeGreaterThan(0.01);
+  });
+  it('cuts the grade at every power window', async () => {
+    const { gradeStages, NEUTRAL, newNode } = await import('./color');
+    const w = { shape: 'circle' as const, x: 0, y: 0, w: 0.3, h: 0.3, rotation: 0, feather: 0, round: 0, invert: false };
+    const g = { ...NEUTRAL, exposure: 0.2, nodes: [{ ...newNode('A'), contrast: 0.2 }, { ...newNode('W1'), exposure: 1, window: w }, { ...newNode('P'), saturation: 0.3, parallel: true }, { ...newNode('B'), tint: 0.2 }, { ...newNode('W2'), exposure: -1, window: { ...w, x: 0.3 } }] };
+    const st = gradeStages(g);
+    expect(st.map((s) => [s.grade.nodes!.map((n) => n.name).join('+'), !!s.window])).toEqual([['A', false], ['W1+P', true], ['B', false], ['W2', true]]);
+    expect(st[0].grade.exposure).toBe(0.2);
+    expect(st[1].grade.exposure).toBe(0);
+    // No windows: one step, the whole grade.
+    expect(gradeStages({ ...g, nodes: [g.nodes[0]] })).toHaveLength(1);
+  });
+  it('a window follows the tracked point', async () => {
+    const { windowOffset } = await import('./color');
+    const w = { shape: 'circle' as const, x: 0, y: 0, w: 0.3, h: 0.3, rotation: 0, feather: 0, round: 0, invert: false, follow: true };
+    const tr = { box: { x: 0, y: 0, w: 0.1, h: 0.1 }, at: 0, path: [{ t: 0, x: 0.5, y: 0.5 }, { t: 2, x: 0.7, y: 0.4 }] };
+    const o = windowOffset(w, tr, 1);
+    expect(o.x).toBeCloseTo(0.1, 6);
+    expect(o.y).toBeCloseTo(-0.05, 6);
+    expect(windowOffset({ ...w, follow: false }, tr, 1)).toEqual({ x: 0, y: 0 });
+  });
+});

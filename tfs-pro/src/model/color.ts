@@ -1,6 +1,7 @@
 // Colour grading. Every adjustment and the user's LUT are baked into ONE 3D LUT, which the
 // preview (WebGL) and the export (FFmpeg lut3d) both use, so they always look the same.
-import { ColorGrade, ColorMatch, ColorNode, ColorStats, Correction, CurvePts, Curves, Qualifier, Wheel, Wheels } from './types';
+import { ColorGrade, ColorMatch, ColorNode, ColorStats, Correction, CurvePts, Curves, Mask, Qualifier, Tracking, Wheel, Wheels } from './types';
+import { pointAt } from './tracking';
 
 export type Sliders = Pick<Correction, 'exposure' | 'temperature' | 'tint' | 'contrast' | 'highlights' | 'shadows' | 'saturation' | 'vibrance'>;
 export const NEUTRAL: Sliders = { exposure: 0, temperature: 0, tint: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, vibrance: 0 };
@@ -448,11 +449,22 @@ export function compileGrade(g: ColorGrade, user?: Lut, opts: { highlight?: numb
     if (g.match && g.match.strength > 0) px = matchPixel(g.match, clamp(px[0]), clamp(px[1]), clamp(px[2]));
     if (opts.until === 1) return stopAt(p0, px);
     px = primaryOut(p0, px, opts.highlight === 1);
-    for (let i = 0; i < nodes.length; i++) {
-      const { n, p } = nodes[i];
-      px = primaryIn(n, px[0], px[1], px[2]);
-      if (opts.until === idx(i)) return stopAt(p, px);
-      px = primaryOut(p, px, opts.highlight === idx(i));
+    for (let i = 0; i < nodes.length; ) {
+      // A node and the parallel nodes under it all start from the same picture; their results are averaged.
+      let j = i + 1;
+      while (j < nodes.length && nodes[j].n.parallel) j++;
+      const input = px;
+      let acc: RGB = [0, 0, 0];
+      for (let k = i; k < j; k++) {
+        const { n, p } = nodes[k];
+        let q = primaryIn(n, input[0], input[1], input[2]);
+        if (opts.until === idx(k)) return stopAt(p, q);
+        q = primaryOut(p, q, opts.highlight === idx(k));
+        acc = [acc[0] + q[0], acc[1] + q[1], acc[2] + q[2]];
+      }
+      const m = j - i;
+      px = [acc[0] / m, acc[1] / m, acc[2] / m];
+      i = j;
     }
     return px;
   };
@@ -495,15 +507,52 @@ export function bakeGrade(g: ColorGrade, user?: Lut, size = gradeSize(g), opts: 
   return lut;
 }
 
-/** The first switched-on node with a power window: its grade shows only inside the window. */
+/** The first switched-on node with a power window. */
 export function windowNode(g?: ColorGrade): ColorNode | undefined {
   return g?.nodes?.find((n) => !n.off && n.window);
 }
 
-/** The grade outside the window: the same grade with the window node left out. */
-export function outsideGrade(g: ColorGrade): ColorGrade {
-  const w = windowNode(g);
-  return w ? { ...g, nodes: g.nodes!.map((n) => (n === w ? { ...n, off: true } : n)) } : g;
+/** One step of a grade: a LUT, shown everywhere or only inside a power window. */
+export interface GradeStage {
+  grade: ColorGrade;
+  window?: Mask;
+}
+
+/**
+ * The grade cut where power windows are: node 1 and the nodes up to the first window in one stage,
+ * each windowed node (with its parallel nodes) a stage of its own, the nodes after it the next…
+ * Without windows this is one stage, the whole grade.
+ */
+export function gradeStages(g: ColorGrade): GradeStage[] {
+  const on = (g.nodes ?? []).filter((n) => !n.off);
+  const groups: ColorNode[][] = [];
+  for (const n of on) {
+    if (n.parallel && groups.length) groups[groups.length - 1].push(n);
+    else groups.push([n]);
+  }
+  const out: GradeStage[] = [];
+  let base: ColorGrade = { ...g, nodes: [] };
+  for (const grp of groups) {
+    const win = grp.find((n) => n.window)?.window;
+    if (!win) {
+      base.nodes!.push(...grp);
+      continue;
+    }
+    if (isGraded(base)) out.push({ grade: base });
+    // The window stage starts from a neutral node 1, so only this group's corrections are in it.
+    out.push({ grade: { ...NEUTRAL, nodes: grp.map((n, i) => ({ ...n, parallel: i > 0 })) }, window: win });
+    base = { ...NEUTRAL, nodes: [] };
+  }
+  if (isGraded(base)) out.push({ grade: base });
+  return out;
+}
+
+/** Offset of a power window that follows the clip's tracking, at source time t (fractions of the frame). */
+export function windowOffset(win: Mask, tracking: Tracking | undefined, t: number): { x: number; y: number } {
+  if (!win.follow || !tracking?.path.length) return { x: 0, y: 0 };
+  const a = pointAt(tracking.path, tracking.at);
+  const b = pointAt(tracking.path, t);
+  return { x: b.x - a.x, y: b.y - a.y };
 }
 
 /** A new node for the list. */

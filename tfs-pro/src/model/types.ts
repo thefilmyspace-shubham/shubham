@@ -201,6 +201,8 @@ export interface Mask {
   /** Rectangle corner roundness, 0..1. */
   round: number;
   invert: boolean;
+  /** Power window: move with the clip's motion tracking (Track tab). */
+  follow?: boolean;
 }
 
 /** Speed at points across the clip (x 0..1 along the clip, v a multiplier, scaled so the average is 1). */
@@ -280,6 +282,8 @@ export interface ColorNode extends Correction {
   off?: boolean;
   /** Power window: this node's grade shows only inside the shape (soft edge, invert). */
   window?: Mask;
+  /** Parallel with the node above: both get the same picture, their results are averaged (DaVinci parallel node). */
+  parallel?: boolean;
 }
 /** Colour grade of a clip: node 1 (sliders, wheels, curves, qualifier, LUT, Color Match) and more nodes after it. */
 export interface ColorGrade extends Correction {

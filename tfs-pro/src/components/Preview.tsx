@@ -11,14 +11,14 @@ import { setValueAt, transformAt, valueAt } from '../model/keyframes';
 import { renderClips } from '../model/transitions';
 import { bakeAnim } from '../model/animations';
 import { speedAt, srcAt } from '../model/speedcurve';
-import { bakeGrade, isGraded, outsideGrade, windowNode } from '../model/color';
+import { bakeGrade, gradeStages, isGraded, windowNode, windowOffset } from '../model/color';
 import { useLut } from '../lib/luts';
-import { GradeCanvas } from './GradeCanvas';
+import { GradeCanvas, MAX_STEPS } from './GradeCanvas';
 import { activeEffects, fxFrame } from '../model/effects';
 import { fxTiming, unitCount, unitState } from '../model/textfx';
 import { activeWord, isLit, POP_SCALE, wordStarts } from '../model/karaoke';
 import { QUALITY_SIZE, setPerf } from '../lib/perf';
-import { maskDataUrl } from '../lib/maskImage';
+import { drawMask, maskDataUrl } from '../lib/maskImage';
 import { Resizer } from './Resizer';
 import { pixelAt } from '../lib/frames';
 
@@ -94,13 +94,22 @@ function VisualClip({ c, m, project, selected, sound }: {
   const split = useStore((s) => colorPage && selected && s.gradeSplit);
   // Color page: the qualifier's selection in colour, the rest grey.
   const highlight = useStore((s) => (colorPage && selected && s.qualView ? s.colorNode : 0));
-  // Power window: the grade without the window node everywhere, the full grade on top inside the window.
-  const win = !bypass && !highlight ? windowNode(c.color) : undefined;
+  // Power windows: the grade in steps, a windowed step only inside its window (same steps as the export).
+  const windowed = !bypass && !highlight && !!windowNode(c.color);
   const lut = useMemo(
-    () => (!bypass && c.color && (isGraded(c.color) || highlight) ? bakeGrade(win ? outsideGrade(c.color) : c.color, userLut.lut, undefined, { highlight }) : undefined),
-    [c.color, userLut.lut, bypass, highlight, win],
+    () => (!windowed && !bypass && c.color && (isGraded(c.color) || highlight) ? bakeGrade(c.color, userLut.lut, undefined, { highlight }) : undefined),
+    [c.color, userLut.lut, bypass, highlight, windowed],
   );
-  const lutIn = useMemo(() => (win ? bakeGrade(c.color!, userLut.lut) : undefined), [c.color, userLut.lut, win]);
+  const winW = m?.width || ASPECT_SIZE[project.aspect].w, winH = m?.height || ASPECT_SIZE[project.aspect].h;
+  const stepsBase = useMemo(() => {
+    if (!windowed || !c.color) return undefined;
+    const kk = Math.min(1, 480 / Math.max(winW, winH));
+    return gradeStages(c.color).slice(0, MAX_STEPS).map((st) => ({
+      lut: bakeGrade(st.grade, userLut.lut),
+      mask: st.window ? drawMask(st.window, winW * kk, winH * kk, 'gray') : undefined,
+      window: st.window,
+    }));
+  }, [windowed, c.color, userLut.lut, winW, winH]);
   const [gradeFailed, setGradeFailed] = useState(false);
   const quality = useStore((s) => s.perf.quality);
   const playhead = useStore(viewTime);
@@ -158,7 +167,13 @@ function VisualClip({ c, m, project, selected, sound }: {
   // Video effects of this moment (clip time), same maths as the export.
   const hasFx = activeEffects(c.effects).length > 0;
   const fx = hasFx ? fxFrame(c.effects, playhead - c.start) : undefined;
-  const showGrade = (!!lut || (hasFx && !bypass)) && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
+  // A window that follows the tracking moves with the picture.
+  const srcNow = srcAt(c, Math.max(c.start, playhead));
+  const steps = stepsBase?.map((st) => {
+    const o = st.window ? windowOffset(st.window, c.tracking, srcNow) : { x: 0, y: 0 };
+    return { lut: st.lut, mask: st.mask, off: [o.x, o.y] as [number, number] };
+  });
+  const showGrade = (!!lut || !!steps?.length || (hasFx && !bypass)) && !gradeFailed && m.url && !cache?.offline && !waitingForProxy(m, cache);
   // Mask: drawn small for the preview (the export draws it at full size, same shape).
   const k = Math.min(1, 480 / Math.max(mw, mh));
   const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
@@ -175,12 +190,7 @@ function VisualClip({ c, m, project, selected, sound }: {
         <video key={url} ref={ref} src={url} preload="auto" playsInline crossOrigin="anonymous" />
       )}
       {split && showGrade && <div className="split-line"><span>Before</span><span>After</span></div>}
-      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
-      {showGrade && lutIn && win?.window && (
-        <div style={{ position: 'absolute', inset: 0, ...maskCss(maskDataUrl(win.window, mw * k, mh * k)) }}>
-          <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lutIn} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />
-        </div>
-      )}
+      {showGrade && <GradeCanvas source={m.kind === 'image' ? imgRef : ref} lut={lut} steps={steps} fx={bypass ? undefined : fx} maxSize={QUALITY_SIZE[quality]} split={split ? 0.5 : -1} onFail={(why) => { console.warn('grade preview off:', why); setGradeFailed(true); }} />}
     </div>
   );
 }

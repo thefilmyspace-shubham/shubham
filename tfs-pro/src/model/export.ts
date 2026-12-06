@@ -5,7 +5,8 @@ import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, exportDuration } from './timeline';
 import { bakeAnim } from './animations';
-import { bakeGrade, cubeText, isGraded, Lut, outsideGrade, windowNode } from './color';
+import { bakeGrade, cubeText, gradeStages, isGraded, Lut, windowNode, windowOffset } from './color';
+import { simplify } from './tracking';
 import { curvePieces, normalized } from './speedcurve';
 import { activeEffects, effectGraph } from './effects';
 import { estimateMeasure, layoutWords, POP_SCALE, TextMeasure, wordStarts } from './karaoke';
@@ -282,6 +283,19 @@ function fxDraws(c: Clip, lines: string, px: number, cx: string, cy: string, S: 
   return out;
 }
 
+/** A piecewise-linear path (stream time T → value × scale) as one flat FFmpeg expression of t. */
+function pathExpr(pts: { T: number; x: number; y: number }[], key: 'x' | 'y', scale: number): string {
+  const v = (q: { x: number; y: number }) => q[key] * scale;
+  if (pts.length === 1) return f(v(pts[0]));
+  const parts = [`lt(t,${f(pts[0].T)})*${f(v(pts[0]))}`, `gte(t,${f(pts[pts.length - 1].T)})*${f(v(pts[pts.length - 1]))}`];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (b.T - a.T < 1e-6) continue;
+    parts.push(`gte(t,${f(a.T)})*lt(t,${f(b.T)})*(${f(v(a))}+${f((v(b) - v(a)) / (b.T - a.T))}*(t-${f(a.T)}))`);
+  }
+  return parts.join('+');
+}
+
 /** `luts`: the user's .cube LUTs by path (loaded by the caller; see loadLuts). */
 /** Draws a mask at a size as a base64 PNG (the UI uses a canvas; see lib/maskImage). */
 export type MaskPainter = (m: Mask, w: number, h: number) => string;
@@ -453,20 +467,39 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       // Colour grade: one baked LUT, the same one the preview draws with.
       const userLut = c.color?.lut ? luts[c.color.lut.path] : undefined;
       const lutOf = (g: ColorGrade) => `lut3d=file=l${lutFiles.push(cubeText(bakeGrade(g, userLut))) - 1}.cube:interp=tetrahedral`;
-      const win = paintMask ? windowNode(c.color) : undefined;
+      const stages = c.color && (isGraded(c.color) || windowNode(c.color)) ? gradeStages(c.color) : [];
       let head = `[${k}:v]`;
-      if (win) {
-        // Power window: the grade without the window node outside, the full grade inside, mixed by the window's picture.
-        const outside = outsideGrade(c.color!);
-        const i = maskFiles.push(paintMask!(win.window!, size.w, size.h)) - 1;
-        const frames = Math.ceil((clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0) + 1) * s.fps);
-        chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, 'format=gbrp', 'split');
-        graph.push(`${head}${chain.join(',')}[wa${n}][wb${n}]`);
-        graph.push(`[wa${n}]${isGraded(outside) ? lutOf(outside) : 'null'}[wo${n}]`);
-        graph.push(`[wb${n}]${lutOf(c.color!)}[wi${n}]`);
-        graph.push(`movie=m${i}.png,format=gray,scale=${size.w}:${size.h},format=gbrp,loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)[wm${n}]`);
-        graph.push(`[wo${n}][wi${n}][wm${n}]maskedmerge[wg${n}]`);
-        head = `[wg${n}]`;
+      if (paintMask && stages.some((st) => st.window)) {
+        // Power windows: the grade in steps; a windowed step is mixed in through its window's picture.
+        const len = clipDuration(c) + (c.padStart ?? 0) + (c.padEnd ?? 0);
+        const frames = Math.ceil((len + 1) * s.fps);
+        chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, 'format=gbrp');
+        let cur = `wg${n}_0`;
+        graph.push(`${head}${chain.join(',')}[${cur}]`);
+        stages.forEach((st, j) => {
+          const next = `wg${n}_${j + 1}`;
+          if (!st.window) {
+            graph.push(`[${cur}]${lutOf(st.grade)}[${next}]`);
+          } else {
+            const i = maskFiles.push(paintMask(st.window, size.w, size.h)) - 1;
+            const still = `movie=m${i}.png,format=gray,scale=${size.w}:${size.h},loop=loop=${frames}:size=1,setpts=N/(${s.fps}*TB)`;
+            const path = st.window.follow ? c.tracking?.path : undefined;
+            if (path && path.length > 1) {
+              // A window that follows the tracking: its picture slides over a plain background.
+              // Source time → this stream's time (it starts at the clip's in point, after any frozen lead-in).
+              const at = (pt: { t: number }) => (pt.t - c.in) / c.speed + (c.padStart ?? 0);
+              const pts = simplify(path, 0.002).map((q) => ({ T: at(q), x: windowOffset(st.window!, c.tracking, q.t).x, y: windowOffset(st.window!, c.tracking, q.t).y }));
+              graph.push(`${still}[wmi${n}_${j}]`);
+              graph.push(`color=c=${st.window.invert ? 'white' : 'black'}:s=${size.w}x${size.h}:r=${s.fps}:d=${f(len + 1)},format=gray[wmb${n}_${j}]`);
+              graph.push(`[wmb${n}_${j}][wmi${n}_${j}]overlay=x='${pathExpr(pts, 'x', size.w)}':y='${pathExpr(pts, 'y', size.h)}':eval=frame,format=gbrp[wm${n}_${j}]`);
+            } else graph.push(`${still},format=gbrp[wm${n}_${j}]`);
+            graph.push(`[${cur}]split[wa${n}_${j}][wb${n}_${j}]`);
+            graph.push(`[wb${n}_${j}]${lutOf(st.grade)}[wi${n}_${j}]`);
+            graph.push(`[wa${n}_${j}][wi${n}_${j}][wm${n}_${j}]maskedmerge[${next}]`);
+          }
+          cur = next;
+        });
+        head = `[${cur}]`;
         chain.length = 0;
       } else chain.push(`scale=${size.w}:${size.h}:flags=lanczos`, ...tone, ...(isGraded(c.color) ? [lutOf(c.color!)] : []));
       if (activeEffects(c.effects).length) {

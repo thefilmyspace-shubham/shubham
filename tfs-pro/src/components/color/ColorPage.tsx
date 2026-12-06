@@ -49,7 +49,7 @@ function NodeList({ clip }: { clip: Clip }) {
         <span className="node-body"><b>Primary</b><small>{nodeMeta(g, g)}</small></span>
       </button>
       {nodes.map((n, i) => (
-        <div key={n.id} className={`node${node === i + 2 ? ' on' : ''}${n.off ? ' off' : ''}`} role="button" tabIndex={0} onClick={() => pick(i + 2)}>
+        <div key={n.id} className={`node${node === i + 2 ? ' on' : ''}${n.off ? ' off' : ''}${n.parallel && i > 0 ? ' parallel' : ''}`} role="button" tabIndex={0} onClick={() => pick(i + 2)}>
           <span className="node-num">{String(i + 2).padStart(2, '0')}</span>
           <span className="node-body">
             <b onDoubleClick={() => {
@@ -60,6 +60,7 @@ function NodeList({ clip }: { clip: Clip }) {
           </span>
           <span className="node-tools" onClick={(e) => e.stopPropagation()}>
             <input type="checkbox" aria-label={`${n.name} on`} title="On / off" checked={!n.off} onChange={() => setNodes((l) => l.map((x) => (x.id === n.id ? { ...x, off: !x.off } : x)))} />
+            <button className={`link${n.parallel ? ' on' : ''}`} title="Parallel: upar wale node ke saath same picture se, dono ka average (DaVinci parallel node)" aria-pressed={!!n.parallel} disabled={i === 0} onClick={() => setNodes((l) => l.map((x) => (x.id === n.id ? { ...x, parallel: !x.parallel } : x)))}>∥</button>
             <button className="link" title="Upar" disabled={i === 0} onClick={() => { setNodes((l) => { const c = [...l]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; }); pick(i + 1); }}>↑</button>
             <button className="link" title="Hatao" onClick={() => { setNodes((l) => l.filter((x) => x.id !== n.id)); pick(1); }}>×</button>
           </span>
@@ -69,7 +70,7 @@ function NodeList({ clip }: { clip: Clip }) {
         setNodes((l) => [...l, newNode(`Node ${l.length + 2}`)]);
         pick(nodes.length + 2);
       }}>+ Add node</button>
-      <p className="hint dim">Nodes upar se neeche ek ke baad ek lagte hain. Naam pe double click = rename.</p>
+      <p className="hint dim">Nodes upar se neeche ek ke baad ek lagte hain. ∥ = parallel (upar wale ke saath same picture, dono ka average). Naam pe double click = rename.</p>
       <div className="inline" style={{ flexWrap: 'wrap', marginTop: 'auto' }}>
         <button className="btn small" disabled={!clip.color} onClick={() => { commit((p) => withColor(p, [clip.id], undefined)); pick(1); }}>Grade reset</button>
         <CopyGrade clip={clip} />
@@ -310,7 +311,7 @@ export function ColorPage() {
         ) : tool === 'hsl' ? (
           <QualifierPanel clipId={clip.id} node={nodeNo} c={n} grade={g} />
         ) : tool === 'window' ? (
-          <WindowPanel clipId={clip.id} node={nodeNo} g={g} W={size.w} H={size.h} />
+          <WindowPanel clipId={clip.id} node={nodeNo} g={g} W={size.w} H={size.h} tracked={!!clip.tracking?.path.length} />
         ) : nodeNo === 1 ? (
           <div className="cp-primary"><ColorPanel clip={clip} /></div>
         ) : (

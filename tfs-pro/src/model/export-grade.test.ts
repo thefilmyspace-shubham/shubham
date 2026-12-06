@@ -168,3 +168,48 @@ describe.skipIf(!hasFfmpeg)('ffmpeg power window', () => {
     expect(centre).toBeGreaterThan(corner + 30);
   }, 60000);
 });
+
+describe.skipIf(!hasFfmpeg)('ffmpeg several power windows', () => {
+  // Ellipse at the window's own position (x, y offsets), like the app's painter.
+  const painter: MaskPainter = (m, w, h) => {
+    const rx = (m.w * w) / 2, ry = (m.h * h) / 2, cx = w / 2 + m.x * w, cy = h / 2 + m.y * h;
+    const inside = `lte(pow((X-${cx})/${rx},2)+pow((Y-${cy})/${ry},2),1)`;
+    return execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:d=0.04,format=gray,geq=lum='255*${inside}'`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64');
+  };
+  it('two windows grade two places; a tracked window moves', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-win2-'));
+    const file = join(dir, 'g.mp4');
+    await ffOut(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x606060:s=540x960:r=30:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
+    const media: MediaItem[] = [{ id: 'g', name: 'g', kind: 'video', path: file, url: '', duration: 2, width: 540, height: 960, fps: 30, hasAudio: false }];
+    const r = addMedia({ ...newProject(), media }, media[0], 0, S);
+    const win = { shape: 'circle' as const, x: -0.25, y: -0.25, w: 0.3, h: 0.3 * (9 / 16), rotation: 0, feather: 0, round: 0, invert: false };
+    const grade: ColorGrade = {
+      ...NEUTRAL,
+      nodes: [
+        { ...newNode('Up'), exposure: 1.2, window: win },
+        // Follows a path that moves 0.5 of the width to the right over the clip.
+        { ...newNode('Down'), exposure: -1.5, window: { ...win, y: 0.25, follow: true } },
+      ],
+    };
+    const tracking = { box: { x: 0.2, y: 0.7, w: 0.1, h: 0.1 }, at: 0, path: [{ t: 0, x: 0.25, y: 0.75 }, { t: 2, x: 0.75, y: 0.75 }] };
+    const p = { ...r.project, clips: r.project.clips.map((c) => ({ ...c, color: grade, tracking })) };
+    const job = buildExport(p, { ...settings, codec: 'ffv1' }, {}, painter);
+    expect(job.lutFiles.length).toBe(2);
+    expect(job.maskFiles.length).toBe(2);
+    writeFileSync(join(dir, 'graph.txt'), job.filter);
+    job.lutFiles.forEach((txt, i) => writeFileSync(join(dir, `l${i}.cube`), txt));
+    job.maskFiles.forEach((b64, i) => writeFileSync(join(dir, `m${i}.png`), Buffer.from(b64, 'base64')));
+    const out = join(dir, `out.${job.extension}`);
+    const res = await ff(['-y', '-loglevel', 'error', ...job.inputs, '-filter_complex_script', 'graph.txt', ...job.output, out], dir);
+    expect(res.stderr).toBe('');
+    // Window 1 (top left) brighter, the rest unchanged.
+    const at = (t: number, x: number, y: number) => luma(out, t, `crop=16:16:${Math.round(x * 540) - 8}:${Math.round(y * 960) - 8},`);
+    const plain = await at(0.1, 0.5, 0.5);
+    expect(await at(0.1, 0.25, 0.25)).toBeGreaterThan(plain + 30);
+    // Window 2 starts bottom left and is at bottom right near the end.
+    expect(await at(0.1, 0.25, 0.75)).toBeLessThan(plain - 30);
+    expect(Math.abs((await at(0.1, 0.75, 0.75)) - plain)).toBeLessThan(6);
+    expect(await at(1.9, 0.73, 0.75)).toBeLessThan(plain - 30);
+    expect(Math.abs((await at(1.9, 0.25, 0.75)) - plain)).toBeLessThan(6);
+  }, 90000);
+});
