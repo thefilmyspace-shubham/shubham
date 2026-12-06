@@ -31,6 +31,8 @@ export const BUILTIN_TEXT_PRESETS: TextFxPreset[] = [
   { id: 'center-burst', name: 'Center burst', category: 'Bouncy', fx: { unit: 'letter', stagger: 0.03, order: 'center', in: ph({ scale: 0, ease: 'back' }) } },
   { id: 'word-slide', name: 'Word slide', category: 'Cinematic', fx: { unit: 'word', stagger: 0.1, order: 'forward', in: ph({ d: 0.4, dx: -0.6 }), out: ph({ d: 0.3, dx: 0.6, ease: 'in' }) } },
   { id: 'letter-zoom', name: 'Letter zoom', category: 'Cinematic', fx: { unit: 'letter', stagger: 0.035, order: 'forward', in: ph({ d: 0.3, scale: 2.2 }) } },
+  { id: 'letter-spin', name: 'Letter spin', category: 'Cinematic', fx: { unit: 'letter', stagger: 0.04, order: 'forward', in: ph({ d: 0.4, rot: -90, dy: 0.3 }) } },
+  { id: 'word-flip', name: 'Word tilt', category: 'Bouncy', fx: { unit: 'word', stagger: 0.12, order: 'forward', in: ph({ d: 0.4, rot: 25, scale: 0.5, ease: 'back' }), out: ph({ d: 0.3, rot: -25, ease: 'in' }) } },
   { id: 'scatter', name: 'Scatter', category: 'Cinematic', fx: { unit: 'letter', stagger: 0.025, order: 'random', in: ph({ d: 0.4, dy: 0.3, scale: 0.6 }), out: ph({ d: 0.3, dy: -0.3, scale: 0.6, ease: 'in' }) } },
 ];
 
@@ -125,13 +127,18 @@ export interface UnitState {
   dx: number;
   dy: number;
   scale: number;
+  /** Degrees. */
+  rot: number;
 }
+
+/** True when some piece turns (the export then draws each piece on a layer of its own). */
+export const fxTurns = (fx: TextFx) => !!(fx.in?.rot || fx.out?.rot);
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Piece i at `local` seconds into the clip. */
 export function unitState(fx: TextFx, tm: FxTiming, i: number, local: number): UnitState {
-  let o = 1, dx = 0, dy = 0, s = 1;
+  let o = 1, dx = 0, dy = 0, s = 1, rot = 0;
   if (fx.in) {
     const p = tm.dIn > 0 ? clamp01((local - tm.inAt[i]) / tm.dIn) : local >= tm.inAt[i] ? 1 : 0;
     const e = ease(fx.in.ease, p);
@@ -140,6 +147,7 @@ export function unitState(fx: TextFx, tm: FxTiming, i: number, local: number): U
     dx += fx.in.dx * r;
     dy += fx.in.dy * r;
     s *= fx.in.scale + (1 - fx.in.scale) * e;
+    rot += (fx.in.rot ?? 0) * r;
   }
   if (fx.out) {
     const p = tm.dOut > 0 ? clamp01((local - tm.outAt[i]) / tm.dOut) : local >= tm.outAt[i] ? 1 : 0;
@@ -148,15 +156,16 @@ export function unitState(fx: TextFx, tm: FxTiming, i: number, local: number): U
     dx += fx.out.dx * e;
     dy += fx.out.dy * e;
     s *= 1 + (fx.out.scale - 1) * e;
+    rot += (fx.out.rot ?? 0) * e;
   }
-  return { opacity: clamp01(o), dx, dy, scale: Math.max(0, s) };
+  return { opacity: clamp01(o), dx, dy, scale: Math.max(0, s), rot };
 }
 
 const n = (v: number) => (Math.abs(v) < 1e-9 ? '0' : String(+v.toFixed(5)));
 
 /** The same as unitState, as FFmpeg expressions of `T` (seconds into the clip). */
-export function unitExprs(fx: TextFx, tm: FxTiming, i: number, T: string): { opacity: string; dx: string; dy: string; scale: string } {
-  const parts = { o: [] as string[], dx: [] as string[], dy: [] as string[], s: [] as string[] };
+export function unitExprs(fx: TextFx, tm: FxTiming, i: number, T: string): { opacity: string; dx: string; dy: string; scale: string; rot: string } {
+  const parts = { o: [] as string[], dx: [] as string[], dy: [] as string[], s: [] as string[], r: [] as string[] };
   const P = (at: number, d: number) => (d > 0 ? `clip((${T}-${n(at)})/${n(d)},0,1)` : `gte(${T},${n(at)})`);
   if (fx.in) {
     const e = easeExpr(fx.in.ease, P(tm.inAt[i], tm.dIn));
@@ -164,6 +173,7 @@ export function unitExprs(fx: TextFx, tm: FxTiming, i: number, T: string): { opa
     if (fx.in.dx) parts.dx.push(`${n(fx.in.dx)}*(1-${e})`);
     if (fx.in.dy) parts.dy.push(`${n(fx.in.dy)}*(1-${e})`);
     if (fx.in.scale !== 1) parts.s.push(`(${n(fx.in.scale)}+${n(1 - fx.in.scale)}*${e})`);
+    if (fx.in.rot) parts.r.push(`${n(fx.in.rot)}*(1-${e})`);
   }
   if (fx.out) {
     const e = easeExpr(fx.out.ease, P(tm.outAt[i], tm.dOut));
@@ -171,12 +181,14 @@ export function unitExprs(fx: TextFx, tm: FxTiming, i: number, T: string): { opa
     if (fx.out.dx) parts.dx.push(`${n(fx.out.dx)}*${e}`);
     if (fx.out.dy) parts.dy.push(`${n(fx.out.dy)}*${e}`);
     if (fx.out.scale !== 1) parts.s.push(`(1+${n(fx.out.scale - 1)}*${e})`);
+    if (fx.out.rot) parts.r.push(`${n(fx.out.rot)}*${e}`);
   }
   return {
     opacity: parts.o.length ? `clip(${parts.o.join('*')},0,1)` : '1',
     dx: parts.dx.join('+') || '0',
     dy: parts.dy.join('+') || '0',
     scale: parts.s.length ? `max(0.01,${parts.s.join('*')})` : '1',
+    rot: parts.r.join('+') || '0',
   };
 }
 
@@ -190,6 +202,7 @@ const pick = <T extends string>(v: unknown, list: [T, string][], d: T): T => (li
 function cleanPhase(v: unknown): TextFxPhase | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>;
+  const rot = num(o.rot, -720, 720, 0);
   return {
     d: num(o.d, 0.01, 5, DEFAULT_PHASE.d),
     opacity: num(o.opacity, 0, 1, 0),
@@ -197,6 +210,7 @@ function cleanPhase(v: unknown): TextFxPhase | undefined {
     dy: num(o.dy, -5, 5, 0),
     scale: num(o.scale, 0, 5, 1),
     ease: pick(o.ease, EASES, 'out'),
+    ...(rot ? { rot } : {}),
   };
 }
 

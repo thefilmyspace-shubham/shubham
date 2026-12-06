@@ -31,7 +31,7 @@ describe('text preset builder model', () => {
     expect(tm.inAt).toEqual([0, 0.1, 0.2]);
     // Piece 2 has not started at 0.15; piece 0 is done.
     expect(unitState(rise, tm, 2, 0.15).opacity).toBe(0);
-    expect(unitState(rise, tm, 0, 0.25)).toEqual({ opacity: 1, dx: 0, dy: 0, scale: 1 });
+    expect(unitState(rise, tm, 0, 0.25)).toEqual({ opacity: 1, dx: 0, dy: 0, scale: 1, rot: 0 });
     const both: TextFx = { ...rise, out: { ...rise.in!, ease: 'in' } };
     const short = fxTiming(both, 3, 0.4);
     expect(Math.max(...short.outAt) + short.dOut).toBeCloseTo(0.4, 6);
@@ -98,5 +98,24 @@ describe.skipIf(!hasFfmpeg)('ffmpeg letter animation', () => {
     const { out } = await render(p, dir);
     const raw = await ffOut(['-loglevel', 'error', '-ss', '1.5', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
     expect(raw.reduce((k, v) => k + (v > 180 ? 1 : 0), 0)).toBeGreaterThan(50);
+  }, 120000);
+  it('turns each piece (letter rotate) in the export too', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-tfx4-'));
+    let p = newProject();
+    p = addText(p, 0, '————').project;
+    // A long bar that starts standing up (90°) and lies down by 1.5 s.
+    const fx: TextFx = { unit: 'line', stagger: 0, order: 'forward', in: { d: 1.5, opacity: 1, dx: 0, dy: 0, scale: 1, rot: 90, ease: 'linear' } };
+    p = { ...p, clips: p.clips.map((c) => ({ ...c, out: 3, text: { ...c.text!, size: 0.05, color: '#ffffff', stroke: null, fx } })) };
+    const { job, out } = await render(p, dir);
+    expect(job.filter).toContain('rotate=a=');
+    // White pixels in a tall thin strip and a wide thin strip through the middle of the frame.
+    const lit = async (at: number, crop: string) => {
+      const raw = await ffOut(['-loglevel', 'error', '-ss', String(at), '-i', out, '-frames:v', '1', '-vf', crop, '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
+      return raw.reduce((k, v) => k + (v > 150 ? 1 : 0), 0);
+    };
+    const tall = 'crop=60:400:240:280', wide = 'crop=400:60:70:450';
+    const [t0, w0, t1, w1] = [await lit(0.02, tall), await lit(0.02, wide), await lit(2.5, tall), await lit(2.5, wide)];
+    expect(t0).toBeGreaterThan(w0 * 2);
+    expect(w1).toBeGreaterThan(t1 * 2);
   }, 120000);
 });

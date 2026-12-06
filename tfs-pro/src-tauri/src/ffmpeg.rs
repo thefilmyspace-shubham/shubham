@@ -474,6 +474,19 @@ fn font_db() -> &'static fontdb::Database {
     })
 }
 
+/// Font families on this computer (and the app's own), for the Font Finder.
+#[tauri::command(async)]
+pub fn font_families() -> Vec<String> {
+    let mut names: Vec<String> = font_db()
+        .faces()
+        .filter_map(|f| f.families.first().map(|(n, _)| n.trim().to_string()))
+        .filter(|n| !n.is_empty() && !n.starts_with('.'))
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
 /// True when the face has a glyph for every character of `sample`.
 fn covers(db: &fontdb::Database, id: fontdb::ID, sample: &str) -> bool {
     db.with_face_data(id, |data, index| {

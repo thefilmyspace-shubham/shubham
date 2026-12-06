@@ -22,6 +22,7 @@ import { TrackPanel } from './TrackPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
+import { FontFinder } from './FontFinder';
 
 type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | 'effects';
 
@@ -453,6 +454,7 @@ function TextFields({ clip, H, onChange, onSize }: {
 }) {
   const t = clip.text!;
   const [draft, setDraft] = useState(t.text);
+  const [finder, setFinder] = useState(false);
   const [lastId, setLastId] = useState(clip.id);
   if (lastId !== clip.id) {
     setLastId(clip.id);
@@ -508,6 +510,8 @@ function TextFields({ clip, H, onChange, onSize }: {
         </div>
         <input type="text" value={t.font} aria-label="Font ka naam (computer pe installed koi bhi)" placeholder="Koi aur installed font"
           onChange={(e) => onChange({ font: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
+        <button className="btn small" onClick={() => setFinder(true)}>Photo se font pehchano</button>
+        {finder && <FontFinder initialText={t.text} onPick={(font, bold) => onChange({ font, bold })} onClose={() => setFinder(false)} />}
       </div>
       <p className="hint">Ye 5 fonts app ke saath aate hain, har computer pe same dikhenge. Koi aur font ho to naam likho (wo font computer pe installed hona chahiye). Animation tab mein In / Out / Loop.</p>
     </>

@@ -4,7 +4,7 @@
 import { MediaItem } from '../model/types';
 import { importFiles, importPaths, isDesktop } from './platform';
 
-export type KeyId = 'pexels' | 'pixabay' | 'freepik' | 'elevenlabs' | 'audd' | 'comfyui';
+export type KeyId = 'pexels' | 'pixabay' | 'freepik' | 'elevenlabs' | 'audd' | 'acrcloud' | 'comfyui';
 
 export const KEYS: { id: KeyId; name: string; what: string; url: string; placeholder: string }[] = [
   { id: 'pexels', name: 'Pexels', what: 'Free stock video / photo (B-roll)', url: 'https://www.pexels.com/api/', placeholder: 'API key' },
@@ -12,6 +12,7 @@ export const KEYS: { id: KeyId; name: string; what: string; url: string; placeho
   { id: 'freepik', name: 'Freepik', what: 'Paid stock (har download pe credits)', url: 'https://www.freepik.com/api', placeholder: 'API key' },
   { id: 'elevenlabs', name: 'ElevenLabs', what: 'Voice-over, SFX, music (credits)', url: 'https://elevenlabs.io/app/settings/api-keys', placeholder: 'xi-api-key' },
   { id: 'audd', name: 'AudD', what: 'Song Finder (gaana pehchano)', url: 'https://dashboard.audd.io/', placeholder: 'api_token' },
+  { id: 'acrcloud', name: 'ACRCloud', what: 'Gungunake gaana dhundo (Humming project)', url: 'https://console.acrcloud.com/', placeholder: 'host | access key | access secret' },
   { id: 'comfyui', name: 'ComfyUI (local)', what: 'Apne PC pe AI image / video (free)', url: 'https://github.com/comfyanonymous/ComfyUI', placeholder: 'http://127.0.0.1:8188' },
 ];
 

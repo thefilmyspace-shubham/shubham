@@ -6,6 +6,7 @@ mod captions;
 mod telegram;
 mod web;
 mod cutout;
+mod localvoice;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -47,6 +48,7 @@ pub fn run() {
             web::web_save,
             web::web_upload,
             web::audio_snippet,
+            web::save_recording,
             ffmpeg::probe_media,
             ffmpeg::ffmpeg_info,
             ffmpeg::export_video,
@@ -59,8 +61,11 @@ pub fn run() {
             media::missing_files,
             beats::detect_beats,
             ffmpeg::scene_cuts,
+            ffmpeg::font_families,
             cutout::cutout_start,
             cutout::cutout_frame,
+            localvoice::local_voices,
+            localvoice::local_tts,
             captions::captions_models,
             captions::captions_download,
             captions::captions_cancel,

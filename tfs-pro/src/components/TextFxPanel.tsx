@@ -50,6 +50,11 @@ function PhaseEditor({ label, phase, onChange, out }: { label: string; phase: Te
       {row('Left / right', 'dx', -2, 2, 0.05, (v) => v.toFixed(2))}
       {row('Upar / neeche', 'dy', -2, 2, 0.05, (v) => v.toFixed(2))}
       {row(out ? 'Size tak' : 'Size se', 'scale', 0, 3, 0.05, (v) => `${Math.round(v * 100)}%`)}
+      <label className="field-row anim-d">
+        <span>{out ? 'Ghoom ke tak' : 'Ghoom ke se'}</span>
+        <input type="range" min={-360} max={360} step={5} value={phase.rot ?? 0} aria-label={`${label}: Rotate`} onChange={(e) => onChange({ ...phase, rot: Number(e.target.value) })} />
+        <span className="val">{phase.rot ?? 0}°</span>
+      </label>
       <label className="field-row">
         <span>Easing</span>
         <select value={phase.ease} aria-label={`${label}: easing`} onChange={(e) => onChange({ ...phase, ease: e.target.value as TextFxPhase['ease'] })}>
@@ -143,7 +148,7 @@ export function TextFxPanel({ clip }: { clip: Clip }) {
           </label>
           {fx.out && <PhaseEditor label="Out" phase={fx.out} onChange={(p) => edit({ out: p })} out />}
           <p className="hint" style={{ margin: 0 }}>
-            {n} {fx.unit === 'letter' ? 'letters' : fx.unit === 'word' ? 'words' : 'lines'} · clip {len.toFixed(1)}s. Hold badhao to clip lamba hota hai. Size aur move export mein bhi same; letter ka rotate abhi nahi.
+            {n} {fx.unit === 'letter' ? 'letters' : fx.unit === 'word' ? 'words' : 'lines'} · clip {len.toFixed(1)}s. Hold badhao to clip lamba hota hai. Size, move aur rotate export mein bhi same.
           </p>
           <hr />
           <b>Preset save karo</b>

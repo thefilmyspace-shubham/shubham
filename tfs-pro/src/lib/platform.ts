@@ -691,3 +691,37 @@ export async function cutoutFrame(dir: string, index: number, png: string): Prom
   const { invoke } = await core();
   await invoke('cutout_frame', { dir, index, png });
 }
+
+/** Desktop (Windows): the speech voices built into Windows, as [name, culture, gender]. */
+export async function localVoices(): Promise<[string, string, string][]> {
+  if (!isDesktop) throw new Error('Local voice desktop app (Windows) mein chalta hai');
+  const { invoke } = await core();
+  return invoke<[string, string, string][]>('local_voices');
+}
+
+/** Desktop (Windows): speak text with a built-in voice; imports the WAV. */
+export async function localTts(text: string, voice: string, speed: number, name: string): Promise<MediaItem[]> {
+  const { invoke } = await core();
+  const path = await invoke<string>('local_tts', { text, voice, speed, name });
+  return importPaths([path]);
+}
+
+/** Desktop: save a microphone recording (Downloads/TFS Pro/Recordings); returns its path. */
+export async function saveRecording(blob: Blob, name: string): Promise<string> {
+  const { invoke } = await core();
+  const data = await new Promise<string>((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+  const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
+  return invoke<string>('save_recording', { data, name, ext });
+}
+
+/** Desktop: font families installed on this computer (Font Finder). */
+export async function fontFamilies(): Promise<string[]> {
+  if (!isDesktop) return [];
+  const { invoke } = await core();
+  return invoke<string[]>('font_families');
+}

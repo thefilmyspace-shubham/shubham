@@ -120,3 +120,66 @@ export function parseAudd(json: unknown): SongMatch | null {
   if (s(r.song_link)) links.push({ name: 'Sab jagah', url: s(r.song_link)! });
   return { title: s(r.title) ?? '?', artist: s(r.artist) ?? '?', album: s(r.album), released: s(r.release_date), label: s(r.label), at: s(r.timecode), links };
 }
+
+// ---- Humming search (ACRCloud, the user's own "Humming" project) ----
+
+export interface AcrCreds {
+  host: string;
+  key: string;
+  secret: string;
+}
+
+/** The saved ACRCloud setting: "host | access key | access secret". Null when something is missing. */
+export function parseAcrCreds(v: string): AcrCreds | null {
+  const [host, key, secret] = v.split('|').map((x) => x.trim());
+  if (!host || !key || !secret) return null;
+  const h = host.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+  if (!/^[a-z0-9.-]+\.acrcloud\.com$/.test(h)) return null;
+  return { host: h, key, secret };
+}
+
+/** What ACRCloud signs (HMAC-SHA1 with the access secret, base64). */
+export const acrStringToSign = (key: string, timestamp: number) => ['POST', '/v1/identify', key, 'audio', '1', String(timestamp)].join('\n');
+
+export interface HumMatch extends SongMatch {
+  /** 0..100: how close the humming is. */
+  score: number;
+}
+
+/** ACRCloud answer → the closest songs (humming first), [] when nothing matched; throws on errors. */
+export function parseAcr(json: unknown): HumMatch[] {
+  const j = json as { status?: { code?: number; msg?: string }; metadata?: Record<string, unknown> };
+  const code = j?.status?.code;
+  if (code === 1001) return [];
+  if (code !== 0) {
+    const why = code === 3001 || code === 3014 ? 'ACRCloud key / secret galat hai' : code === 3003 || code === 3015 ? 'ACRCloud ki limit khatam' : `ACRCloud: ${j?.status?.msg ?? 'error'}`;
+    throw new Error(why);
+  }
+  const list = [...((j.metadata?.humming as unknown[]) ?? []), ...((j.metadata?.music as unknown[]) ?? [])];
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  const seen = new Set<string>();
+  const out: HumMatch[] = [];
+  for (const raw of list) {
+    const r = raw as Record<string, unknown>;
+    const title = s(r.title) ?? '?';
+    const artist = ((r.artists as { name?: string }[]) ?? []).map((a) => a?.name).filter(Boolean).join(', ') || '?';
+    const id = `${title}|${artist}`.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const links: SongMatch['links'] = [];
+    const ext = r.external_metadata as { spotify?: { track?: { id?: string } }; youtube?: { vid?: string } } | undefined;
+    if (ext?.spotify?.track?.id) links.push({ name: 'Spotify', url: `https://open.spotify.com/track/${ext.spotify.track.id}` });
+    if (ext?.youtube?.vid) links.push({ name: 'YouTube', url: `https://www.youtube.com/watch?v=${ext.youtube.vid}` });
+    const score = typeof r.score === 'number' ? (r.score <= 1 ? r.score * 100 : r.score) : 0;
+    out.push({ title, artist, album: s((r.album as { name?: string })?.name), released: s(r.release_date), label: s(r.label), links, score: Math.round(score) });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
+/** base64(HMAC-SHA1(secret, text)), as ACRCloud wants it. */
+export async function acrSignature(secret: string, text: string): Promise<string> {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(text)));
+  return btoa(String.fromCharCode(...sig));
+}

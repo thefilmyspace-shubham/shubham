@@ -19,6 +19,7 @@ export const METERED: Metered[] = [
   { id: 'elevenlabs', name: 'ElevenLabs', unit: 'voice-over characters', limit: 100000 },
   { id: 'freepik', name: 'Freepik', unit: 'downloads + AI images', limit: 40 },
   { id: 'audd', name: 'AudD', unit: 'song searches', limit: 300 },
+  { id: 'acrcloud', name: 'ACRCloud', unit: 'humming searches', limit: 100 },
 ];
 
 const read = <T,>(k: string, d: T): T => {

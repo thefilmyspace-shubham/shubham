@@ -14,6 +14,7 @@ const ALLOWED: &[&str] = &[
     "freepik.es",
     "elevenlabs.io",
     "audd.io",
+    "acrcloud.com",
     "localhost",
     "127.0.0.1",
 ];
@@ -83,7 +84,7 @@ pub async fn web_text(method: String, url: String, headers: Vec<(String, String)
 }
 
 /// Where downloads go: Downloads/TFS Pro/<folder> (the app data folder if there is no Downloads folder).
-fn save_dir(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
+pub fn save_dir(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
     let safe: String = folder.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')).collect();
     let base = app
         .path()
@@ -165,11 +166,31 @@ pub async fn web_upload(url: String, fields: Vec<(String, String)>, file_field: 
     .map_err(|e| e.to_string())?
 }
 
+/// A recording made in the app (microphone, base64) saved into Downloads/TFS Pro/Recordings.
+#[tauri::command]
+pub fn save_recording(app: AppHandle, data: String, name: String, ext: String) -> Result<String, String> {
+    use base64::Engine;
+    if !matches!(ext.as_str(), "webm" | "ogg" | "wav" | "mp4" | "m4a") {
+        return Err("Recording ka format galat hai".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let dir = save_dir(&app, "Recordings")?;
+    let mut out = dir.join(format!("{}.{ext}", safe_name(&name)));
+    let mut k = 2;
+    while out.exists() {
+        out = dir.join(format!("{} ({k}).{ext}", safe_name(&name)));
+        k += 1;
+    }
+    std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
+    Ok(out.to_string_lossy().into_owned())
+}
+
 /// A short MP3 of part of a media file (to send to the song finder): `from` seconds, `length` seconds.
 #[tauri::command]
 pub async fn audio_snippet(app: AppHandle, path: String, from: f64, length: f64) -> Result<String, String> {
     let ffmpeg = crate::ffmpeg::locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
-    let out = crate::ffmpeg::cache_dir(&app, "snippets")?.join(format!("{}.mp3", crate::ffmpeg::cache_key(&format!("{path}@{from}+{length}"))?));
+    // (The cache key reads the file's size and date, so it takes the real path; the range goes in the name.)
+    let out = crate::ffmpeg::cache_dir(&app, "snippets")?.join(format!("{}-{from:.2}-{length:.2}.mp3", crate::ffmpeg::cache_key(&path)?));
     tauri::async_runtime::spawn_blocking(move || {
         let st = crate::ffmpeg::command(&ffmpeg)
             .args(["-y", "-loglevel", "error", "-ss", &format!("{from:.3}"), "-t", &format!("{length:.3}"), "-i", &path, "-vn", "-ac", "1", "-ar", "44100", "-b:a", "128k"])
@@ -195,6 +216,7 @@ mod tests {
         assert!(host_allowed("https://videos.pexels.com/video-files/1/a.mp4"));
         assert!(host_allowed("https://cdn.pixabay.com/video/x.mp4"));
         assert!(host_allowed("https://api.elevenlabs.io/v1/voices"));
+        assert!(host_allowed("https://identify-ap-southeast-1.acrcloud.com/v1/identify"));
         assert!(host_allowed("http://127.0.0.1:8188/prompt"));
         assert!(host_allowed("http://localhost:8188/view?filename=a.png"));
         assert!(!host_allowed("https://evilpexels.com/a"));

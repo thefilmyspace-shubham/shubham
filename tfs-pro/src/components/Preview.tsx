@@ -226,7 +226,7 @@ function FxText({ c, lines, local }: { c: Clip; lines: string; local: number }) 
   const piece = (text: string, key: string | number) => {
     const st = unitState(fx, tm, i++, local);
     return (
-      <span key={key} className="fxu" style={{ opacity: st.opacity, transform: `translate(${st.dx}em, ${st.dy}em) scale(${st.scale})` }}>
+      <span key={key} className="fxu" style={{ opacity: st.opacity, transform: `translate(${st.dx}em, ${st.dy}em) scale(${st.scale})${st.rot ? ` translateY(-0.35em) rotate(${st.rot}deg) translateY(0.35em)` : ''}` }}>
         {text}
       </span>
     );

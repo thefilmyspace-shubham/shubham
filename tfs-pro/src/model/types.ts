@@ -98,6 +98,8 @@ export interface TextFxPhase {
   dy: number;
   /** Size it starts from (in) or ends at (out); 1 = normal. */
   scale: number;
+  /** Turn it starts from (in) or ends at (out), in degrees, each piece around its own centre. */
+  rot?: number;
   ease: Ease;
 }
 export type TextFxUnit = 'letter' | 'word' | 'line';

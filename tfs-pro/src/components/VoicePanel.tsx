@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { getState, toast, useStore } from '../store';
 import { Clip, MediaItem } from '../model/types';
-import { EL_API, elError, genFileName, musicRequest, parseAudd, parseVoices, sfxRequest, SongMatch, TTS_MODELS, ttsRequest, Voice } from '../model/voice';
+import { acrSignature, acrStringToSign, EL_API, elError, genFileName, HumMatch, musicRequest, parseAcr, parseAcrCreds, parseAudd, parseVoices, sfxRequest, SongMatch, TTS_MODELS, ttsRequest, Voice } from '../model/voice';
 import { audioSnippet, fetchMedia, getKey, webJson, webUpload } from '../lib/web';
-import { isDesktop } from '../lib/platform';
+import { fileUrl, isDesktop, localTts, localVoices, saveRecording } from '../lib/platform';
 import { addMediaItems, addToTimeline } from '../actions';
 import { KeyField, useKey } from './KeysDialog';
 import { addUsage, approveSpend, budget } from '../lib/usage';
@@ -109,15 +109,70 @@ export function VoicePanel() {
           <button className="btn primary" disabled={busy || !text.trim() || !chosen} onClick={() => void make()}>{busy ? 'Ban raha hai…' : `Voice banao (${text.trim().length} chars)`}</button>
         </div>
       )}
-      <p className="hint dim">Local (free) voice abhi nahi: Hindi ki achhi free commercial-licence awaaz abhi offline nahi mili.</p>
+      <hr />
+      <LocalVoice />
     </>
+  );
+}
+
+let localCache: [string, string, string][] | null = null;
+
+/** Free voice: the speech voices built into Windows. No key, no internet, robotic but quick for scratch VO. */
+function LocalVoice() {
+  const selected = useStore((s) => s.project.clips.find((c) => c.id === s.selection[0]));
+  const [voices, setVoices] = useState<[string, string, string][]>(localCache ?? []);
+  const [voice, setVoice] = useState(() => localStorage.getItem('tfs.local.voice') ?? '');
+  const [text, setText] = useState('');
+  const [speed, setSpeed] = useState(100);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || localCache || !isDesktop) return;
+    localVoices().then((v) => { localCache = v; setVoices(v); }, (e) => setErr(String((e as Error).message ?? e)));
+  }, [open]);
+  const chosen = voices.find((v) => v[0] === voice) ?? voices.find((v) => v[1].startsWith('hi')) ?? voices.find((v) => v[1] === 'en-IN') ?? voices[0];
+  const make = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      if (chosen) localStorage.setItem('tfs.local.voice', chosen[0]);
+      placeAudio(await localTts(text.trim(), chosen?.[0] ?? '', speed, genFileName('local-vo', text)));
+      toast('Free voice Audio track pe juda');
+    } catch (e) {
+      toast(String((e as Error).message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="gen-form">
+      <button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>Free voice (Windows ki awaaz) {open ? '▴' : '▾'}</button>
+      {open && (!isDesktop ? <p className="hint">Ye desktop app (Windows) mein chalta hai.</p> : (
+        <>
+          <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label="Free voice text" placeholder="Scratch voice-over yahan likho…" />
+          {selected?.text && <button className="btn small" onClick={() => setText(selected.text!.text)}>Selected text daalo</button>}
+          {err ? <p className="hint warn-text">{err}</p> : (
+            <select value={chosen?.[0] ?? ''} onChange={(e) => setVoice(e.target.value)} aria-label="Windows voice">
+              {voices.map(([n, c, g]) => <option key={n} value={n}>{n} — {c}{g ? `, ${g}` : ''}</option>)}
+            </select>
+          )}
+          <Slider label="Speed" unit="%" value={speed} min={50} max={200} step={5} reset={100} onChange={(v) => setSpeed(v)} />
+          <button className="btn primary" disabled={busy || !text.trim()} onClick={() => void make()}>{busy ? 'Bol raha hai…' : 'Free voice banao'}</button>
+          <p className="hint dim">
+            Awaaz robotic hai: scratch / draft VO ke liye. Hindi awaaz ke liye Windows Settings › Time &amp; language › Speech mein Hindi voice add karo
+            (sirf purane "desktop" voices yahan dikhte hain). Client ke final video se pehle Microsoft ki terms dekh lo; final ke liye ElevenLabs.
+          </p>
+        </>
+      ))}
+    </div>
   );
 }
 
 /** Audio tab: AI music and sound effects (ElevenLabs), Song Finder (AudD). */
 export function AudioGen() {
   const key = useKey('elevenlabs');
-  const [mode, setMode] = useState<'sfx' | 'music' | 'find' | null>(null);
+  const [mode, setMode] = useState<'sfx' | 'music' | 'find' | 'hum' | null>(null);
   const [prompt, setPrompt] = useState('');
   const [secs, setSecs] = useState(3);
   const [msecs, setMsecs] = useState(30);
@@ -142,6 +197,7 @@ export function AudioGen() {
         <button aria-pressed={mode === 'sfx'} onClick={() => setMode(mode === 'sfx' ? null : 'sfx')}>SFX</button>
         <button aria-pressed={mode === 'music'} onClick={() => setMode(mode === 'music' ? null : 'music')}>AI Music</button>
         <button aria-pressed={mode === 'find'} onClick={() => setMode(mode === 'find' ? null : 'find')}>Song Finder</button>
+        <button aria-pressed={mode === 'hum'} onClick={() => setMode(mode === 'hum' ? null : 'hum')}>Gungunao</button>
       </div>
       {(mode === 'sfx' || mode === 'music') && (!key ? <KeyField id="elevenlabs" compact /> : (
         <div className="gen-form">
@@ -160,6 +216,7 @@ export function AudioGen() {
         </div>
       ))}
       {mode === 'find' && <SongFinder />}
+      {mode === 'hum' && <HumFinder />}
     </div>
   );
 }
@@ -215,7 +272,123 @@ function SongFinder() {
           ))}
         </div>
       )}
-      <p className="hint dim">Gungunana (humming) se dhundna abhi nahi: AudD sirf asli recording pehchanta hai.</p>
+      <p className="hint dim">Gungunake dhundna ho to "Gungunao" tab (ACRCloud) use karo: AudD sirf asli recording pehchanta hai.</p>
+    </div>
+  );
+}
+
+/** Hum (or sing) a tune into the mic, or use the selected clip: ACRCloud's humming search finds the song. */
+function HumFinder() {
+  const raw = useKey('acrcloud');
+  const creds = parseAcrCreds(raw);
+  const project = useStore((s) => s.project);
+  const sel = useStore((s) => s.selection);
+  const [rec, setRec] = useState<{ stop: () => void; left: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<HumMatch[] | undefined>(undefined);
+  const clip: Clip | undefined = project.clips.find((c) => sel.includes(c.id) && c.mediaId);
+  const media = project.media.find((m) => m.id === clip?.mediaId);
+
+  const search = async (path: string, bytes: number) => {
+    if (!creds) return;
+    if (budget('acrcloud', 1).blocked) return toast('ACRCloud ki is mahine ki limit poori. Settings › Credits & limits mein badhao.');
+    setBusy(true);
+    setFound(undefined);
+    try {
+      const ts = Math.floor(Date.now() / 1000);
+      const signature = await acrSignature(creds.secret, acrStringToSign(creds.key, ts));
+      const r = await webUpload(`https://${creds.host}/v1/identify`, [
+        ['access_key', creds.key], ['sample_bytes', String(bytes)], ['timestamp', String(ts)],
+        ['signature', signature], ['data_type', 'audio'], ['signature_version', '1'],
+      ], 'sample', path);
+      if (r.status >= 400) throw new Error(`ACRCloud ${r.status}`);
+      addUsage('acrcloud', 1);
+      setFound(parseAcr(JSON.parse(r.body)));
+    } catch (e) {
+      toast(String((e as Error).message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const record = async () => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      return toast('Mic nahi mila (Windows Settings › Privacy › Microphone mein TFS Pro ko allow karo)');
+    }
+    const mr = new MediaRecorder(stream);
+    const parts: Blob[] = [];
+    mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    let left = 12;
+    const timer = window.setInterval(() => {
+      left -= 1;
+      if (left <= 0) mr.stop();
+      else setRec((r) => (r ? { ...r, left } : r));
+    }, 1000);
+    mr.onstop = async () => {
+      window.clearInterval(timer);
+      stream.getTracks().forEach((t) => t.stop());
+      setRec(null);
+      const blob = new Blob(parts, { type: mr.mimeType || 'audio/webm' });
+      try {
+        const path = await saveRecording(blob, genFileName('humming', 'tune'));
+        await search(path, blob.size);
+      } catch (e) {
+        toast(String((e as Error).message ?? e));
+      }
+    };
+    mr.start();
+    setRec({ stop: () => mr.state !== 'inactive' && mr.stop(), left });
+  };
+
+  const fromClip = async () => {
+    if (!clip || !media?.path) return;
+    const T = getState().playhead;
+    const on = T >= clip.start && T < clipEnd(clip);
+    const from = on ? clip.in + (T - clip.start) * clip.speed : clip.in;
+    try {
+      const snip = await audioSnippet(media.path, from, Math.min(12, Math.max(4, clip.out - from)));
+      const size = (await (await fetch(await fileUrl(snip))).blob()).size;
+      await search(snip, size);
+    } catch (e) {
+      toast(String((e as Error).message ?? e));
+    }
+  };
+
+  if (!creds) {
+    return (
+      <div className="gen-form">
+        <p className="hint">ACRCloud console mein "Humming" type ka project banao, phir uska host, access key aur access secret yahan daalo: <code>host | access key | access secret</code></p>
+        <KeyField id="acrcloud" compact />
+        {raw && <p className="hint warn-text">Teeno cheezein chahiye, host *.acrcloud.com hona chahiye.</p>}
+      </div>
+    );
+  }
+  if (!isDesktop) return <p className="hint">Gungunao desktop app mein chalta hai.</p>;
+  return (
+    <div className="gen-form">
+      <p className="hint">10-12 sec dhun gungunao ya gaao (bol zaroori nahi). Shor kam ho to achha.</p>
+      {rec ? (
+        <button className="btn primary" onClick={rec.stop}>■ Ruko ({rec.left}s)</button>
+      ) : (
+        <button className="btn primary" disabled={busy} onClick={() => void record()}>{busy ? 'Dhundh raha hai…' : '● Gungunao (mic)'}</button>
+      )}
+      <button className="btn small" disabled={busy || !!rec || !media?.path} onClick={() => void fromClip()}>
+        {media ? `Selected clip "${media.name}" se dhundo` : 'Ya timeline pe clip select karo'}
+      </button>
+      {found?.length === 0 && <p className="hint">Kuch nahi mila. Thoda lamba aur saaf gungunao, ya chorus try karo.</p>}
+      {found?.map((m) => (
+        <div key={`${m.title}|${m.artist}`} className="song-found">
+          <div style={{ fontWeight: 700 }}>{m.title} <span className="dim">· {m.score}% match</span></div>
+          <div>{m.artist}{m.album ? ` · ${m.album}` : ''}{m.released ? ` · ${m.released.slice(0, 4)}` : ''}</div>
+          {m.links.map((l) => (
+            <button key={l.url} className="link" title={`${l.url} (click = copy)`} onClick={() => void navigator.clipboard?.writeText(l.url)}>{l.name} link copy</button>
+          ))}
+        </div>
+      ))}
+      <p className="hint dim">Recording Downloads/TFS Pro/Recordings mein save hoti hai aur sirf ACRCloud ko jaati hai. Gaana mil jaaye to bhi copyright label ka hai.</p>
     </div>
   );
 }

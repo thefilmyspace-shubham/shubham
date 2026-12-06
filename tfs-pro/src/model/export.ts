@@ -1,6 +1,6 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project } from './types';
+import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project, TextFx } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, exportDuration } from './timeline';
@@ -10,7 +10,7 @@ import { simplify } from './tracking';
 import { curvePieces, normalized } from './speedcurve';
 import { activeEffects, effectGraph } from './effects';
 import { estimateMeasure, layoutWords, POP_SCALE, TextMeasure, wordStarts } from './karaoke';
-import { fxTiming, layoutUnits, unitExprs, unitState } from './textfx';
+import { FxTiming, fxTiming, fxTurns, layoutUnits, unitExprs, unitState } from './textfx';
 
 export type Codec = 'h264' | 'h264_nvenc' | 'hevc' | 'hevc_nvenc' | 'prores4444xq' | 'ffv1';
 
@@ -248,39 +248,85 @@ function fxDraws(c: Clip, lines: string, px: number, cx: string, cy: string, S: 
         ...border,
         `enable='${enable}'`,
       ].join(':')}`;
-    if (e.scale === '1') {
-      out.push(draw(px, `between(t,${f(S)},${f(E)})`));
-      return;
-    }
-    // Growing / shrinking pieces: a fixed font size per step (one frame, at most 15 steps per
-    // animation), because an animated drawtext font size crashes some FFmpeg builds.
-    const len = E - S;
-    const cuts = new Set<number>([0, len]);
-    const phase = (at: number, d: number) => {
-      const n = Math.max(1, Math.min(15, Math.round(d * fps)));
-      for (let k = 0; k <= n; k++) cuts.add(Math.min(len, Math.max(0, at + (d * k) / n)));
-    };
-    if (fx.in) phase(tm.inAt[i], tm.dIn);
-    if (fx.out) phase(tm.outAt[i], tm.dOut);
-    const times = [...cuts].sort((x, y) => x - y);
-    const steps: { a: number; b: number; size: number }[] = [];
-    for (let k = 0; k + 1 < times.length; k++) {
-      const [a, z] = [times[k], times[k + 1]];
-      if (z - a < 1e-6) continue;
-      // The size at the end of the step, so the last step lands on the final size.
-      const st = unitState(fx, tm, i, z - 1e-6);
-      const size = Math.round(px * st.scale);
-      const last = steps[steps.length - 1];
-      if (last && last.size === size && Math.abs(last.b - a) < 1e-6) last.b = z;
-      else steps.push({ a, b: z, size });
-    }
-    steps.forEach((st, k) => {
-      if (st.size < 1) return;
-      const end = k === steps.length - 1 ? `lte(t,${f(S + st.b)})` : `lt(t,${f(S + st.b)})`;
-      out.push(draw(st.size, `gte(t,${f(S + st.a)})*${end}`));
-    });
+    const steps = fxSteps(fx, tm, i, px, E - S, fps);
+    if (!steps) out.push(draw(px, `between(t,${f(S)},${f(E)})`));
+    else steps.forEach((st) => out.push(draw(st.size, st.enable(S))));
   });
   return out;
+}
+
+/**
+ * A growing / shrinking piece: a fixed font size per step (one frame, at most 15 steps per animation),
+ * because an animated drawtext font size crashes some FFmpeg builds. Null when the size never changes.
+ */
+function fxSteps(fx: TextFx, tm: FxTiming, i: number, px: number, len: number, fps: number): { size: number; enable: (S: number) => string }[] | null {
+  if (!(fx.in && fx.in.scale !== 1) && !(fx.out && fx.out.scale !== 1)) return null;
+  const cuts = new Set<number>([0, len]);
+  const phase = (at: number, d: number) => {
+    const n = Math.max(1, Math.min(15, Math.round(d * fps)));
+    for (let k = 0; k <= n; k++) cuts.add(Math.min(len, Math.max(0, at + (d * k) / n)));
+  };
+  if (fx.in) phase(tm.inAt[i], tm.dIn);
+  if (fx.out) phase(tm.outAt[i], tm.dOut);
+  const times = [...cuts].sort((x, y) => x - y);
+  const steps: { a: number; b: number; size: number }[] = [];
+  for (let k = 0; k + 1 < times.length; k++) {
+    const [a, z] = [times[k], times[k + 1]];
+    if (z - a < 1e-6) continue;
+    // The size at the end of the step, so the last step lands on the final size.
+    const size = Math.round(px * unitState(fx, tm, i, z - 1e-6).scale);
+    const last = steps[steps.length - 1];
+    if (last && last.size === size && Math.abs(last.b - a) < 1e-6) last.b = z;
+    else steps.push({ a, b: z, size });
+  }
+  return steps
+    .map((st, k) => ({
+      size: st.size,
+      enable: (S: number) => `gte(t,${f(S + st.a)})*${k === steps.length - 1 ? `lte(t,${f(S + st.b)})` : `lt(t,${f(S + st.b)})`}`,
+    }))
+    .filter((st) => st.size >= 1);
+}
+
+/**
+ * Letter animation with turning pieces (on the text's own transparent square, local time): every
+ * piece is drawn on a small layer of its own, turned around its middle, and laid over the square.
+ * Returns the graph lines; the result is the stream `${tag}_${pieces}`.
+ */
+function fxTurnGraph(c: Clip, lines: string, px: number, font: string, measure: TextMeasure, textFiles: string[], fps: number, tag: string, from: string): { graph: string[]; out: string } {
+  const t = c.text!;
+  const fx = t.fx!;
+  const len = clipDuration(c);
+  const boxes = layoutUnits(lines.split('\n'), fx.unit, t.font, t.bold, px, measure);
+  const tm = fxTiming(fx, boxes.length, len);
+  const border = t.stroke ? [`borderw=${Math.max(1, Math.round(px * STROKE))}`, `bordercolor=${t.stroke}`] : [];
+  const big = Math.max(1, fx.in?.scale ?? 1, fx.out?.scale ?? 1);
+  // The turning point: the middle of a capital letter, this far above the baseline.
+  const MID = 0.35;
+  const graph: string[] = [];
+  let cur = from;
+  boxes.forEach((b, i) => {
+    const idx = textFiles.push(b.text) - 1;
+    const e = unitExprs(fx, tm, i, 't');
+    const pw = even(Math.ceil(2 * Math.hypot(b.w, px * 1.3) * big + 8));
+    const draw = (size: number, enable: string) =>
+      `drawtext=${[
+        `textfile=t${idx}.txt`, 'expansion=none', font, 'y_align=baseline', `fontsize=${size}`,
+        `fontcolor=${t.color}`, `alpha='${e.opacity}'`, 'x=(w-text_w)/2', `y=h/2+${f(MID * size)}`, ...border, `enable='${enable}'`,
+      ].join(':')}`;
+    const steps = fxSteps(fx, tm, i, px, len, fps);
+    const draws = steps ? steps.map((st) => draw(st.size, st.enable(0))) : [draw(px, `between(t,0,${f(len)})`)];
+    graph.push(
+      `color=c=black@0:s=${pw}x${pw}:r=${fps}:d=${f(len)},format=yuva444p,${draws.length ? draws.join(',') : 'null'},` +
+        `rotate=a='(${e.rot})*PI/180':c=black@0:ow=${pw}:oh=${pw}[${tag}p${i}]`,
+    );
+    const next = `${tag}_${i + 1}`;
+    graph.push(
+      `[${cur}][${tag}p${i}]overlay=x='W/2+${f(b.x + b.w / 2)}+${px}*(${e.dx})-w/2':` +
+        `y='H/2+${f(b.baseline)}+${px}*(${e.dy})-${f(MID * px)}*(${e.scale})-h/2':eval=frame:format=yuv444[${next}]`,
+    );
+    cur = next;
+  });
+  return { graph, out: cur };
 }
 
 /** A piecewise-linear path (stream time T → value × scale) as one flat FFmpeg expression of t. */
@@ -368,7 +414,9 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         const idx = textFiles.push(wrapText(c.text.text, px, W)) - 1;
         const sample = [...new Set(c.text.text.replace(/\s/g, ''))].sort().join('');
         const font = `fontfile=f${fontIndex({ families: fontFamilies(c.text.text, c.text.font), bold: c.text.bold, sample })}.font`;
-        if (anim('scale') || anim('rotation') || tr.rotation) {
+        // Letters that turn are drawn on layers of their own, which needs the text's own square too.
+        const turns = !!c.text.fx && fxTurns(c.text.fx);
+        if (anim('scale') || anim('rotation') || tr.rotation || turns) {
           // Zooming or turning text: draw it once on its own transparent square, then scale / rotate that layer.
           const sq = even(Math.hypot(W, H));
           const opts = [
@@ -385,20 +433,27 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
             opts[i] = `fontcolor=${c.text.color}@0`;
             if (c.text.stroke) opts.splice(opts.length - 2, 2);
           }
-          const draws = tfx
+          const draws = tfx && turns
+            ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : [])]
+            : tfx
             ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...fxDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col, a) => `fontcolor=${col}:alpha='${a}'`, measure, textFiles, s.fps)]
             : kara
             ? [...(c.text.background ? [`drawtext=${opts.join(':')}`] : []), ...karaokeDraws(c, textFiles[idx], px, 'w/2', 'h/2', 0, clipDuration(c), font, (col) => `fontcolor=${col}`, measure, textFiles)]
             : [`drawtext=${opts.join(':')}`];
+          let from = '';
+          if (turns) {
+            graph.push(`${[`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws].join(',')}[tq${n}_0]`);
+            const turned = fxTurnGraph(c, textFiles[idx], px, font, measure, textFiles, s.fps, `tq${n}`, `tq${n}_0`);
+            graph.push(...turned.graph);
+            from = `[${turned.out}]`;
+          }
           const chain = [
-            `color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`,
-            'format=yuva444p',
-            ...draws,
+            ...(turns ? ['format=yuva444p'] : [`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws]),
             perspectiveFor(c, sq, smax, s.fps),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
           ];
-          graph.push(`${chain.join(',')}[c${out}]`);
+          graph.push(`${from}${chain.join(',')}[c${out}]`);
           const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
           const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
           graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
