@@ -200,7 +200,7 @@ function TeamSettings() {
         </div>
       </div>
       <p className="hint">
-        Har computer pe wahi folder chuno (Google Drive for desktop ka shared folder sabse aasan). Projects <b>projects</b> mein, preview proxies <b>proxies</b> mein jaate hain:
+        Har computer pe wahi folder chuno (Google Drive for desktop ka shared folder sabse aasan). Projects us ke &quot;projects&quot; folder mein, preview proxies &quot;proxies&quot; mein jaati hain:
         ek editor ki banayi proxy baaki sab ke kaam aati hai (same footage, kisi bhi folder mein ho). Footage khud har computer pe honi chahiye; nahi mili to Relink.
       </p>
       <p className="hint">

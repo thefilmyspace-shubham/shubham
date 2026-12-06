@@ -313,8 +313,7 @@ function HiggsGen() {
         <button className="btn primary" disabled={!prompt.trim() || !model.trim()} onClick={() => void run()}>Generate ($)</button>
       )}
       <p className="hint dim">
-        Aspect project ka ({aspect}) jaata hai. Har model ki settings alag hain: docs.higgsfield.ai pe model ka page dekho aur extra settings mein daalo.
-        Ye bina asli key ke test nahi hua: pehli baar chhote prompt se try karo.
+        {`Aspect project ka (${aspect}) jaata hai. Har model ki settings alag hain: docs.higgsfield.ai pe model ka page dekho aur extra settings mein daalo. Ye bina asli key ke test nahi hua: pehli baar chhote prompt se try karo.`}
       </p>
     </div>
   );

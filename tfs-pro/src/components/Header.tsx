@@ -54,7 +54,7 @@ export function Header() {
         <span className="inline"><IconKeyboard /> Shortcuts</span>
       </button>
       <button className="btn small" title="Team folder ke projects, kaun kya khole hai, review / approval" onClick={() => setState({ teamOpen: true, playing: false })}>
-        Team{reviewStatus !== 'draft' ? ` · ${STATUS_LABEL[reviewStatus]}` : ''}
+        Team{reviewStatus !== 'draft' && <> · <span>{STATUS_LABEL[reviewStatus]}</span></>}
       </button>
       <button className="btn small" title="Bhasha, services on/off, API keys, credit limits" onClick={() => setState({ keysOpen: true, playing: false })}>Settings</button>
       <LangSwitch />

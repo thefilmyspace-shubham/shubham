@@ -3,6 +3,7 @@ import { commit, setState, toast, useStore } from '../store';
 import { isDesktop } from '../lib/platform';
 import { clearLock, isTeamFile, listTeam, lockOf, openTeamProject, shareToTeam, teamDir, teamRole, type TeamEntry } from '../lib/team';
 import { editorName } from '../lib/sendPrefs';
+import { tr } from '../i18n';
 import { allowedMoves, moveReview, reviewOf, STATUS_LABEL } from '../model/review';
 import type { ReviewStatus } from '../model/types';
 
@@ -39,7 +40,7 @@ export function TeamDialog() {
     let mode: 'edit' | 'copy' = 'edit';
     if (lock.kind === 'other') {
       const sure = window.confirm(
-        `${lock.by} ne ye project ${ago(lock.since)} se khola hua hai.\n\nOK = phir bhi edit karo (dono ke badlaav ek doosre ko overwrite karenge)\nCancel = sirf ek copy kholo (team file nahi badlegi)`,
+        tr(`${lock.by} ne ye project ${Math.max(1, Math.round((Date.now() - lock.since) / 60e3))} min pehle khola hai.\n\nOK = phir bhi edit karo (dono ke badlaav ek doosre ko overwrite karenge)\nCancel = sirf ek copy kholo (team file nahi badlegi)`),
       );
       mode = sure ? 'edit' : 'copy';
     }
@@ -103,8 +104,7 @@ export function TeamDialog() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <b>{e.name}</b>
                       <div className="hint" style={{ margin: 0 }}>
-                        {ago(e.modified)} badla ·{' '}
-                        {lock.kind === 'free' ? 'koi nahi khole' : lock.kind === 'mine' ? 'aapne khola' : lock.kind === 'other' ? `${lock.by} edit kar rahe hain` : `${lock.by} ne khola tha (purana lock)`}
+                        <span>Badla:</span> <span>{ago(e.modified)}</span> · <span>{lock.kind === 'free' ? 'koi nahi khole' : lock.kind === 'mine' ? 'aapne khola' : lock.kind === 'other' ? `${lock.by} edit kar rahe hain` : `${lock.by} ne khola tha (purana lock)`}</span>
                       </div>
                     </div>
                     <span className={`pill status-${e.status}`}>{STATUS_LABEL[e.status as ReviewStatus] ?? e.status}</span>
