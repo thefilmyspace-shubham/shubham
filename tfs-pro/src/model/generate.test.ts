@@ -47,3 +47,34 @@ describe('generate', () => {
     expect(freepikTask({ data: { task_id: 't1', status: 'COMPLETED', generated: ['https://cdn.freepik.com/a.png'] } }).urls).toEqual(['https://cdn.freepik.com/a.png']);
   });
 });
+
+describe('Higgsfield', () => {
+  it('builds the auth header and request', async () => {
+    const { higgsAuth, higgsRequest, higgsModel } = await import('./generate');
+    expect(higgsAuth('abc:xyz')).toBe('Key abc:xyz');
+    expect(higgsAuth(' abc | xyz ')).toBe('Key abc:xyz');
+    expect(higgsAuth('abc xyz')).toBe('Key abc:xyz');
+    expect(() => higgsAuth('onlyone')).toThrow();
+    expect(higgsRequest('bytedance/seedream/v4/text-to-image', 'chai', '9:16')).toEqual({
+      url: 'https://platform.higgsfield.ai/bytedance/seedream/v4/text-to-image',
+      body: { prompt: 'chai', aspect_ratio: '9:16' },
+    });
+    expect(higgsModel('https://platform.higgsfield.ai/a/b/')).toBe('a/b');
+    expect(() => higgsModel('../requests')).toThrow();
+    expect(() => higgsModel('a/../b')).toThrow();
+    expect(() => higgsModel('a?x=1')).toThrow();
+  });
+
+  it('reads answers of different shapes', async () => {
+    const { higgsAnswer } = await import('./generate');
+    const q = higgsAnswer({ status: 'queued', request_id: 'r1', status_url: 'https://platform.higgsfield.ai/requests/r1/status' });
+    expect(q).toMatchObject({ id: 'r1', status: 'queued', urls: [] });
+    expect(q.statusUrl).toBe('https://platform.higgsfield.ai/requests/r1/status');
+    // A status link to another host is not followed.
+    expect(higgsAnswer({ request_id: 'r2', status_url: 'https://evil.example/x' }).statusUrl).toBe('https://platform.higgsfield.ai/requests/r2/status');
+    expect(higgsAnswer({ status: 'in_progress' }).status).toBe('running');
+    expect(higgsAnswer({ status: 'Completed', images: [{ url: 'https://cdn.x/a.png' }, { url: 'https://cdn.x/b.png' }] }).urls).toEqual(['https://cdn.x/a.png', 'https://cdn.x/b.png']);
+    expect(higgsAnswer({ status: 'completed', video: { url: 'https://cdn.x/v.mp4', thumbnail: 'https://cdn.x/t.jpg' } }).urls).toEqual(['https://cdn.x/v.mp4']);
+    expect(higgsAnswer({ status: 'nsfw' })).toMatchObject({ status: 'failed', error: 'NSFW: Higgsfield ne mana kar diya' });
+  });
+});

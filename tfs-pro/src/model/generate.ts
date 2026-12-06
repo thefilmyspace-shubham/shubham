@@ -141,3 +141,62 @@ export function freepikTask(json: unknown): { id?: string; status: string; urls:
   const urls = (d.generated ?? []).map((g) => (typeof g === 'string' ? g : (g as { url?: string })?.url)).filter((u): u is string => !!u);
   return { id: d.task_id, status: (d.status ?? '').toUpperCase(), urls };
 }
+
+// Higgsfield API (platform.higgsfield.ai): POST a request to a model id, then poll its status until
+// the files are ready. Answers differ between models, so file links are collected wherever they are.
+export const HIGGS_BASE = 'https://platform.higgsfield.ai';
+
+/** Example model ids (the user can type any id from Higgsfield's model list). */
+export const HIGGS_MODELS: { id: string; kind: 'image' | 'video'; label: string }[] = [
+  { id: 'bytedance/seedream/v4/text-to-image', kind: 'image', label: 'Seedream 4 (image)' },
+  { id: 'higgsfield-ai/soul/standard', kind: 'image', label: 'Higgsfield Soul (image)' },
+  { id: 'bytedance/seedance/v1/pro/text-to-video', kind: 'video', label: 'Seedance Pro (video)' },
+];
+
+/** "id:secret", "id secret" or "id | secret" → the Authorization header value. */
+export function higgsAuth(key: string): string {
+  const parts = key.split(/\s*[:|]\s*|\s+/).filter(Boolean);
+  if (parts.length !== 2) throw new Error('Higgsfield key: "API key id : API key secret" dono chahiye');
+  return `Key ${parts[0]}:${parts[1]}`;
+}
+
+/** A clean model id (no host, no slashes at the ends, nothing that could leave the model path). */
+export function higgsModel(id: string): string {
+  const m = id.trim().replace(/^https?:\/\/[^/]+\//, '').replace(/^\/+|\/+$/g, '');
+  if (!/^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/i.test(m) || m.split('/').includes('..')) throw new Error(`Model id theek nahi: ${id}`);
+  return m;
+}
+
+export function higgsRequest(model: string, prompt: string, aspect: Aspect, extra: Record<string, unknown> = {}) {
+  return { url: `${HIGGS_BASE}/${higgsModel(model)}`, body: { prompt, aspect_ratio: aspect, ...extra } };
+}
+
+export type HiggsStatus = 'queued' | 'running' | 'done' | 'failed';
+
+/** Links to files anywhere in an answer (images[].url, video.url, videos[], output…). */
+function urlsIn(v: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 4 || v == null) return out;
+  if (typeof v === 'string') {
+    if (/^https:\/\//.test(v) && !/\/requests\//.test(v)) out.push(v);
+  } else if (Array.isArray(v)) v.forEach((x) => urlsIn(x, out, depth + 1));
+  else if (typeof v === 'object')
+    for (const [k, x] of Object.entries(v as Record<string, unknown>))
+      if (!/status_url|cancel_url|webhook|thumbnail|preview/i.test(k)) urlsIn(x, out, depth + 1);
+  return out;
+}
+
+/** A Higgsfield request answer: id, where to poll, state, finished files. */
+export function higgsAnswer(json: unknown): { id?: string; statusUrl?: string; status: HiggsStatus; urls: string[]; error?: string } {
+  const j = (json ?? {}) as Record<string, unknown>;
+  const raw = String(j.status ?? '').toLowerCase().replace(/[\s-]/g, '_');
+  const status: HiggsStatus =
+    /complet|succe|done|finish/.test(raw) ? 'done'
+      : /fail|error|nsfw|cancel|reject/.test(raw) ? 'failed'
+        : /progress|process|running|generat/.test(raw) ? 'running'
+          : 'queued';
+  const id = typeof j.request_id === 'string' ? j.request_id : typeof j.id === 'string' ? j.id : undefined;
+  const statusUrl = typeof j.status_url === 'string' && j.status_url.startsWith(HIGGS_BASE + '/') ? j.status_url : id ? `${HIGGS_BASE}/requests/${encodeURIComponent(id)}/status` : undefined;
+  const files = urlsIn({ images: j.images, image: j.image, video: j.video, videos: j.videos, output: j.output, outputs: j.outputs, result: j.result });
+  const error = status === 'failed' ? String(j.error ?? j.detail ?? j.message ?? (raw === 'nsfw' ? 'NSFW: Higgsfield ne mana kar diya' : raw)) : undefined;
+  return { id, statusUrl, status, urls: [...new Set(files)], error };
+}

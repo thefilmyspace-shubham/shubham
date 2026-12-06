@@ -15,6 +15,7 @@ const ALLOWED: &[&str] = &[
     "elevenlabs.io",
     "audd.io",
     "acrcloud.com",
+    "higgsfield.ai",
     "localhost",
     "127.0.0.1",
 ];
@@ -46,15 +47,33 @@ pub struct WebReply {
     body: String,
 }
 
+/// A finished file a service linked to (generated images and videos often sit on a CDN with its own
+/// host): plain https on a public name, fetched with no key and no body, so nothing secret goes there.
+pub fn public_file_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host_port.contains('@') {
+        return false;
+    }
+    let host = host_port.split(':').next().unwrap_or("").to_ascii_lowercase();
+    let ip_like = host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') || host.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let local = host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") || !host.contains('.');
+    !ip_like && !local
+}
+
 fn request(method: &str, url: &str, headers: &[(String, String)]) -> Result<ureq::Request, String> {
     if !host_allowed(url) {
         return Err(format!("Ye address allowed nahi hai: {url}"));
     }
+    Ok(request_any(method, url, headers))
+}
+
+fn request_any(method: &str, url: &str, headers: &[(String, String)]) -> ureq::Request {
     let mut req = ureq::request(method, url).timeout(std::time::Duration::from_secs(300));
     for (k, v) in headers {
         req = req.set(k, v);
     }
-    Ok(req)
+    req
 }
 
 fn send(req: ureq::Request, body: Option<&str>) -> Result<ureq::Response, String> {
@@ -126,7 +145,9 @@ pub async fn web_save(
         if reuse && path.is_file() && std::fs::metadata(&path).map(|m| m.len() > 0).unwrap_or(false) {
             return Ok(path.to_string_lossy().into_owned());
         }
-        let resp = send(request(&method, &url, &headers)?, body.as_deref())?;
+        let plain = method == "GET" && headers.is_empty() && body.is_none() && public_file_url(&url);
+        let req = if plain { request_any(&method, &url, &[]) } else { request(&method, &url, &headers)? };
+        let resp = send(req, body.as_deref())?;
         if resp.status() >= 400 {
             let code = resp.status();
             let text = resp.into_string().unwrap_or_default();
@@ -216,6 +237,15 @@ mod tests {
         assert!(host_allowed("https://videos.pexels.com/video-files/1/a.mp4"));
         assert!(host_allowed("https://cdn.pixabay.com/video/x.mp4"));
         assert!(host_allowed("https://api.elevenlabs.io/v1/voices"));
+        assert!(host_allowed("https://platform.higgsfield.ai/requests/abc/status"));
+        assert!(public_file_url("https://d1234.cloudfront.net/out/a.mp4"));
+        assert!(!public_file_url("http://d1234.cloudfront.net/a.mp4"));
+        assert!(!public_file_url("https://127.0.0.1/a.png"));
+        assert!(!public_file_url("https://192.168.1.5:8080/a.png"));
+        assert!(!public_file_url("https://[::1]/a.png"));
+        assert!(!public_file_url("https://localhost/a.png"));
+        assert!(!public_file_url("https://nas/a.png"));
+        assert!(!public_file_url("https://user:pw@cdn.example.com/a.png"));
         assert!(host_allowed("https://identify-ap-southeast-1.acrcloud.com/v1/identify"));
         assert!(host_allowed("http://127.0.0.1:8188/prompt"));
         assert!(host_allowed("http://localhost:8188/view?filename=a.png"));

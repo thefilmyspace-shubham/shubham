@@ -4,7 +4,7 @@
 import { MediaItem } from '../model/types';
 import { importFiles, importPaths, isDesktop } from './platform';
 
-export type KeyId = 'pexels' | 'pixabay' | 'freepik' | 'elevenlabs' | 'audd' | 'acrcloud' | 'comfyui';
+export type KeyId = 'pexels' | 'pixabay' | 'freepik' | 'elevenlabs' | 'audd' | 'acrcloud' | 'higgsfield' | 'comfyui';
 
 export const KEYS: { id: KeyId; name: string; what: string; url: string; placeholder: string }[] = [
   { id: 'pexels', name: 'Pexels', what: 'Free stock video / photo (B-roll)', url: 'https://www.pexels.com/api/', placeholder: 'API key' },
@@ -13,6 +13,7 @@ export const KEYS: { id: KeyId; name: string; what: string; url: string; placeho
   { id: 'elevenlabs', name: 'ElevenLabs', what: 'Voice-over, SFX, music (credits)', url: 'https://elevenlabs.io/app/settings/api-keys', placeholder: 'xi-api-key' },
   { id: 'audd', name: 'AudD', what: 'Song Finder (gaana pehchano)', url: 'https://dashboard.audd.io/', placeholder: 'api_token' },
   { id: 'acrcloud', name: 'ACRCloud', what: 'Gungunake gaana dhundo (Humming project)', url: 'https://console.acrcloud.com/', placeholder: 'host | access key | access secret' },
+  { id: 'higgsfield', name: 'Higgsfield API', what: 'AI image / video (Higgsfield ke API dollars, plan ke credits nahi)', url: 'https://cloud.higgsfield.ai/', placeholder: 'api key id : api key secret' },
   { id: 'comfyui', name: 'ComfyUI (local)', what: 'Apne PC pe AI image / video (free)', url: 'https://github.com/comfyanonymous/ComfyUI', placeholder: 'http://127.0.0.1:8188' },
 ];
 
