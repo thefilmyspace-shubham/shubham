@@ -16,6 +16,8 @@ const ALLOWED: &[&str] = &[
     "audd.io",
     "acrcloud.com",
     "higgsfield.ai",
+    // The TFS server (team login, projects, review) on the VPS.
+    "thefilmyspace.tech",
     "localhost",
     "127.0.0.1",
 ];
@@ -238,6 +240,7 @@ mod tests {
         assert!(host_allowed("https://cdn.pixabay.com/video/x.mp4"));
         assert!(host_allowed("https://api.elevenlabs.io/v1/voices"));
         assert!(host_allowed("https://platform.higgsfield.ai/requests/abc/status"));
+        assert!(host_allowed("https://api.thefilmyspace.tech/rest/v1/rpc/tfspro_list"));
         assert!(public_file_url("https://d1234.cloudfront.net/out/a.mp4"));
         assert!(!public_file_url("http://d1234.cloudfront.net/a.mp4"));
         assert!(!public_file_url("https://127.0.0.1/a.png"));

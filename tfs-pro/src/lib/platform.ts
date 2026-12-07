@@ -373,14 +373,14 @@ export async function relinkUrls(p: Project): Promise<Project> {
   return { ...p, media: p.media.map((m) => ({ ...m, url: m.path ? convertFileSrc(m.path) : '' })) };
 }
 
-const serialize = (p: Project) => JSON.stringify({ ...p, media: p.media.map((m) => ({ ...m, url: '' })) });
+export const projectJson = (p: Project) => JSON.stringify({ ...p, media: p.media.map((m) => ({ ...m, url: '' })) });
 
 export async function autosave(p: Project): Promise<void> {
   if (isDesktop) {
     const { invoke } = await core();
-    await invoke('autosave', { id: p.id, json: serialize(p) });
+    await invoke('autosave', { id: p.id, json: projectJson(p) });
   } else {
-    localStorage.setItem('tfs.autosave', serialize(p));
+    localStorage.setItem('tfs.autosave', projectJson(p));
   }
 }
 
@@ -420,7 +420,7 @@ export async function writeLibrary(lib: Library): Promise<void> {
 
 /** Save a project into the library (and keep a rolling backup copy on desktop). */
 export async function writeProject(p: Project): Promise<void> {
-  const json = serialize(p);
+  const json = projectJson(p);
   if (isDesktop) {
     const { invoke } = await core();
     await invoke('project_write', { id: p.id, json });
@@ -510,7 +510,7 @@ export function pickLogo(): Promise<string | null> {
 
 /** Save As / Save to a .tfsproj file. Returns the path, or null when cancelled or in the browser. */
 export async function saveProjectFile(p: Project, path: string | null): Promise<string | null> {
-  const json = serialize(p);
+  const json = projectJson(p);
   if (!isDesktop) {
     const blob = new Blob([json], { type: 'application/json' });
     const a = document.createElement('a');

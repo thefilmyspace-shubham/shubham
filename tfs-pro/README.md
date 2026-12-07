@@ -50,6 +50,7 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Performance | Settings › Performance: Preview quality **Full / Half / Quarter** (preview pe bhi buttons), **Auto proxy** on/off. Export pe asar nahi. |
 | AI person cutout | Clip › Mask › **AI se person kaato**: MediaPipe selfie model (app ke andar, internet nahi) har frame mein insaan dhundhta hai, baaki hata deta hai. Video: project fps (30 tak) pe har frame; photo: ek. **Invert** = person hatao. **Person alag layer pe**: background neeche, person sabse upar wali track pe, beech mein text = "text person ke peeche". **2.5D zoom (photo)**: background dheere, person tez zoom. Preview aur export same mask frames (app cache mein). **Koi bhi cheez kaato (click karo)**: product / bottle / car pe preview mein click → MediaPipe interactive model us cheez ko kaatta hai aur video mein us frame se aage-peeche follow karta hai (tez chale ya chhup jaaye to chhoot sakta hai: us frame se dobara click). Baal / haath ke kinare soft. |
 | Team folder | Settings › **Team**: ek shared folder chuno (Google Drive for desktop / OneDrive / NAS, sabke computer pe same), apna naam aur role (Editor / Admin). Header › **Team**: "Is project ko Team mein daalo" (`projects/` mein .tfsproj, phir har autosave wahan bhi), team ke saare projects, **kaun kya edit kar raha hai** (lock, har minute refresh, 5 min purana = band computer, "Lock hatao"). Koi aur khole ho to poochta hai: phir bhi edit ya sirf copy. **Review**: Editor "Review ke liye bhejo", Admin **Approve** ya **Changes maango** (note zaroori); approve ke baad edit = approval hat jaata hai; export pre-check warning jab tak approve na ho. **Shared proxies**: `proxies/` mein footage ke content se naam (size + pehla / aakhri MB), ek editor ki proxy sabke kaam aati hai. Sach: ye login nahi, folder jiske paas hai wo sab badal sakta hai; footage har computer pe chahiye (nahi to Relink). |
+| TFS server (login + review) | VPS ke Supabase (`api.thefilmyspace.tech`) se: Settings › Team › **tfs-app wala email** → email mein 6 digit code → login. Sirf tfs-app ke **active team members** (client / bot nahi). Team › "Is project ko server pe daalo": project server pe, har autosave wahan bhi (version ke saath: kisi aur ne naya save kiya to overwrite nahi, warning). Kaun kya khole hai (lock har minute). **Review server pe**: Editor bhejta hai, **Approve / Changes sirf tfs-app ke admin** (server check karta hai, computer ki setting se nahi). Approve ke baad badla = wapas draft. Server ka setup: `server/tfspro.sql` (sirf naye `tfspro_*` tables / functions, tfs-app ka kuch nahi badalta), neeche "Server setup". Shared folder ab sirf proxies ke liye. |
 | Font Finder | Text › **Photo se font pehchano**: screenshot daalo (ya Ctrl+V), text pe box, jo likha hai wo type karo → is computer ke fonts mein se shape milake sabse milte-julte pehle (% match), "Ye lagao". AI / internet nahi; naya font download nahi karta. |
 | Free voice + humming | Voice › **Free voice (Windows ki awaaz)**: Windows ki built-in awaaz se scratch VO, key nahi, WAV Audio track pe (robotic; Hindi ke liye Windows mein Hindi voice add karo). Audio › **Gungunao**: mic pe 10-12 sec dhun gungunao (ya selected clip), ACRCloud (apni key, "Humming" project) gaana batata hai, % match ke saath. |
 | Edit | Blade tool (C), Split (Ctrl+B / Ctrl+K), Delete (ripple Magnet ke saath), Q/W (playhead ke left/right ka hissa hatao), trim (clip ke edges kheencho), move, track badalna, copy/paste, Separate audio, markers (M), Undo/Redo (200 steps). |
@@ -65,13 +66,23 @@ The Filmy Space ka apna video editor. Version 0.1 = **Option A (Classic Pro) Edi
 | Telegram after export | Settings › Integrations › Telegram: **Export hote hi bhejo**, **Send as document** (Telegram compress nahi karta), caption template `{client} {project} {version} {editor} {date}` (v1, v2… apne aap). |
 
 Abhi nahi, aur kyun:
-- **Asli login / permissions** (password, server pe check): TFS ka server chahiye. Team folder ka Admin bharose wala role hai.
-- **Live co-editing** (do log ek saath ek project): server + merge chahiye. Abhi lock batata hai kisne khola hai.
+- **Live co-editing** (do log ek saath ek project, Google Docs jaisa): agla step (server ab hai, merge banana baaki). Abhi lock + version check overwrite rokte hain.
 - **Android app**: ye Windows / Mac desktop app hai (FFmpeg, Whisper, file system); phone ke liye alag app banana padega.
 - **Canva**: Canva Connect app (OAuth, Canva ka review) chahiye.
 - **Asli 3D camera** (camera move ke saath parallax): depth / 3D model chahiye; abhi photo ka 2.5D zoom hai.
 - **Reference se look / text / effects copy**: abhi sirf rhythm (cuts) copy hota hai.
 - **Achhi free Hindi offline voice**: jo Hindi models mile (Piper wagairah) unka license client ke kaam ke liye pakka nahi; abhi Windows ki voice (scratch) aur ElevenLabs (final).
+
+## Server setup (ek baar, VPS pe)
+
+TFS Pro aapke VPS ke Supabase (tfs-app wala) se chalta hai. Hostinger › VPS › Browser terminal mein:
+
+```
+curl -fsSL https://raw.githubusercontent.com/thefilmyspace-shubham/shubham/<commit>/tfs-pro/server/tfspro.sql -o /root/tfspro.sql
+docker exec -i supabase-db psql -U postgres -v ON_ERROR_STOP=1 < /root/tfspro.sql
+```
+
+Sirf naye `tfspro_projects`, `tfspro_review_notes` aur `tfspro_*` functions banti hain; dobara chalana safe hai. App mein Settings › Team › Server settings mein **anon key** (public wali, kabhi service_role nahi) ek baar daalo.
 
 ## Tests
 
@@ -112,8 +123,11 @@ src-tauri/src/localvoice.rs  Windows ki awaaz (System.Speech, PowerShell)
 src/model/review.ts     Team review (draft → review → approved / changes), lock, team file naam
 src/lib/team.ts         Team folder: list, lock heartbeat, team file autosave
 src-tauri/src/team.rs   team projects list, lock files, footage content key, shared proxies
+src/lib/server.ts       TFS server: email code login, projects save / open / lock, review (Supabase REST)
+src/model/teamServer.ts server answers: session, errors (Hinglish), lock check
+server/tfspro.sql       server ke tables, rules aur functions (Supabase pe chalao)
 ```
 
 ## Agla kaam
 
-Phase 1-4 ke local wale kaam, AI person + object cutout, Font Finder, free voice, humming search, Team folder aur Higgsfield ho gaye (upar table). Baaki server / alag app wale hain (upar "Abhi nahi"): asli logins aur co-editing ke liye ek chhota TFS server.
+Phase 1-4 ke local wale kaam, AI person + object cutout, Font Finder, free voice, humming search, Team folder aur Higgsfield ho gaye (upar table). TFS server Step 1 (login, review, server projects) bhi. Agla: live co-editing (Step 2).

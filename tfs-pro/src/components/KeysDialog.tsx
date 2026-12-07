@@ -1,6 +1,7 @@
 import { setPerf } from '../lib/perf';
 import { editorName, loadSend, saveSend, setEditorName } from '../lib/sendPrefs';
 import { setTeamDir, setTeamRole, teamDir, teamRole } from '../lib/team';
+import { ServerLogin, useServer } from './ServerLogin';
 import { isDesktop, pickDirectory } from '../lib/platform';
 import { useEffect, useState } from 'react';
 import { setState, useStore } from '../store';
@@ -80,7 +81,7 @@ function KeyBox({ id, compact, saved }: { id: KeyId; compact?: boolean; saved: s
 type Section = 'general' | 'team' | 'performance' | 'integrations' | 'credits' | 'later';
 const SECTIONS: [Section, string, string][] = [
   ['general', 'General', 'Bhasha aur app ki basic settings.'],
-  ['team', 'Team', 'Ek shared folder (Google Drive for desktop, OneDrive, NAS) se team ke projects, lock, review aur proxies.'],
+  ['team', 'Team', 'TFS server (tfs-app wala login) se team ke projects, lock aur review. Shared folder se preview proxies.'],
   ['performance', 'Performance', 'Laptop pe preview halka chalane ke liye. Export pe koi asar nahi.'],
   ['integrations', 'Integrations', 'Har service ka on/off. API keys sirf is computer pe save hoti hain.'],
   ['credits', 'Credits & limits', 'Har paid service ki mahine ki limit aur ab tak ka kharcha.'],
@@ -168,8 +169,11 @@ export function KeysDialog() {
 function TeamSettings() {
   const [dir, setDir] = useState(teamDir());
   const [role, setRole] = useState(teamRole());
+  const { session: signedIn } = useServer();
   return (
     <>
+      <ServerLogin />
+      <h3 className="settings-sub">{signedIn ? 'Shared folder (sirf preview proxies ke liye)' : 'Ya bina server: shared folder'}</h3>
       <div className="field-row">
         <span>Team folder</span>
         <span className="val" style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }} title={dir}>{dir || 'Nahi chuna'}</span>
@@ -192,19 +196,21 @@ function TeamSettings() {
         <span>Aapka naam (lock aur review notes mein dikhega)</span>
         <input defaultValue={editorName()} placeholder="Muskan" onChange={(e) => setEditorName(e.target.value)} />
       </label>
-      <div className="field-row">
+      {!signedIn && <div className="field-row">
         <span>Role</span>
         <div className="seg" role="group" aria-label="Team role">
           <button aria-pressed={role === 'editor'} onClick={() => { setTeamRole('editor'); setRole('editor'); }}>Editor</button>
           <button aria-pressed={role === 'admin'} onClick={() => { setTeamRole('admin'); setRole('admin'); }}>Admin</button>
         </div>
-      </div>
+      </div>}
       <p className="hint">
         Har computer pe wahi folder chuno (Google Drive for desktop ka shared folder sabse aasan). Projects us ke &quot;projects&quot; folder mein, preview proxies &quot;proxies&quot; mein jaati hain:
         ek editor ki banayi proxy baaki sab ke kaam aati hai (same footage, kisi bhi folder mein ho). Footage khud har computer pe honi chahiye; nahi mili to Relink.
       </p>
       <p className="hint">
-        Sach: ye login nahi hai. Folder jiske paas hai wo sab badal sakta hai, Admin bas ek setting hai jo is computer pe review ke buttons kholti hai.
+        {signedIn
+          ? 'Server se login hai: projects, lock aur review server pe hain, aur Admin wahi hai jo tfs-app mein admin hai. Folder ab sirf proxies share karta hai.'
+          : 'Sach: folder wala tareeka login nahi hai. Folder jiske paas hai wo sab badal sakta hai, Admin bas ek setting hai jo is computer pe review ke buttons kholti hai.'}
       </p>
     </>
   );

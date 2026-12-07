@@ -15,6 +15,7 @@ import { addMediaItems, dropOnTimeline, endImport, importProgress, run } from '.
 import { importFiles, onDesktopFileDrop, setDropProgress } from './lib/platform';
 import { initLibrary, persistProject } from './home';
 import { autosaveTeam, followTeamProject } from './lib/team';
+import { autosaveServer, followServerProject } from './lib/server';
 import { Home } from './components/Home';
 import { ColorPage } from './components/color/ColorPage';
 import { listenProxyProgress, processMedia } from './lib/media';
@@ -91,6 +92,8 @@ function useAutosave() {
   const screen = useStore((s) => s.screen);
   const filePath = useStore((s) => s.filePath);
   useEffect(() => followTeamProject(filePath, screen), [filePath, screen]);
+  const projectId = useStore((s) => s.project.id);
+  useEffect(() => followServerProject(projectId, screen), [projectId, screen]);
   useEffect(() => {
     void initLibrary();
   }, []);
@@ -99,6 +102,7 @@ function useAutosave() {
     const t = setTimeout(() => {
       persistProject(project)
         .then(() => autosaveTeam(project))
+        .then(() => autosaveServer(project))
         .then(() => {
           if (getState().project === project) setState({ dirty: false, lastSaved: Date.now() });
         })

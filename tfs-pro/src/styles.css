@@ -717,3 +717,5 @@ body.picking .preview .layer { cursor: crosshair; }
 .pill.status-approved { background: rgba(60, 200, 120, 0.18); color: #6fe3a1; }
 .pill.status-changes { background: rgba(255, 90, 90, 0.18); color: #ff8a8a; }
 .pill.status-review { background: rgba(255, 200, 60, 0.18); color: #ffd36a; }
+.server-login { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+.settings-sub { font-size: 14px; margin: 8px 0 4px; }
