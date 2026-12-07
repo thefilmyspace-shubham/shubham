@@ -890,5 +890,15 @@ export const EN: Record<string, string> = {
   "ye status nahi ho sakta": "that status isn't possible",
   "project server pe nahi hai": "the project isn't on the server",
   "project data galat hai": "the project data is invalid",
-  "project bahut bada hai (20 MB se zyada)": "the project is too big (over 20 MB)"
+  "project bahut bada hai (20 MB se zyada)": "the project is too big (over 20 MB)",
+  "Project server pe jayega; phir team ke log ise ek saath edit kar sakte hain, badlaav live aate-jaate hain": "The project goes to the server; then the team can edit it together and changes come and go live",
+  "Server se sync ho gaya": "Synced with the server",
+  "Server pe daal diya. Ab team ke log ise ek saath edit kar sakte hain.": "Put on the server. Now the team can edit it together.",
+  "Abhi sync karo": "Sync now",
+  "Abhi isme: {0}": "In it now: {0}",
+  "bhi isme hai": "also here",
+  "Ye log abhi isi project mein hain. Unke badlaav yahan live aate hain.": "These people are in this project right now. Their changes show up here live.",
+  "Server se sync nahi hua: {0}. Badlaav is computer pe safe hain, internet aate hi chale jayenge.": "Couldn't sync with the server: {0}. Your changes are safe on this computer and will go up once the internet is back.",
+  "Server ka latest version laga diya": "Loaded the latest version from the server",
+  "Server se latest nahi mila: {0}": "Couldn't get the latest from the server: {0}"
 };

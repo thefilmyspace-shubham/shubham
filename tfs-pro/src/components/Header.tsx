@@ -6,6 +6,24 @@ import { useKeyHint } from './ShortcutsDialog';
 import { isDesktop } from '../lib/platform';
 import { LangSwitch } from './LangSwitch';
 import { STATUS_LABEL } from '../model/review';
+import { useEffect, useState } from 'react';
+import { coEditors } from '../lib/server';
+
+/** Who else is editing this project right now (server projects). */
+function LivePeople() {
+  const [people, setPeople] = useState(coEditors);
+  useEffect(() => {
+    const on = () => setPeople(coEditors());
+    window.addEventListener('tfs-live', on);
+    return () => window.removeEventListener('tfs-live', on);
+  }, []);
+  if (!people.length) return null;
+  return (
+    <span className="pill ok" title="Ye log abhi isi project mein hain. Unke badlaav yahan live aate hain.">
+      <span>{people.join(', ')}</span> <span>bhi isme hai</span>
+    </span>
+  );
+}
 
 const LAYOUTS = [['auto', 'Auto'], ['vertical', 'Vertical'], ['classic', 'Classic']] as const;
 
@@ -53,6 +71,7 @@ export function Header() {
       <button className="btn small" title={hint('Keyboard shortcuts dekho / badlo', 'shortcuts')} onClick={() => setState({ shortcutsOpen: true, playing: false })}>
         <span className="inline"><IconKeyboard /> Shortcuts</span>
       </button>
+      <LivePeople />
       <button className="btn small" title="Team folder ke projects, kaun kya khole hai, review / approval" onClick={() => setState({ teamOpen: true, playing: false })}>
         Team{reviewStatus !== 'draft' && <> · <span>{STATUS_LABEL[reviewStatus]}</span></>}
       </button>

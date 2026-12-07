@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { commit, setState, toast, useStore } from '../store';
 import { isDesktop } from '../lib/platform';
-import { clearLock, deviceId, isTeamFile, listTeam, lockOf, openTeamProject, shareToTeam, teamDir, teamRole, type TeamEntry } from '../lib/team';
+import { clearLock, isTeamFile, listTeam, lockOf, openTeamProject, shareToTeam, teamDir, teamRole, type TeamEntry } from '../lib/team';
 import { editorName } from '../lib/sendPrefs';
 import { tr } from '../i18n';
 import { allowedMoves, moveReview, reviewOf, STATUS_LABEL, type Role } from '../model/review';
 import { listProjects, me, moveReviewOnServer, onServer, openFromServer, saveToServer, serverVersion } from '../lib/server';
-import { heldByOther, type ServerProject } from '../model/teamServer';
+import type { ServerProject } from '../model/teamServer';
 import { useServer } from './ServerLogin';
 import type { ReviewStatus } from '../model/types';
 
@@ -61,15 +61,8 @@ function ServerTeam({ close }: { close: () => void }) {
   const linked = serverVersion(projectId) !== undefined;
 
   const openEntry = async (e: ServerProject) => {
-    const other = heldByOther(e, deviceId());
-    let mode: 'edit' | 'copy' = 'edit';
-    if (other) {
-      mode = window.confirm(
-        tr(`${other} ne ye project ${Math.max(1, Math.round((Date.now() - Date.parse(e.lock_at!)) / 60e3))} min pehle khola hai.\n\nOK = phir bhi edit karo (dono ke badlaav ek doosre ko overwrite karenge)\nCancel = sirf ek copy kholo (team file nahi badlegi)`),
-      ) ? 'edit' : 'copy';
-    }
     try {
-      await openFromServer(e, mode, !!other);
+      await openFromServer(e);
       close();
     } catch (x) {
       toast(`Nahi khula: ${String((x as Error).message ?? x)}`);
@@ -82,12 +75,12 @@ function ServerTeam({ close }: { close: () => void }) {
         <button
           className="btn small primary"
           disabled={busy || !editing}
-          title="Project server pe save hoga; phir har autosave wahan bhi jayega"
+          title="Project server pe jayega; phir team ke log ise ek saath edit kar sakte hain, badlaav live aate-jaate hain"
           onClick={async () => {
             setBusy(true);
             try {
               const r = await saveToServer();
-              if (r.ok) toast(`Server pe save: v${r.version}`);
+              if (r.ok) toast(linked ? 'Server se sync ho gaya' : 'Server pe daal diya. Ab team ke log ise ek saath edit kar sakte hain.');
               else if (r.reason === 'locked') toast(`${r.by} ne ye project khola hua hai`);
               else toast(`${r.by} ne server pe naya version save kiya. Team › Kholo se naya version lo.`);
               refresh();
@@ -97,7 +90,7 @@ function ServerTeam({ close }: { close: () => void }) {
             setBusy(false);
           }}
         >
-          {linked ? 'Server pe abhi save karo' : 'Is project ko server pe daalo'}
+          {linked ? 'Abhi sync karo' : 'Is project ko server pe daalo'}
         </button>
         <button className="btn small" onClick={refresh}>Refresh</button>
       </div>
@@ -106,14 +99,14 @@ function ServerTeam({ close }: { close: () => void }) {
         {list === null && !err && <p className="hint">Dhoondh rahe hain…</p>}
         {list?.length === 0 && <p className="hint">Server pe abhi koi TFS Pro project nahi.</p>}
         {list?.map((e) => {
-          const other = heldByOther(e, deviceId());
+          const people = (e.people ?? []).filter(Boolean);
           const here = editing && e.id === projectId;
           return (
             <div key={e.id} className={`team-row${here ? ' here' : ''}`}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b>{e.name}</b>
                 <div className="hint" style={{ margin: 0 }}>
-                  <span>Badla:</span> <span>{ago(Date.parse(e.updated_at))}</span> · <span>{e.updated_by ?? ''}</span> · <span>{other ? `${other} edit kar rahe hain` : 'koi nahi khole'}</span>
+                  <span>Badla:</span> <span>{ago(Date.parse(e.updated_at))}</span> · <span>{e.updated_by ?? ''}</span> · <span>{people.length ? `Abhi isme: ${people.join(', ')}` : 'koi nahi khole'}</span>
                 </div>
               </div>
               <span className={`pill status-${e.status}`}>{STATUS_LABEL[e.status]}</span>

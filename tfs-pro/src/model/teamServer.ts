@@ -49,6 +49,8 @@ export interface ServerProject {
   lock_mine: boolean | null;
   lock_device: string | null;
   lock_at: string | null;
+  /** Who has it open right now (live co-editing). */
+  people?: string[] | null;
 }
 
 /** Someone else has it open right now (their lock is less than 5 minutes old). */
