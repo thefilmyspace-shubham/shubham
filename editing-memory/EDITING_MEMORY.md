@@ -43,6 +43,11 @@ Everything below comes from Shubham's own messages in the TFS promo / brand-reel
     - "Daydream" (Günter Kallmann Choir) as the music, to be added via Instagram's library, not ripped
     - motion graphics around the footage are welcome
 
+- **Atlas Warren Buffett documentary (2026-12-09):** Shubham asked for a "premium Magnates Media jaisa" edit at whatever length works best, with the VO from Magnific and the voice gender left to Claude. He explicitly allowed Magnific spend for this one.
+  - Built: 16:9 4K60, 3:54. VO by Magnific TTS (ElevenLabs v4, male "Nikhil Bhardwaj", numbers written in Hindi words). Score by Magnific music; 24 AI archival plates; real Buffett/Graham photos from Wikimedia Commons, cut out with Magnific.
+  - Credits spent: about 9,000, of which the music alone was 4,800. Music generation is the expensive item, so ask before generating music next time.
+  - **Awaiting feedback.**
+
 **Open signals (investigate, don't just store the word)**
 - Brand reel v1: "video is not engaging, edit wesa nhi hai". The underlying causes found were reused clips, small text layouts, timing off the music, and flat 2D graphics with no depth.
 - Brand reel v2: "not getting the feel". Causes found: text arriving late versus the VO, layouts too small, no texture/depth, no 3D assets. These were fixed in v3, which is **awaiting feedback**.
@@ -109,6 +114,7 @@ No client-specific editing feedback recorded yet. Add per client: pace, energy, 
 | 2026-10 | Hyper Visuals reel (IG DZxV_EEqKAj) | Brand reel, paper/cut-out explainer | Text must lead the VO; big layouts; depth via texture, shadow and 3D | — |
 | 2026-10-17 | Brand Buddies Studio (IG DejZPQ1zkxE) | Presenter + kinetic type + motion graphics | Keep the shot long, change the layer; text behind subject; one outfit with many locations | [breakdown](references/2026-10-17_brandbuddies_DejZPQ1zkxE.md) |
 | 2026-10-17 | Asma × Changan Pakistan (IG Deje_IEhM8c) | Creator-led brand story / collab, 130 s | Brand story as a personal story; chapters marked by music drops; one reusable graphic system + callbacks; B&W memes and receipts; open-loop ending | [breakdown](references/2026-10-17_asma_changan_Deje_IEhM8c.md) |
+| 2026-12-09 | Atlas: Warren Buffett doc (own MagnatesMedia-style build, 16:9, 3:54) | Long-form documentary edit | One-colour gold/ink grade over all plates and real photos; chapter tags; text behind subject; text-through-footage; archival labels + stamps; animated charts/counters on every number; VO-word-locked timing | [project](../atlas-buffett/README.md) |
 
 ---
 

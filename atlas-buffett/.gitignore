@@ -1,0 +1,10 @@
+assets/g_*.png
+assets/cut_*.png
+assets/paper2k.jpg
+parts/
+stills/
+exports/*.mp4
+mix_raw.wav
+render.log
+__pycache__/
+mix.wav
