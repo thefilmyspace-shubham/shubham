@@ -3,7 +3,7 @@ assets/cut_*.png
 assets/paper2k.jpg
 parts/
 stills/
-exports/*.mp4
+exports/
 mix_raw.wav
 render.log
 __pycache__/
