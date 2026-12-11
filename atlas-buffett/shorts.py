@@ -185,6 +185,7 @@ def plan(i):
     return dict(hd=hd, TH=TH, b0=b0, b1=b1, body0=body0, tail=tail, total=total)
 
 def render(i, still=None):
+    _pc.clear()                                   # caption cache is per part
     pl = plan(i); TH, b0, b1, body0, total = pl['TH'], pl['b0'], pl['b1'], pl['body0'], pl['total']
     ff = FF[i]
     hook_chunks = chunk([[w['text'], w['s'], w['e']] for w in HOOKS[i]['words']])
