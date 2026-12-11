@@ -8,3 +8,5 @@ mix_raw.wav
 render.log
 __pycache__/
 mix.wav
+audio/hook*.npy
+render_s*.log
