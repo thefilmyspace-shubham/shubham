@@ -339,9 +339,9 @@ def audio(i):
     pl = plan(i); TH, b0, b1, body0, total = pl['TH'], pl['b0'], pl['b1'], pl['body0'], pl['total']
     N = int(total * SR) + SR // 10; bus = np.zeros((N, 2), np.float32)
     hv = np.load(f'audio/hook{i + 1}.npy'); hv = np.stack([hv, hv], -1)
-    place(bus, hv, 0.06)
+    place(bus, hv, 0.06, -2.0)
     # hook bed: score from the payoff moment, ducked under the hook VO
-    mu = load('music/score.mp3', FF[i], TH + R); place(bus, ramp(mu, 0.25, 0.3), 0.0, -17)
+    mu = load('music/score.mp3', FF[i], TH + R); place(bus, ramp(mu, 0.25, 0.3), 0.0, -19)
     place(bus, load('sfx/impact_a.mp3'), 0.0, -9)
     # rewind: the story audio reversed and squeezed into R seconds + whoosh
     seg = load('mix_raw.wav', b0, (FF[i] + TH) - b0)[::-1]
@@ -370,6 +370,13 @@ if __name__ == '__main__':
         sys.exit()
     if args and args[0] == '--plan':
         for i in range(8): p = plan(i); print(i + 1, round(p['total'], 2), 'hook', round(p['TH'], 2))
+        sys.exit()
+    if args and args[0] == '--remux':
+        for a in args[1:]:
+            i = int(a) - 1; audio(i); f = f'{OUTD}/Atlas_Buffett_Short_Part{i + 1}.mp4'
+            subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', f, '-i', f'{OUTD}/part{i + 1}.wav', '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+                            '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', f + '.tmp.mp4'], check=True)
+            os.replace(f + '.tmp.mp4', f); print('REMUXED', i + 1)
         sys.exit()
     for a in args:
         i = int(a) - 1; audio(i); render(i); print('DONE', i + 1, flush=True)
