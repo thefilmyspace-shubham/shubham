@@ -1,4 +1,5 @@
 // Core data model for a TFS Pro project. All times are in seconds.
+import type { Photo3D } from './photo3d';
 
 export type MediaKind = 'video' | 'audio' | 'image';
 
@@ -153,6 +154,8 @@ export interface Clip {
   mask?: Mask;
   /** AI person cutout (CapCut Auto cutout): a mask picture per frame, found by the segmentation model. */
   cutout?: Cutout;
+  /** 3D Photo: this clip is a camera move rendered from a photo (kept to make it again or go back). */
+  photo3d?: Photo3D;
   /** Motion tracking result (Track tab): the box's path through the clip, for Follow and Stabilize. */
   tracking?: Tracking;
   /** Video effects (Effects tab), drawn in a fixed order after the colour grade. */

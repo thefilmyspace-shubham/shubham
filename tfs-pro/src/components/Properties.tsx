@@ -18,13 +18,14 @@ import { editKit } from '../home';
 import { ClientKit } from '../model/library';
 import { toast } from '../store';
 import { MaskPanel } from './MaskPanel';
+import { Photo3DPanel } from './Photo3DPanel';
 import { TrackPanel } from './TrackPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
 import { APP_FONTS } from '../model/fonts';
 import { FontFinder } from './FontFinder';
 
-type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | 'effects';
+type PTab = 'basic' | 'text' | 'anim' | 'speed' | 'audio' | 'transition' | 'mask' | 'color' | 'track' | 'effects' | '3d';
 
 /** Round to the step so the number box never shows 33.300000000000004. */
 function roundTo(v: number, step: number) {
@@ -177,7 +178,7 @@ export function Properties() {
       ? [['text', 'Text'], ['anim', 'Animation'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['color', 'Color'], ['effects', 'Effects'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['track', 'Track']]
+        : [['basic', 'Basic'], ['color', 'Color'], ['effects', 'Effects'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ...(media?.kind === 'image' || clip.photo3d ? [['3d', '3D'] as [PTab, string]] : []), ['track', 'Track']]
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
@@ -421,6 +422,7 @@ export function Properties() {
           </>
         )}
         {active === 'mask' && <MaskPanel clip={clip} W={W} H={H} />}
+        {active === '3d' && <Photo3DPanel clip={clip} />}
         {active === 'track' && <TrackPanel clip={clip} />}
         {advanced && (
           <div className="field">

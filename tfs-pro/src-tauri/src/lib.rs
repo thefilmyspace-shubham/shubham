@@ -8,6 +8,7 @@ mod web;
 mod cutout;
 mod localvoice;
 mod team;
+mod photo3d;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -65,6 +66,12 @@ pub fn run() {
             ffmpeg::font_families,
             cutout::cutout_start,
             cutout::cutout_frame,
+            photo3d::depth_model,
+            photo3d::depth_model_bytes,
+            photo3d::photo3d_start,
+            photo3d::photo3d_frame,
+            photo3d::photo3d_finish,
+            photo3d::photo3d_cancel,
             localvoice::local_voices,
             localvoice::local_tts,
             team::team_list,

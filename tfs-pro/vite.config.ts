@@ -25,9 +25,11 @@ function mediapipe(): Plugin {
   };
 }
 
+// ONNX Runtime (3D Photo depth model) finds its WebAssembly next to itself; pre-bundling would break that path.
 // Tauri expects a fixed port and no screen clearing so Rust errors stay visible.
 export default defineConfig({
   plugins: [react(), mediapipe()],
+  optimizeDeps: { exclude: ['onnxruntime-web'] },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],

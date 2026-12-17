@@ -4,3 +4,5 @@ src-tauri/target
 src-tauri/gen
 *.log
 src-tauri/bin/*.exe
+public/models/depth-*.onnx
+public/_*
