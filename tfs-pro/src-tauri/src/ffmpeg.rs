@@ -177,13 +177,32 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64, team: Option<Stri
     let ff = locate(&app, "ffmpeg").ok_or("FFmpeg nahi mila")?;
     let key = cache_key(&path)?;
     let dir = cache_dir(&app, "proxies")?;
+    let team = team.filter(|t| !t.is_empty());
+    // Already made on this computer: answer at once, without ffprobe, so a big project opens fast.
+    let sdr = dir.join(format!("{key}-sdr.mp4"));
+    let plain = dir.join(format!("{key}.mp4"));
+    let checked = dir.join(format!("{key}.ok"));
+    let quick = if sdr.is_file() { Some((sdr.clone(), true)) } else if plain.is_file() && checked.is_file() { Some((plain.clone(), false)) } else { None };
+    if let Some((out, hdr)) = quick {
+        if let Some(sh) = team.as_ref().and_then(|t| crate::team::team_proxy(t, Path::new(&path), hdr).ok()) {
+            crate::team::share_proxy(&out, &sh);
+        }
+        return Ok(out.to_string_lossy().to_string());
+    }
     // HDR footage gets a colour-corrected proxy (older proxies of it looked dull, so the name changed).
     let hdr = probe_media(app.clone(), path.clone()).map(|p| p.hdr).unwrap_or_default();
     let tone = tone_map(&hdr);
-    let out = dir.join(if tone.is_some() { format!("{key}-sdr.mp4") } else { format!("{key}.mp4") });
+    let out = if tone.is_some() { sdr } else { plain };
+    // Not HDR: remember that, so next time the plain proxy is used without asking ffprobe.
+    let mark = || {
+        if tone.is_none() {
+            let _ = std::fs::write(&checked, b"");
+        }
+    };
     // Team folder: a teammate may already have made this proxy (same footage, any path).
-    let shared = team.filter(|t| !t.is_empty()).and_then(|t| crate::team::team_proxy(&t, Path::new(&path), tone.is_some()).ok());
+    let shared = team.and_then(|t| crate::team::team_proxy(&t, Path::new(&path), tone.is_some()).ok());
     if out.is_file() {
+        mark();
         if let Some(sh) = &shared {
             crate::team::share_proxy(&out, sh);
         }
@@ -234,6 +253,7 @@ pub fn make_proxy(app: AppHandle, path: String, duration: f64, team: Option<Stri
     } else {
         let _ = std::fs::remove_file(&tmp);
     }
+    mark();
     if let Some(sh) = &shared {
         crate::team::share_proxy(&out, sh);
     }
