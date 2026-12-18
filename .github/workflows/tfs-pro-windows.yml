@@ -1,5 +1,8 @@
 # Builds the TFS Pro Windows installer (one setup .exe) with FFmpeg bundled.
 # Download it from the run's "Artifacts" section on GitHub.
+# Auto update: with the repository secret TAURI_SIGNING_PRIVATE_KEY set, builds of the default branch and
+# the TFS Pro working branch are signed and published to the "tfs-pro-latest" release, where the
+# installed app finds them (version 0.2.<run number>, so every build is newer than the one before).
 name: TFS Pro Windows build
 
 on:
@@ -30,6 +33,11 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'ccr-1e134887-dh3q9h') }}
     defaults:
       run:
         working-directory: tfs-pro
@@ -87,7 +95,57 @@ jobs:
           cd src-tauri
           cargo test captions -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Version and update signing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $conf.version = "0.2.${{ github.run_number }}"
+          if ($env:HAS_KEY -eq 'true') {
+            $conf.bundle | Add-Member -NotePropertyName createUpdaterArtifacts -NotePropertyValue $true -Force
+          } else {
+            Write-Host "No TAURI_SIGNING_PRIVATE_KEY secret: building without auto-update files."
+          }
+          $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+          Write-Host "Version $($conf.version)"
       - run: npx tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - name: Publish the update (tfs-pro-latest release)
+        if: env.HAS_KEY == 'true' && env.PUBLISH == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "tfs-pro-latest"
+          $version = "0.2.${{ github.run_number }}"
+          $repo = "${{ github.repository }}"
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          $sig = Get-Content "$($exe.FullName).sig" -Raw
+          $name = "TFS-Pro_${version}_x64-setup.exe"
+          Copy-Item $exe.FullName $name
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $repo --target "${{ github.sha }}" --title "TFS Pro (latest)" --notes "The TFS Pro app updates itself from here. Installer: TFS-Pro_<version>_x64-setup.exe."
+          }
+          # A slower, older run must not replace a newer build.
+          $old = gh release view $tag --repo $repo --json assets --jq '.assets[].name'
+          $newer = $old | Where-Object { $_ -match '^TFS-Pro_0\.2\.(\d+)_x64-setup\.exe$' -and [int]$Matches[1] -gt ${{ github.run_number }} }
+          if ($newer) { Write-Host "A newer build is already published: $newer"; exit 0 }
+          $latest = [ordered]@{
+            version = $version
+            notes = "$env:COMMIT_MSG".Split("`n")[0]
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = $sig.Trim(); url = "https://github.com/$repo/releases/download/$tag/$name" } }
+          }
+          $latest | ConvertTo-Json -Depth 5 | Set-Content latest.json -Encoding utf8
+          gh release upload $tag $name --repo $repo --clobber
+          gh release upload $tag latest.json --repo $repo --clobber
+          foreach ($a in $old) { if ($a -like 'TFS-Pro_*-setup.exe' -and $a -ne $name) { gh release delete-asset $tag $a --repo $repo --yes } }
+          Write-Host "Published $version"
       - uses: actions/upload-artifact@v4
         with:
           name: TFS-Pro-Windows

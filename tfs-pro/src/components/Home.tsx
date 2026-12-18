@@ -1,4 +1,5 @@
 import { LangSwitch } from './LangSwitch';
+import { UpdatePill } from './UpdatePill';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setState, useStore } from '../store';
 import { Aspect } from '../model/types';
@@ -91,6 +92,7 @@ export function Home() {
           <h1>{title}</h1>
           {client && <button className="btn small" onClick={() => setKitFor(client.id)}>Client Kit</button>}
           <div className="spacer" />
+          <UpdatePill />
           <input type="text" className="home-search" placeholder="Project ya client dhundo…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search projects" />
           <button className="btn small" onClick={() => void open()} title="Kahin bhi rakhi .tfsproj file kholo">Project file kholo</button>
           <button className="btn small" onClick={() => setState({ teamOpen: true })} title="Team folder ke projects: kaun kya khole hai, review status">Team</button>

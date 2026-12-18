@@ -8,6 +8,7 @@ import { LangSwitch } from './LangSwitch';
 import { STATUS_LABEL } from '../model/review';
 import { useEffect, useState } from 'react';
 import { coEditors } from '../lib/server';
+import { UpdatePill } from './UpdatePill';
 
 /** Who else is editing this project right now (server projects). */
 function LivePeople() {
@@ -57,6 +58,7 @@ export function Header() {
         }}
       />
       <span className={`pill ${dirty ? 'warn' : 'ok'}`}>{dirty ? 'Saving…' : 'Saved'}</span>
+      <UpdatePill />
       {!isDesktop && <span className="pill info" title="Browser preview: export aur file paths desktop app mein chalenge">Browser preview</span>}
       <div className="inline">
         <button className="btn small" onClick={newBlankProject} title="Isi client / folder mein naya project">New</button>

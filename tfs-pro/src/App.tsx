@@ -19,6 +19,7 @@ import { followServerProject } from './lib/server';
 import { Home } from './components/Home';
 import { ColorPage } from './components/color/ColorPage';
 import { listenProxyProgress, processMedia } from './lib/media';
+import { startUpdateChecks } from './lib/updater';
 
 /** CapCut-style: portrait projects put the preview in a tall right column. */
 function useGrid() {
@@ -95,6 +96,7 @@ function useAutosave() {
   useEffect(() => followServerProject(projectId, screen), [projectId, screen]);
   useEffect(() => {
     void initLibrary();
+    startUpdateChecks();
   }, []);
   useEffect(() => {
     if (!dirty || screen !== 'edit') return;

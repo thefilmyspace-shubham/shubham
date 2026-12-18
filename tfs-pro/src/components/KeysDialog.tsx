@@ -8,6 +8,8 @@ import { setState, useStore } from '../store';
 import { getKey, KeyId, KEYS, setKey } from '../lib/web';
 import { limitOf, METERED, resetUsage, serviceOn, setLimit, setServiceOn, usedOf } from '../lib/usage';
 import { LangSwitch } from './LangSwitch';
+import { appVersion, checkForUpdate } from '../lib/updater';
+import { UpdatePill } from './UpdatePill';
 
 /** The current value of a key, updated when it is changed anywhere in the app. */
 export function useKey(id: KeyId): string {
@@ -88,6 +90,29 @@ const SECTIONS: [Section, string, string][] = [
   ['later', 'Abhi nahi', 'Ye hisse abhi nahi bane, aur kyun.'],
 ];
 
+/** Version and a manual "check for update" (the app also checks by itself). */
+function AppUpdate() {
+  const [v, setV] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void appVersion().then(setV);
+  }, []);
+  if (!isDesktop) return null;
+  return (
+    <div className="field-row">
+      <span>Version {v ?? '…'}</span>
+      <span className="inline">
+        <UpdatePill />
+        <button className="btn small" disabled={busy} onClick={async () => {
+          setBusy(true);
+          await checkForUpdate(false);
+          setBusy(false);
+        }}>{busy ? 'Dekh raha hoon…' : 'Update check karo'}</button>
+      </span>
+    </div>
+  );
+}
+
 /** Settings: language, integrations (on/off + keys), credits & limits. Saved on this computer. */
 export function KeysDialog() {
   const close = () => setState({ keysOpen: false });
@@ -109,6 +134,7 @@ export function KeysDialog() {
           {sec === 'general' && (
             <>
               <div className="field-row"><span>App ki bhasha</span><LangSwitch /></div>
+              <AppUpdate />
               <label className="field">
                 <span>Aapka naam (Telegram caption mein {'{editor}'})</span>
                 <input defaultValue={editorName()} placeholder="Muskan" onChange={(e) => setEditorName(e.target.value)} />
