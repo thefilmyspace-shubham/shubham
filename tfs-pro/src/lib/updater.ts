@@ -12,6 +12,9 @@ export type UpdateState =
   | { kind: 'installing'; version: string };
 
 let state: UpdateState = { kind: 'none' };
+/** Result of the last check, shown next to the version: 'latest', 'checking', or the error text. */
+export type CheckState = { kind: 'idle' | 'checking' | 'latest' } | { kind: 'failed'; error: string };
+let checkState: CheckState = { kind: 'idle' };
 let pending: import('@tauri-apps/plugin-updater').Update | null = null;
 const emit = (s: UpdateState) => {
   state = s;
@@ -28,17 +31,24 @@ export async function appVersion(): Promise<string | null> {
 /** Ask for a newer build. `quiet` = say nothing when there is none or the check fails (automatic checks). */
 export async function checkForUpdate(quiet = true): Promise<boolean> {
   if (!isDesktop || state.kind === 'downloading' || state.kind === 'installing') return false;
+  checkState = { kind: 'checking' };
+  emit(state);
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     const u = await check({ timeout: 20000 });
     if (!u) {
+      checkState = { kind: 'latest' };
+      emit(state);
       if (!quiet) toast('App up to date hai');
       return false;
     }
+    checkState = { kind: 'idle' };
     pending = u;
     emit({ kind: 'ready', version: u.version, notes: u.body });
     return true;
   } catch (e) {
+    checkState = { kind: 'failed', error: String((e as Error)?.message ?? e) };
+    emit(state);
     if (!quiet) toast(`Update check nahi hua: ${(e as Error).message ?? e}`);
     return false;
   }
@@ -86,6 +96,16 @@ export function useUpdate(): UpdateState {
   const [s, set] = useState(state);
   useEffect(() => {
     const on = () => set(state);
+    window.addEventListener('tfs-update', on);
+    return () => window.removeEventListener('tfs-update', on);
+  }, []);
+  return s;
+}
+
+export function useCheckState(): CheckState {
+  const [s, set] = useState(checkState);
+  useEffect(() => {
+    const on = () => set(checkState);
     window.addEventListener('tfs-update', on);
     return () => window.removeEventListener('tfs-update', on);
   }, []);

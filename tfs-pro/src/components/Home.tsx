@@ -1,5 +1,5 @@
 import { LangSwitch } from './LangSwitch';
-import { UpdatePill } from './UpdatePill';
+import { UpdatePill, VersionLine } from './UpdatePill';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setState, useStore } from '../store';
 import { Aspect } from '../model/types';
@@ -81,9 +81,13 @@ export function Home() {
           <SideItem label="Recently deleted" count={trashCount} active={view.kind === 'trash'} onClick={() => setView({ kind: 'trash' })} />
         </nav>
         <LangSwitch />
-        <button className="btn small ghost-btn" onClick={() => setState({ shortcutsOpen: true })}>
-          <span className="inline"><IconKeyboard /> Shortcuts</span>
-        </button>
+        <div className="home-side-btns">
+          <button className="btn small" onClick={() => setState({ keysOpen: true })} title="Bhasha, version / update, services, API keys, team folder">Settings</button>
+          <button className="btn small" onClick={() => setState({ shortcutsOpen: true })}>
+            <span className="inline"><IconKeyboard /> Shortcuts</span>
+          </button>
+        </div>
+        <VersionLine />
       </aside>
 
       <main className="home-main">
