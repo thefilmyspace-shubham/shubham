@@ -190,6 +190,17 @@ function pickBrowser(folder: boolean, progress?: ImportProgress): Promise<MediaI
 }
 
 /** Desktop: files and folders (expanded) are probed in parallel with ffprobe. Thumbnails and proxies come later. */
+/** Desktop: the media files inside these folders (sub-folders too). */
+export async function listMedia(paths: string[]): Promise<string[]> {
+  if (!isDesktop) return [];
+  const { invoke } = await core();
+  try {
+    return await invoke<string[]>('list_media', { paths });
+  } catch {
+    return [];
+  }
+}
+
 export async function importPaths(paths: string[], progress?: ImportProgress): Promise<MediaItem[]> {
   const { invoke, convertFileSrc } = await core();
   if (!paths.length) return [];

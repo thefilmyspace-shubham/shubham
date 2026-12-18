@@ -22,6 +22,12 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
 
 /** Media goes without its preview URL (that is this computer's); it is rebuilt from the path. */
 const shareable = (k: Kind, x: object): Record<string, unknown> => (k === 'media' ? { ...x, url: '' } : { ...x });
+/**
+ * Fields of a media item that belong to one computer: where the file is on it (Relink) and its
+ * thumbnail. They travel when the media is first added (a starting guess), never as a change, so a
+ * relink on one computer does not take the file away from the others.
+ */
+const LOCAL_MEDIA = ['url', 'path', 'thumb'];
 
 /** The operations that turn `a` into `b`. */
 export function diffProject(a: Project, b: Project): Op[] {
@@ -40,7 +46,10 @@ export function diffProject(a: Project, b: Project): Op[] {
       }
       const set: Record<string, unknown> = {};
       const o = shareable(k, old), n = shareable(k, x);
-      for (const f of new Set([...Object.keys(o), ...Object.keys(n)])) if (!same(o[f], n[f])) set[f] = f in n ? n[f] : null;
+      for (const f of new Set([...Object.keys(o), ...Object.keys(n)])) {
+        if (k === 'media' && LOCAL_MEDIA.includes(f)) continue;
+        if (!same(o[f], n[f])) set[f] = f in n ? n[f] : null;
+      }
       if (Object.keys(set).length) ops.push({ t: k, id, set });
     }
     for (const id of before.keys()) if (!after.has(id)) ops.push({ t: k, id, del: true });
@@ -76,7 +85,7 @@ export function applyOps(p: Project, ops: Op[], fixMedia: (m: Record<string, unk
     } else if (at >= 0) {
       const merged: Record<string, unknown> = { ...list[at] };
       for (const [f, v] of Object.entries(op.set)) {
-        if (f === 'id' || (op.t === 'media' && f === 'url')) continue;
+        if (f === 'id' || (op.t === 'media' && LOCAL_MEDIA.includes(f))) continue;
         if (v === null) delete merged[f];
         else merged[f] = v;
       }

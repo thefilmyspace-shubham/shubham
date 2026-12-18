@@ -204,6 +204,27 @@ function stopLive() {
   window.dispatchEvent(new Event('tfs-live'));
 }
 
+// Where each file of a server project is on THIS computer (after a Relink here). Paths are not shared
+// (each editor's footage is in their own place), so opening the project again keeps them.
+const PATHS_KEY = 'tfs.server.paths';
+type PathMap = Record<string, Record<string, string>>;
+function rememberPaths(id: string, p: Project) {
+  const all = readJson<PathMap>(PATHS_KEY) ?? {};
+  const mine = Object.fromEntries(p.media.filter((m) => m.path).map((m) => [m.id, m.path]));
+  if (JSON.stringify(all[id] ?? {}) === JSON.stringify(mine)) return;
+  all[id] = mine;
+  try {
+    localStorage.setItem(PATHS_KEY, JSON.stringify(all));
+  } catch {
+    // storage full: the next Relink is remembered for this session only
+  }
+}
+function withMyPaths(id: string, p: Project): Project {
+  const mine = (readJson<PathMap>(PATHS_KEY) ?? {})[id];
+  if (!mine) return p;
+  return { ...p, media: p.media.map((m) => (mine[m.id] && mine[m.id] !== m.path ? { ...m, path: mine[m.id] } : m)) };
+}
+
 const pull = (id: string, after: number) => rpc<Pulled>('tfspro_pull', { p_id: id, p_device: deviceId(), p_after: after });
 
 /** The server's project now: its stored copy plus every operation after it. */
@@ -211,7 +232,7 @@ async function serverState(id: string): Promise<{ project: Project; seq: number;
   const rows = await call<{ data: Project; snapshot_seq: number; status: ReviewStatus }[]>('GET', `/rest/v1/tfspro_projects?id=eq.${encodeURIComponent(id)}&select=data,snapshot_seq,status`);
   const row = rows[0];
   if (!row) throw new Error('Project server pe nahi mila');
-  let project = await relinkUrls(row.data);
+  let project = await relinkUrls(withMyPaths(id, row.data));
   let seq = row.snapshot_seq;
   let status = row.status;
   for (;;) {
@@ -293,6 +314,8 @@ async function tick() {
       await rpc('tfspro_snapshot', { p_id: l.id, p_data: JSON.parse(projectJson(l.synced)), p_seq: l.lastSeq });
     }
     setLink(l.id, l.lastSeq);
+    const now = getState().project;
+    if (now.id === l.id) rememberPaths(l.id, now);
     warned = '';
   } catch (e) {
     const msg = `Server se sync nahi hua: ${(e as Error).message ?? e}. Badlaav is computer pe safe hain, internet aate hi chale jayenge.`;

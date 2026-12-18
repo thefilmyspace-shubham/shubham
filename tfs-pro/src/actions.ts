@@ -9,7 +9,8 @@ import { fmtShort } from './lib/time';
 import { canTransition, maxTransition, previousClip, transitionLength, TRANSITIONS } from './model/transitions';
 import { Action } from './lib/keymap';
 import { BEAT_PRESETS, BeatPreset, beatsOnTimeline, copyRhythm, cutToBeats, Density, punchClip, shotLengths } from './model/beats';
-import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile, sceneCuts } from './lib/platform';
+import { captionModels, cancelCaptions, detectBeats, downloadCaptionModel, fileUrl, isDesktop, onCaptionsProgress, saveTextFile, transcribe, PEAKS_PER_SEC, waveform, ImportProgress, missingFiles, openProjectFile, pickFolder, pickMedia, pickReplacement, saveProjectFile, sceneCuts, listMedia } from './lib/platform';
+import { matchByName, searchRoot } from './model/relink';
 import { resetMedia } from './lib/media';
 import { duckKeyframes, speechRanges, VoiceSource } from './model/ducking';
 import {
@@ -169,6 +170,13 @@ export async function relinkMedia(id: string) {
   const gone = await missingFiles(tries);
   const moves = new Map<string, string>([[id, path]]);
   others.forEach((x, i) => !gone[i] && moves.set(x.id, tries[i]));
+  // The rest may be in sibling folders (Day 1, Day 2…): look by file name one folder up, sub-folders too.
+  const still = others.filter((x) => !moves.has(x.id));
+  const root = still.length ? searchRoot(path) : null;
+  if (root) {
+    const found = await listMedia([root]);
+    matchByName(still.map((x) => x.path), found).forEach((p, i) => p && moves.set(still[i].id, p));
+  }
   const urls = new Map<string, string>();
   for (const [mid, p] of moves) urls.set(mid, await fileUrl(p));
   resetMedia([...moves.keys()]);

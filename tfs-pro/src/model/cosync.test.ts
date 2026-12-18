@@ -66,4 +66,19 @@ describe('co-editing operations', () => {
     const added = applyOps(a, diffProject(a, { ...a, media: [m] }), (x) => ({ ...x, url: `asset://${x.path}` }));
     expect(added.media[0].url).toBe('asset://C:/x.png');
   });
+
+  it('a relink stays on its own computer: the path is not sent as a change', () => {
+    const a = base();
+    const m = { id: 'md', name: 'x.mp4', kind: 'video', path: 'D:/Shoot/x.mp4', url: 'asset://D', duration: 5, width: 1, height: 1 } as Project['media'][number];
+    const shared = { ...a, media: [m] };
+    // Muskan relinks to her own drive and renames the bin; only the bin goes to the others.
+    const hers = { ...shared, media: [{ ...m, path: 'E:/Footage/x.mp4', url: 'asset://E', thumb: 'data:x', bin: 'Reels' }] };
+    const ops = diffProject(shared, hers);
+    expect(JSON.stringify(ops)).not.toContain('E:/Footage');
+    const mine = applyOps(shared, ops, (x) => ({ ...x, url: `asset://${x.path}` }));
+    expect(mine.media[0]).toMatchObject({ path: 'D:/Shoot/x.mp4', bin: 'Reels' });
+    // Even an op from an older app that does carry a path is not applied.
+    const old = applyOps(shared, [{ t: 'media', id: 'md', set: { path: 'E:/Footage/x.mp4' } }]);
+    expect(old.media[0].path).toBe('D:/Shoot/x.mp4');
+  });
 });
