@@ -3,12 +3,14 @@ import { commit, toast, useStore, viewTime } from '../store';
 import { Clip, TrackBox } from '../model/types';
 import { clipEnd } from '../model/timeline';
 import { srcAt } from '../model/speedcurve';
-import { clearTracking, followCandidates, followTrack, pointAt, setTracking, stabilize } from '../model/tracking';
-import { openFrames, trackClip } from '../lib/tracker';
+import { clearTracking, followCandidates, followTrack, Motion, pointAt, setTracking, smoothTrack, steady, SteadyOpts } from '../model/tracking';
+import { measureShake, openFrames, trackClip } from '../lib/tracker';
 import { previewUrl, waitingForProxy } from '../lib/media';
 import { Slider } from './Properties';
 
 const DEFAULT_BOX: TrackBox = { x: 0.5, y: 0.5, w: 0.16, h: 0.16 };
+/** Measured camera motion per clip (and its in / out), so trying another smoothness is instant. */
+const shakeCache = new Map<string, Motion[]>();
 const name = (c: Clip, media: { id: string; name: string }[]) =>
   c.text ? `T: ${c.text.text.slice(0, 24) || 'Text'}` : (media.find((m) => m.id === c.mediaId)?.name ?? 'Clip');
 
@@ -32,6 +34,11 @@ export function TrackPanel({ clip }: { clip: Clip }) {
   const others = useMemo(() => followCandidates(project, clip), [project, clip]);
   const [target, setTarget] = useState('');
   const [zoom, setZoom] = useState(110);
+  const [autoZoom, setAutoZoom] = useState(true);
+  const [mode, setMode] = useState<SteadyOpts['mode']>('smooth');
+  const [strength, setStrength] = useState(60);
+  const [smooth, setSmooth] = useState(clip.tracking?.smooth ?? 50);
+  const [busyLabel, setBusyLabel] = useState('Track ho raha hai…');
   const url = m ? previewUrl(m, cache) : '';
   const t = clip.tracking;
   const drag = useRef<{ mode: 'new' | 'move'; x: number; y: number; start: TrackBox } | null>(null);
@@ -77,6 +84,7 @@ export function TrackPanel({ clip }: { clip: Clip }) {
   const run = async () => {
     if (!inClip) return toast('Playhead ko is clip pe rakho: jis frame pe box banaya, wahan se track hoga');
     abort.current = new AbortController();
+    setBusyLabel('Track ho raha hai…');
     setBusy(0);
     try {
       const res = await trackClip(clip, url, m.fps, box, at, setBusy, abort.current.signal);
@@ -93,13 +101,47 @@ export function TrackPanel({ clip }: { clip: Clip }) {
   const follow = () => {
     const id = target || others[0]?.id;
     if (!id) return;
-    commit((p) => followTrack(p, clip.id, id), { selection: [id] });
+    commit((p) => {
+      const q = { ...p, clips: p.clips.map((c) => (c.id === clip.id && c.tracking ? { ...c, tracking: { ...c.tracking, smooth } } : c)) };
+      return followTrack(q, clip.id, id);
+    }, { selection: [id] });
     toast('Ab ye layer track ke saath chalegi (x / y keyframes bane)');
   };
 
+  const steadyWith = (motion: Motion[], denoise: number) => {
+    let used = 1;
+    commit((p) => {
+      const r = steady(p, clip.id, motion, { mode, strength, zoom: autoZoom ? undefined : zoom / 100, denoise });
+      used = r.zoom;
+      return r.project;
+    });
+    toast(`Stabilize ho gaya (zoom ${Math.round(used * 100)}%). Pasand na aaye to Undo.`);
+  };
+
+  /** Auto stabilize: measure the camera's shake over the whole picture (no box needed). */
+  const autoStabilize = async () => {
+    const key = `${clip.id}:${clip.in}:${clip.out}:${url}`;
+    const known = shakeCache.get(key);
+    if (known) return steadyWith(known, 0);
+    abort.current = new AbortController();
+    setBusyLabel('Camera ka hilna naap raha hoon…');
+    setBusy(0);
+    try {
+      const motion = await measureShake(clip, url, m.fps, setBusy, abort.current.signal);
+      shakeCache.set(key, motion);
+      steadyWith(motion, 0);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast(`Stabilize nahi hua: ${(e as Error).message ?? e}`);
+    } finally {
+      setBusy(null);
+      abort.current = null;
+    }
+  };
+
   // Path drawn over the frame, and where the point is now.
-  const now = t ? pointAt(t.path, at) : null;
-  const pathD = t?.path.map((q, i) => `${i ? 'L' : 'M'}${(q.x * 1000).toFixed(1)},${(q.y * 1000).toFixed(1)}`).join(' ');
+  const shown = t ? smoothTrack(t.path, smooth) : null;
+  const now = shown ? pointAt(shown, at) : null;
+  const pathD = shown?.map((q, i) => `${i ? 'L' : 'M'}${(q.x * 1000).toFixed(1)},${(q.y * 1000).toFixed(1)}`).join(' ');
 
   return (
     <div className="track-panel">
@@ -137,7 +179,7 @@ export function TrackPanel({ clip }: { clip: Clip }) {
       {busy !== null ? (
         <div className="track-busy">
           <div className="bar"><div style={{ width: `${busy * 100}%` }} /></div>
-          <span>Track ho raha hai… {Math.round(busy * 100)}%</span>
+          <span>{busyLabel} {Math.round(busy * 100)}%</span>
           <button className="btn" onClick={() => abort.current?.abort()}>Roko</button>
         </div>
       ) : (
@@ -160,24 +202,31 @@ export function TrackPanel({ clip }: { clip: Clip }) {
                 <select value={target || others[0].id} onChange={(e) => setTarget(e.target.value)} aria-label="Kaun si layer follow kare">
                   {others.map((c) => <option key={c.id} value={c.id}>{name(c, project.media)}</option>)}
                 </select>
+                <Slider label="Smooth (jhatke kam)" unit="%" value={smooth} min={0} max={100} step={1} reset={50} onChange={(v) => setSmooth(v)} />
                 <button className="btn" onClick={follow}>Is layer ko track pe chalao</button>
-                <p className="hint">Layer ki apni jagah se, track jitna hi hilegi. Uske purane x / y keyframes hat jaayenge.</p>
+                <p className="hint">Layer ki apni jagah se, track jitna hi hilegi. Text kaanpe to Smooth badhao aur dobara dabao. Uske purane x / y keyframes hat jaayenge.</p>
               </>
             ) : (
               <p className="hint">Is clip ke time pe koi text / sticker / overlay nahi hai. Pehle text ya overlay daalo.</p>
             )}
           </div>
-          <div className="field">
-            <div style={{ fontWeight: 600 }}>Stabilize (hilna kam)</div>
-            <Slider label="Zoom" unit="%" value={zoom} min={100} max={140} step={1} reset={110} onChange={(v) => setZoom(v)} />
-            <button className="btn" onClick={() => {
-              commit((p) => stabilize(p, clip.id, zoom / 100));
-              toast('Clip stabilize ho gaya: tracked cheez apni jagah tiki rahegi');
-            }}>Stabilize karo</button>
-            <p className="hint">Clip track ke ulta chalti hai taaki box wali cheez tiki rahe; zoom se kinare chhup jaate hain.</p>
-          </div>
         </>
       )}
+      <div className="field">
+        <div style={{ fontWeight: 600 }}>Stabilize (camera ka hilna kam)</div>
+        <div className="seg" role="group" aria-label="Stabilize mode">
+          <button aria-pressed={mode === 'smooth'} onClick={() => setMode('smooth')}>Smooth</button>
+          <button aria-pressed={mode === 'lock'} onClick={() => setMode('lock')}>Tripod (bilkul tika)</button>
+        </div>
+        {mode === 'smooth' && <Slider label="Smoothness" unit="%" value={strength} min={0} max={100} step={1} reset={60} onChange={(v) => setStrength(v)} />}
+        <label className="check"><input type="checkbox" checked={autoZoom} onChange={(e) => setAutoZoom(e.target.checked)} /> Auto zoom (kinare na dikhen)</label>
+        {!autoZoom && <Slider label="Zoom" unit="%" value={zoom} min={100} max={150} step={1} reset={110} onChange={(v) => setZoom(v)} />}
+        <div className="row-btns">
+          <button className="btn primary" disabled={busy !== null} onClick={() => void autoStabilize()}>Auto stabilize</button>
+          {t && <button className="btn" disabled={busy !== null} onClick={() => steadyWith(t.path, 8)}>Box se stabilize</button>}
+        </div>
+        <p className="hint">Auto: poori picture se camera ka hilna (khiskna aur ghoomna) naapta hai, chalti cheezein (log) chhod deta hai. Smooth = camera ki chaal rehti hai, jhatke jaate hain. Tripod = picture bilkul tiki. Box se = box wali cheez pe tikao.</p>
+      </div>
       <p className="hint dim">Point tracking (box ka template match). Cheez ka size / rotation follow nahi hota, aur chhupne pe track ruk jaata hai.</p>
     </div>
   );

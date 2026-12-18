@@ -191,6 +191,8 @@ export interface Tracking {
   path: TrackPoint[];
   /** Source time where the box was lost, if it was. */
   lostAt?: number;
+  /** How much of the tracker's shake is taken out before a layer follows (0..100, default 50). */
+  smooth?: number;
 }
 
 export interface Cutout {
@@ -340,7 +342,8 @@ export interface Transition {
 
 export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume';
 /** How the value moves from this keyframe to the next (CapCut: Ease Out looks the most natural). */
-export type Ease = 'linear' | 'out' | 'in' | 'inout' | 'back';
+/** 'hold': the value stays until the next keyframe (a step; used for frame-by-frame stabilization). */
+export type Ease = 'linear' | 'out' | 'in' | 'inout' | 'back' | 'hold';
 export interface Keyframe {
   t: number;
   v: number;

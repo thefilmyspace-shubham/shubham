@@ -1,9 +1,11 @@
 // Runs the tracker in the app: reads the clip's frames from a hidden <video> (seek, draw, read pixels).
 import { Clip, TrackBox, TrackPoint } from '../model/types';
-import { Gray, toGray, trackFrames } from '../model/tracking';
+import { cameraPath, Gray, Motion, toGray, trackFrames } from '../model/tracking';
 
-/** Frames are tracked at this size (longest side): fast, and plenty for a box a few % of the frame. */
-const WORK = 400;
+/** Frames are tracked at this size (longest side): sharp enough that a followed text does not shake. */
+const WORK = 640;
+/** Camera shake is measured on smaller frames (the whole picture is used, so it is still exact). */
+const SHAKE_WORK = 360;
 
 export interface FrameReader {
   w: number;
@@ -15,7 +17,7 @@ export interface FrameReader {
 }
 
 /** Open a video for frame reading. */
-export async function openFrames(url: string): Promise<FrameReader> {
+export async function openFrames(url: string, work = WORK): Promise<FrameReader> {
   const v = document.createElement('video');
   v.crossOrigin = 'anonymous';
   v.muted = true;
@@ -26,7 +28,7 @@ export async function openFrames(url: string): Promise<FrameReader> {
     v.onloadeddata = () => resolve();
     v.onerror = () => reject(new Error('Video khul nahi paya'));
   });
-  const k = Math.min(1, WORK / Math.max(v.videoWidth, v.videoHeight));
+  const k = Math.min(1, work / Math.max(v.videoWidth, v.videoHeight));
   const w = Math.max(16, Math.round(v.videoWidth * k));
   const h = Math.max(16, Math.round(v.videoHeight * k));
   const canvas = document.createElement('canvas');
@@ -63,6 +65,22 @@ export async function openFrames(url: string): Promise<FrameReader> {
   };
 }
 
+/**
+ * Times of the video's own frames (their middles, so a seek never lands on the frame before), from `at`
+ * forwards to the out point and backwards to the in point. Every frame up to 30 fps, every 2nd at 50 / 60.
+ * Times that fall between real frames would read one frame twice and then jump: the followed text would stutter.
+ */
+export function frameTimes(c: Pick<Clip, 'in' | 'out'>, fps: number, at: number): { fwd: number[]; back: number[] } {
+  const rate = fps > 1 ? fps : 30;
+  const dt = Math.ceil(rate / 31) / rate;
+  const f0 = (Math.floor(at * rate) + 0.5) / rate;
+  const fwd: number[] = [];
+  for (let t = f0 + dt; t <= c.out + 1e-6; t += dt) fwd.push(t);
+  const back: number[] = [];
+  for (let t = f0 - dt; t >= c.in - 1e-6; t -= dt) back.push(t);
+  return { fwd, back };
+}
+
 export interface TrackResult {
   path: TrackPoint[];
   /** Source time where the box was lost. */
@@ -84,11 +102,7 @@ export async function trackClip(
 ): Promise<TrackResult> {
   const r = await openFrames(url);
   try {
-    const dt = 1 / Math.min(30, Math.max(10, fps || 30));
-    const fwd: number[] = [];
-    for (let t = at + dt; t <= c.out + 1e-6; t += dt) fwd.push(t);
-    const back: number[] = [];
-    for (let t = at - dt; t >= c.in - 1e-6; t -= dt) back.push(t);
+    const { fwd, back } = frameTimes(c, fps, at);
     const total = fwd.length + back.length || 1;
     let done = 0;
     const px = { cx: box.x * r.w, cy: box.y * r.h, w: box.w * r.w, h: box.h * r.h };
@@ -111,6 +125,29 @@ export async function trackClip(
     const path = [...b.pts.slice(1).reverse(), ...f.pts];
     const lostAt = f.lost ?? b.lost;
     return { path, lostAt };
+  } finally {
+    r.close();
+  }
+}
+
+/**
+ * Measure how the camera moved through the clip (shift and turn of the whole picture, frame to frame),
+ * for Auto stabilize. Returns the motion of the frame centre, in 0..1 of the frame, and its turn in radians.
+ */
+export async function measureShake(c: Clip, url: string, fps: number, onProgress: (done: number) => void, signal: AbortSignal): Promise<Motion[]> {
+  const r = await openFrames(url, SHAKE_WORK);
+  try {
+    const { fwd } = frameTimes(c, fps, c.in);
+    const times = [(Math.floor(c.in * (fps > 1 ? fps : 30)) + 0.5) / (fps > 1 ? fps : 30), ...fwd];
+    let i = 0;
+    const path = await cameraPath(async () => {
+      if (signal.aborted) throw new DOMException('Roka gaya', 'AbortError');
+      if (i >= times.length) return null;
+      onProgress(i / times.length);
+      return r.read(times[i++]);
+    });
+    const out: Motion[] = path.map((q, k) => ({ t: times[k], x: 0.5 + q.x / r.w, y: 0.5 + q.y / r.h, r: q.r }));
+    return out;
   } finally {
     r.close();
   }

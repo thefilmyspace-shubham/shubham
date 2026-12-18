@@ -30,6 +30,7 @@ export function ease(kind: Ease | undefined, p: number): number {
     case 'in': return p * p * p;
     case 'inout': return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
     case 'back': return 1 + (C1 + 1) * Math.pow(p - 1, 3) + C1 * Math.pow(p - 1, 2);
+    case 'hold': return 0;
     default: return p;
   }
 }
@@ -41,6 +42,7 @@ export function easeExpr(kind: Ease | undefined, P: string): string {
     case 'in': return `pow(${P},3)`;
     case 'inout': return `if(lt(${P},0.5),4*pow(${P},3),1-pow(-2*${P}+2,3)/2)`;
     case 'back': return `(1+${C1 + 1}*pow(${P}-1,3)+${C1}*pow(${P}-1,2))`;
+    case 'hold': return '0';
     default: return P;
   }
 }
@@ -157,7 +159,7 @@ export function ffExpr(c: Clip, prop: KfProp, tv: string, offset = 0, k = 1): st
   for (let i = pts.length - 1; i >= 1; i--) {
     const a = pts[i - 1];
     const b = pts[i];
-    const seg = b.T - a.T > 1e-9 ? `${n(a.v)}+${n(b.v - a.v)}*${easeExpr(a.ease, `((${T}-${n(a.T)})/${n(b.T - a.T)})`)}` : n(b.v);
+    const seg = a.ease === 'hold' ? n(a.v) : b.T - a.T > 1e-9 ? `${n(a.v)}+${n(b.v - a.v)}*${easeExpr(a.ease, `((${T}-${n(a.T)})/${n(b.T - a.T)})`)}` : n(b.v);
     e = `if(lt(${T},${n(b.T)}),${seg},${e})`;
   }
   return `if(lt(${T},${n(pts[0].T)}),${n(pts[0].v)},${e})`;
