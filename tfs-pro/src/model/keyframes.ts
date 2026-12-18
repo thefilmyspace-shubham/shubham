@@ -3,7 +3,7 @@ import { Clip, Ease, KfProp, Keyframe, Transform } from './types';
 import { FRAME } from './timeline';
 import { srcAt, timeAt } from './speedcurve';
 
-export const KF_PROPS: KfProp[] = ['scale', 'x', 'y', 'rotation', 'opacity', 'volume'];
+export const KF_PROPS: KfProp[] = ['scale', 'x', 'y', 'z', 'rx', 'ry', 'rotation', 'opacity', 'volume'];
 
 /** Source time shown at timeline time T (follows the speed curve). */
 export const srcTime = (c: Clip, T: number) => srcAt(c, T);
@@ -19,7 +19,7 @@ export function isAnimated(c: Clip, prop: KfProp): boolean {
 }
 
 function baseValue(c: Clip, prop: KfProp): number {
-  return prop === 'volume' ? c.volume : c.transform[prop];
+  return prop === 'volume' ? c.volume : (c.transform[prop] ?? 0);
 }
 
 const C1 = 1.70158;
@@ -72,6 +72,7 @@ export function transformAt(c: Clip, T: number): Transform {
     rotation: valueAt(c, 'rotation', T),
     opacity: valueAt(c, 'opacity', T),
     flip: c.transform.flip,
+    ...(c.transform.d3 ? { d3: true, z: valueAt(c, 'z', T), rx: valueAt(c, 'rx', T), ry: valueAt(c, 'ry', T) } : {}),
   };
 }
 

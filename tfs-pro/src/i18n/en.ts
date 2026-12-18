@@ -430,6 +430,8 @@ export const EN: Record<string, string> = {
   "Dekh raha hoon…": "Checking…",
   "Update check karo": "Check for updates",
   "Latest hai": "Up to date",
+  "After Effects jaisa 3D layer: clip ko gehraai (Z) mein aage-peeche karo aur X / Y / Z teeno taraf ghumao, camera perspective ke saath": "After Effects style 3D layer: move the clip in depth (Z) and turn it on X / Y / Z, with camera perspective",
+  "3D: Z minus = camera ke paas (bada), plus = door (chhota). X Rotation = upar-neeche jhukna, Y Rotation = left-right ghoomna. Camera After Effects ka default 50 mm hai.": "3D: Z minus = closer to the camera (bigger), plus = further away (smaller). X Rotation = tilt up / down, Y Rotation = turn left / right. The camera is After Effects' default 50 mm.",
   "Update check nahi hua": "Update check failed",
   "Naya version dekho": "Check for a new version",
   "Bhasha, version / update, services, API keys, team folder": "Language, version / update, services, API keys, team folder",

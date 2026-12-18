@@ -1,3 +1,4 @@
+import { layer3dCss } from '../model/three';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
@@ -134,7 +135,7 @@ function VisualClip({ c, m, project, selected, sound }: {
     left: `calc(50% + ${t.x * 100}%)`,
     top: `calc(50% + ${t.y * 100}%)`,
     opacity: t.opacity,
-    transform: `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
+    transform: t.d3 ? layer3dCss(t) : `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
     visibility: active && !track.hidden ? 'visible' : 'hidden',
   } as React.CSSProperties;
 
@@ -360,7 +361,12 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
           .map((c) => {
             const own = project.clips.find((x) => x.id === c.id)!;
             return (
-              <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
+              c.transform.d3 ? (
+                // 3D layer: seen through the After Effects style camera (same maths as the export).
+                <div key={c.id} className="persp3d"><VisualClip c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} /></div>
+              ) : (
+                <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
+              )
             );
           }),
       )}

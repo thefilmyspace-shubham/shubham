@@ -69,6 +69,13 @@ export interface Transform {
   opacity: number;
   /** Mirror (left-right flip). */
   flip?: boolean;
+  /** After Effects style 3D layer: the clip can move in depth and turn on all three axes, seen through the camera. */
+  d3?: boolean;
+  /** Depth (3D layer), as a fraction of frame width. Like After Effects: minus = towards the camera, plus = away. */
+  z?: number;
+  /** Turn around the horizontal (X) and vertical (Y) axes, in degrees (3D layer). `rotation` is the Z turn. */
+  rx?: number;
+  ry?: number;
 }
 
 export interface TextStyle {
@@ -340,7 +347,7 @@ export interface Transition {
   duration: number;
 }
 
-export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume';
+export type KfProp = 'scale' | 'x' | 'y' | 'rotation' | 'opacity' | 'volume' | 'z' | 'rx' | 'ry';
 /** How the value moves from this keyframe to the next (CapCut: Ease Out looks the most natural). */
 /** 'hold': the value stays until the next keyframe (a step; used for frame-by-frame stabilization). */
 export type Ease = 'linear' | 'out' | 'in' | 'inout' | 'back' | 'hold';

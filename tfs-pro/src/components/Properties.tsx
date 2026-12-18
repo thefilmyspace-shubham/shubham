@@ -1,3 +1,4 @@
+import { ZOOM } from '../model/three';
 import { KARAOKE_MODES } from '../model/karaoke';
 import type { KaraokeMode } from '../model/types';
 import { ClipEffects } from './EffectsPanel';
@@ -189,6 +190,11 @@ export function Properties() {
       const next = setValueAt(c, prop, getState().playhead, v);
       return updateClip(p, c.id, { transform: next.transform, volume: next.volume, keyframes: next.keyframes }, settings);
     }, final);
+  const set3d = (on: boolean) =>
+    liveEdit((p) => {
+      const c = p.clips.find((x) => x.id === clip!.id)!;
+      return updateClip(p, c.id, { transform: { ...c.transform, d3: on || undefined } }, settings);
+    }, true);
   const kfFor = (prop: KfProp): KfControl | undefined => {
     if (!clip) return undefined;
     const times = keyTimes(clip, [prop]);
@@ -296,16 +302,40 @@ export function Properties() {
         )}
         {active === 'basic' && (
           <>
+            <label className="field-row layer3d" title="After Effects jaisa 3D layer: clip ko gehraai (Z) mein aage-peeche karo aur X / Y / Z teeno taraf ghumao, camera perspective ke saath">
+              <span><b>3D Layer</b></span>
+              <span className="switch">
+                <input type="checkbox" aria-label="3D Layer" checked={!!clip.transform.d3} onChange={(e) => set3d(e.target.checked)} />
+                <span />
+              </span>
+            </label>
             <Slider label="Scale" unit="%" value={t.scale * 100} min={10} max={400} lo={1} hi={2000} step={1} reset={100}
               onChange={(v, f) => setProp('scale', v / 100, f)} kf={kfFor('scale')} />
             <Slider label="Position X" unit="px" value={t.x * W} min={-W} max={W} lo={-5 * W} hi={5 * W} step={1} reset={0}
               onChange={(v, f) => setProp('x', v / W, f)} kf={kfFor('x')} />
             <Slider label="Position Y" unit="px" value={-t.y * H} min={-H} max={H} lo={-5 * H} hi={5 * H} step={1} reset={0}
               onChange={(v, f) => setProp('y', -v / H, f)} kf={kfFor('y')} />
-            <Slider label="Rotation" unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+            {t.d3 && (
+              <Slider label="Position Z" unit="px" value={(t.z ?? 0) * W} min={-W} max={3 * W} lo={-ZOOM * W * 0.95} hi={50 * W} step={1} reset={0}
+                onChange={(v, f) => setProp('z', v / W, f)} kf={kfFor('z')} />
+            )}
+            {t.d3 && (
+              <>
+                <Slider label="X Rotation" unit="°" value={t.rx ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+                  onChange={(v, f) => setProp('rx', v, f)} kf={kfFor('rx')} />
+                <Slider label="Y Rotation" unit="°" value={t.ry ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+                  onChange={(v, f) => setProp('ry', v, f)} kf={kfFor('ry')} />
+              </>
+            )}
+            <Slider label={t.d3 ? 'Z Rotation' : 'Rotation'} unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
               onChange={(v, f) => setProp('rotation', v, f)} kf={kfFor('rotation')} />
             <Slider label="Opacity" unit="%" value={t.opacity * 100} min={0} max={100} step={1} reset={100}
               onChange={(v, f) => setProp('opacity', v / 100, f)} kf={kfFor('opacity')} />
+            {t.d3 && (
+              <p className="hint">
+                3D: Z minus = camera ke paas (bada), plus = door (chhota). X Rotation = upar-neeche jhukna, Y Rotation = left-right ghoomna. Camera After Effects ka default 50 mm hai.
+              </p>
+            )}
             <p className="hint">
               ◆ dabao = keyframe. Aage jao, value badlo: naya keyframe khud lagega. ‹ › = pichla / agla. Position {W}×{H} px, Y upar = plus.
             </p>

@@ -51,7 +51,7 @@ export const DEFAULT_ANIM_D = { in: 0.4, out: 0.4, loop: 0.6 };
 
 const baseOf = (c: Clip, prop: Prop, t: number) => {
   const ks = keys(c, prop);
-  return ks.length ? interp(ks, t) : c.transform[prop];
+  return ks.length ? interp(ks, t) : (c.transform[prop] ?? 0);
 };
 
 const cache = new WeakMap<Clip, Clip>();

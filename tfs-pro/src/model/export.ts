@@ -1,5 +1,6 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
+import { is3d, perspective3d } from './three';
 import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project, TextFx } from './types';
 import { ffExpr, isAnimated, range, valueAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
@@ -416,7 +417,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         const font = `fontfile=f${fontIndex({ families: fontFamilies(c.text.text, c.text.font), bold: c.text.bold, sample })}.font`;
         // Letters that turn are drawn on layers of their own, which needs the text's own square too.
         const turns = !!c.text.fx && fxTurns(c.text.fx);
-        if (anim('scale') || anim('rotation') || tr.rotation || turns) {
+        if (anim('scale') || anim('rotation') || tr.rotation || turns || is3d(c)) {
           // Zooming or turning text: draw it once on its own transparent square, then scale / rotate that layer.
           const sq = even(Math.hypot(W, H));
           const opts = [
@@ -449,11 +450,17 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
           }
           const chain = [
             ...(turns ? ['format=yuva444p'] : [`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws]),
-            perspectiveFor(c, sq, smax, s.fps),
+            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps) : [perspectiveFor(c, sq, smax, s.fps)]),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
           ];
           graph.push(`${from}${chain.join(',')}[c${out}]`);
+          if (is3d(c)) {
+            // A 3D layer is placed by the camera maths itself (position included).
+            graph.push(`[${base}][c${out}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
+            base = out;
+            continue;
+          }
           const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
           const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
           graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
@@ -602,7 +609,9 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
         chain.length = 0;
       }
       chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
-      if (anim('scale')) {
+      if (is3d(c)) {
+        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps));
+      } else if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
         chain.push(`pad=${sq}:${sq}:(ow-iw)/2:(oh-ih)/2:color=black@0`, perspectiveFor(c, sq, smax, s.fps));
@@ -617,6 +626,11 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       chain.push(...opacityFilters(c, s.fps, `op${n}`, textFiles));
       chain.push(`setpts=PTS+${S}/TB`);
       graph.push(`${head}${chain.join(',')}[c${out}]`);
+      if (is3d(c)) {
+        graph.push(`[${base}][c${out}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
+        base = out;
+        continue;
+      }
       const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
       const oy = anim('y') ? `'(H-h)/2+${ffExpr(c, 'y', 't', c.start, H)}'` : `(H-h)/2+${f(tr.y * H)}`;
       graph.push(`[${base}][c${out}]overlay=x=${ox}:y=${oy}:eval=frame:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
