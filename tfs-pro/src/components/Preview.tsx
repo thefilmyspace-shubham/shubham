@@ -378,9 +378,69 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   );
 }
 
+/** Viewer zoom (DaVinci style): wheel zooms at the cursor, middle-drag (or drag on the empty area) pans. */
+export interface View { z: number; x: number; y: number }
+export const FIT: View = { z: 1, x: 0, y: 0 };
+export const ZOOM_MIN = 0.25;
+export const ZOOM_MAX = 16;
+
+/** Zoom by `k` keeping the point under the cursor (offset `cx, cy` from the viewer centre) still. */
+export function zoomAt(v: View, k: number, cx: number, cy: number): View {
+  const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v.z * k));
+  if (Math.abs(z - 1) < 0.03 && v.z !== 1) return FIT;
+  const r = z / v.z;
+  return { z, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r };
+}
+
+function useViewerZoom(wrap: React.RefObject<HTMLDivElement | null>, reset: unknown) {
+  const [view, setView] = useState<View>(FIT);
+  const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
+  useEffect(() => setView(FIT), [reset]);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+      const k = Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0018);
+      setView((v) => zoomAt(v, k, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [wrap]);
+  const handlers = {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      // Middle button anywhere, or left button on the empty area around the picture.
+      const empty = e.button === 0 && e.target === e.currentTarget;
+      if (e.button !== 1 && !empty) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pan.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = pan.current;
+      if (p) setView((v) => ({ ...v, x: p.vx + e.clientX - p.x, y: p.vy + e.clientY - p.y }));
+    },
+    onPointerUp: () => (pan.current = null),
+    onPointerCancel: () => (pan.current = null),
+    // Stops the browser's middle-button auto-scroll.
+    onMouseDown: (e: React.MouseEvent) => {
+      if (e.button === 1) e.preventDefault();
+    },
+    onAuxClick: (e: React.MouseEvent) => e.preventDefault(),
+    onDoubleClick: (e: React.MouseEvent) => {
+      if (e.target === e.currentTarget) setView(FIT);
+    },
+  };
+  return { view, setView, handlers };
+}
+
 export function Preview({ vertical }: { vertical: boolean }) {
   usePlaybackClock();
   const stage = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const aspect = useStore((s) => s.project.aspect);
   const playing = useStore((s) => s.playing);
   const playhead = useStore(viewTime);
@@ -390,6 +450,8 @@ export function Preview({ vertical }: { vertical: boolean }) {
   const [aw, ah] = aspect.split(':').map(Number);
   const pick = useStore((s) => s.page === 'color' && s.colorPick);
   const quality = useStore((s) => s.perf.quality);
+  const { view, setView, handlers } = useViewerZoom(wrap, aspect);
+  const zoomed = view.z !== 1 || view.x !== 0 || view.y !== 0;
 
   /** Color page picker: the colour under the click, from the selected clip's own picture. */
   const pickColor = (e: React.PointerEvent) => {
@@ -408,11 +470,16 @@ export function Preview({ vertical }: { vertical: boolean }) {
 
   return (
     <main className="preview" aria-label="Preview" style={{ gridArea: 'preview', borderLeft: vertical ? '1px solid var(--line)' : 0 }}>
-      <div className="stage-wrap">
+      <div ref={wrap} className={`stage-wrap${zoomed ? ' zoomed' : ''}`} {...handlers}>
         <div
           ref={stage}
           className="stage"
-          style={{ aspectRatio: `${aw} / ${ah}`, height: aw <= ah ? '100%' : 'auto', width: aw <= ah ? 'auto' : '100%' }}
+          style={{
+            aspectRatio: `${aw} / ${ah}`,
+            height: aw <= ah ? '100%' : 'auto',
+            width: aw <= ah ? 'auto' : '100%',
+            transform: zoomed ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : undefined,
+          }}
         >
           <Layers stage={stage} />
           {aspect === '9:16' && <div className="safe" title="Reels safe zone" />}
@@ -441,6 +508,13 @@ export function Preview({ vertical }: { vertical: boolean }) {
             <button key={q} aria-pressed={quality === q} onClick={() => setPerf({ quality: q })}>{q === 'full' ? 'Full' : q === 'half' ? 'Half' : 'Quarter'}</button>
           ))}
         </div>
+        <button
+          className={`btn small zoom-pill${zoomed ? ' on' : ''}`}
+          title="Viewer zoom: mouse wheel = zoom, middle button (ya khaali jagah) drag = move, double click = Fit"
+          onClick={() => setView(FIT)}
+        >
+          {zoomed ? `${Math.round(view.z * 100)}% · Fit` : 'Fit'}
+        </button>
         <button className="btn small" onClick={() => seek(0)}>Start</button>
         <button
           className={`btn small${axis ? ' on' : ''}`}

@@ -290,6 +290,12 @@ export interface Correction {
 export interface ColorStats {
   m: [number, number, number];
   s: [number, number, number];
+  /** Tone: the 5th, 50th and 95th percentile of L. */
+  q?: [number, number, number];
+  /** The grade's colour cast (a, b, evidence) in shadows, mids, highlights and overall, read from near-neutral, non-skin pixels. */
+  cast?: [number, number, number][];
+  /** Mean chroma of the non-skin pixels. */
+  c?: number;
 }
 export interface ColorMatch {
   ref: string;

@@ -209,10 +209,27 @@ export function labToRgb(L: number, a: number, bb: number): RGB {
   return [toSrgb(R), toSrgb(G), toSrgb(B)];
 }
 
-/** Lab mean and spread of RGBA pixels (0..255), skipping see-through ones. Every `step`-th pixel. */
+/** Soft membership of a lightness (L 0..100) in shadows, mids and highlights. */
+function bands(L: number): RGB {
+  const sh = 1 - smooth(20, 45, L);
+  const hi = smooth(55, 80, L);
+  return [sh, Math.max(0, 1 - sh - hi), hi];
+}
+
+/**
+ * What Color Match reads from a picture (RGBA 0..255, every `step`-th pixel, see-through ones skipped):
+ * the Lab mean and spread, the tone (L percentiles), and the look's colour cast per tone band.
+ * The cast is read from near-neutral pixels and never from skin, so a close-up face or a green wall
+ * (what is in the picture) is not mistaken for the grade (how it was coloured).
+ */
 export function statsOf(px: ArrayLike<number>, map?: (r: number, g: number, b: number) => RGB, step = 1): ColorStats {
   const sum = [0, 0, 0], sq = [0, 0, 0];
-  let n = 0;
+  const hist = new Float64Array(201);
+  // Shadows, mids, highlights, and all of them together (used where a band has too few pixels).
+  const cast = [0, 1, 2, 3].map(() => [0, 0, 0]);
+  // The same with skin counted, for a picture that is nearly all skin (or skin-coloured).
+  const castAll = [0, 1, 2, 3].map(() => [0, 0, 0]);
+  let n = 0, cSum = 0, cW = 0, cAll = 0;
   for (let i = 0; i < px.length; i += 4 * step) {
     if (px[i + 3] < 128) continue;
     let r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
@@ -222,12 +239,37 @@ export function statsOf(px: ArrayLike<number>, map?: (r: number, g: number, b: n
       sum[c] += lab[c];
       sq[c] += lab[c] * lab[c];
     }
+    hist[Math.max(0, Math.min(200, Math.round(lab[0] * 2)))]++;
+    const notSkin = 1 - skinness(clamp(r), clamp(g), clamp(b));
+    const C = Math.hypot(lab[1], lab[2]);
+    cSum += C * notSkin;
+    cW += notSkin;
+    cAll += C;
+    const neutral = 1 / (1 + (C / 8) ** 2);
+    [...bands(lab[0]), 1].forEach((k, j) => {
+      for (const [acc, w] of [[cast, neutral * notSkin], [castAll, neutral]] as const) {
+        acc[j][0] += lab[1] * w * k;
+        acc[j][1] += lab[2] * w * k;
+        acc[j][2] += w * k;
+      }
+    });
     n++;
   }
-  n = Math.max(1, n);
-  const m = sum.map((v) => v / n) as RGB;
-  const s = sq.map((v, c) => Math.sqrt(Math.max(0, v / n - m[c] * m[c]))) as RGB;
-  return { m, s };
+  const total = Math.max(1, n);
+  const m = sum.map((v) => v / total) as RGB;
+  const s = sq.map((v, c) => Math.sqrt(Math.max(0, v / total - m[c] * m[c]))) as RGB;
+  const pct = (p: number) => {
+    let acc = 0;
+    for (let i = 0; i <= 200; i++) if ((acc += hist[i]) >= p * total) return i / 2;
+    return 100;
+  };
+  const mostlySkin = cast[3][2] < 0.01 * total;
+  return {
+    m, s,
+    q: [pct(0.05), pct(0.5), pct(0.95)],
+    cast: (mostlySkin ? castAll : cast).map(([a, b, w]) => (w > 1e-6 ? [a / w, b / w, w / total] : [0, 0, 0])),
+    c: mostlySkin || cW < 0.05 * total ? cAll / total : cSum / cW,
+  };
 }
 
 /** Skin likeness of a colour (0..1): warm orange hues at moderate saturation. */
@@ -239,14 +281,79 @@ export function skinness(r: number, g: number, b: number): number {
   return (1 - smooth(0.04, 0.1, d)) * smooth(0.08, 0.18, s) * (1 - smooth(0.6, 0.85, s)) * smooth(0.12, 0.25, y);
 }
 
-/** Color Match: move the clip's colour statistics onto the reference's (Reinhard transfer in Lab). */
+const limit = (v: number, a: number) => Math.max(-a, Math.min(a, v));
+
+/** The tone part of Color Match: L through (0,0), the three percentiles moved a little towards the reference, (100,100). */
+export function toneMap(from: [number, number, number], to: [number, number, number]): (L: number) => number {
+  const moves = [8, 10, 8];
+  const xs = [0, ...from, 100];
+  const ys = [0, ...from.map((f, i) => f + limit(to[i] - f, moves[i])), 100];
+  for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < 2) return (L) => L;
+  // Never flat (that loses detail) and never steep (that clips it).
+  for (let i = 1; i < xs.length; i++) {
+    const dx = xs[i] - xs[i - 1];
+    ys[i] = Math.max(ys[i - 1] + 0.6 * dx, Math.min(ys[i - 1] + 1.6 * dx, ys[i]));
+  }
+  ys[ys.length - 1] = 100;
+  return (L) => {
+    if (L <= 0 || L >= 100) return L;
+    let i = 1;
+    while (xs[i] < L) i++;
+    const t = (L - xs[i - 1]) / (xs[i] - xs[i - 1]);
+    return ys[i - 1] + (ys[i] - ys[i - 1]) * t;
+  };
+}
+
+const tones = new WeakMap<ColorMatch, (L: number) => number>();
+const inGamut = (c: RGB) => c.every((v) => v >= -0.002 && v <= 1.002);
+
+/**
+ * Color Match. With full stats it moves the look, not the content: the tone a little (percentiles, never
+ * clipped or flattened), the colour cast per tone band (limited, so a green wall stays green), and the
+ * overall saturation. Colours that would leave the screen's range lose chroma instead of clipping, so detail stays.
+ * Older matches (mean and spread only) keep the Reinhard transfer they were made with.
+ */
 function matchPixel(mt: ColorMatch, r: number, g: number, b: number): RGB {
   const lab = rgbToLab(r, g, b);
-  const out = lab.map((v, c) => {
-    const k = Math.min(2.5, Math.max(0.4, mt.to.s[c] / Math.max(1e-3, mt.from.s[c])));
-    return (v - mt.from.m[c]) * k + mt.to.m[c];
-  }) as RGB;
-  const [R, G, B] = labToRgb(...out);
+  let R: number, G: number, B: number;
+  const { from, to } = mt;
+  if (from.q && to.q && from.cast && to.cast) {
+    let tone = tones.get(mt);
+    if (!tone) tones.set(mt, (tone = toneMap(from.q, to.q)));
+    const L = tone(lab[0]);
+    const k = bands(lab[0]);
+    let da = 0, db = 0;
+    const all = (c: [number, number, number][]) => c[3] ?? [0, 0, 0];
+    for (let j = 0; j < 3; j++) {
+      let f = from.cast[j], t = to.cast[j];
+      if (f[2] < 0.01 || t[2] < 0.01) [f, t] = [all(from.cast), all(to.cast)];
+      if (f[2] < 0.01 || t[2] < 0.01) continue;
+      // Warm / cool moves are what looks are made of; a green / magenta move is held smaller (it reads as a fault).
+      const a = limit(t[0] - f[0], 4), bb = t[1] - f[1];
+      const len = Math.hypot(a, bb), s = len > 8 ? 8 / len : 1;
+      da += a * s * k[j];
+      db += bb * s * k[j];
+    }
+    const sat = from.c && to.c && from.c > 2 ? Math.max(0.8, Math.min(1.25, to.c / from.c)) : 1;
+    const A = (lab[1] + da) * sat, Bb = (lab[2] + db) * sat;
+    let out = labToRgb(L, A, Bb);
+    if (!inGamut(out)) {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 6; i++) {
+        const mid = (lo + hi) / 2;
+        if (inGamut(labToRgb(L, A * mid, Bb * mid))) lo = mid;
+        else hi = mid;
+      }
+      out = labToRgb(L, A * lo, Bb * lo);
+    }
+    [R, G, B] = out;
+  } else {
+    const out = lab.map((v, c) => {
+      const k = Math.min(2.5, Math.max(0.4, to.s[c] / Math.max(1e-3, from.s[c])));
+      return (v - from.m[c]) * k + to.m[c];
+    }) as RGB;
+    [R, G, B] = labToRgb(...out);
+  }
   const a = mt.strength * (mt.skin ? 1 - 0.75 * skinness(r, g, b) : 1);
   return [r + (clamp(R) - r) * a, g + (clamp(G) - g) * a, b + (clamp(B) - b) * a];
 }

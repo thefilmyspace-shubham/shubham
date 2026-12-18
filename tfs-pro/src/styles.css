@@ -91,7 +91,11 @@ h2 { margin: 0; font: 600 15px var(--display); }
 
 /* Preview */
 .preview { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg); }
-.stage-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.stage-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.stage-wrap.zoomed { cursor: grab; }
+.stage-wrap.zoomed:active { cursor: grabbing; }
+.stage-wrap.zoomed .stage { border-radius: 0; }
+.zoom-pill { min-width: 44px; font-variant-numeric: tabular-nums; }
 .stage { position: relative; max-width: 100%; max-height: 100%; background: #000; overflow: hidden; container-type: size; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
 .layer { position: absolute; transform: translate(-50%, -50%); cursor: pointer; }
 .layer video, .layer img { width: 100%; height: 100%; display: block; object-fit: fill; }
@@ -541,6 +545,15 @@ button.link { background: none; border: none; padding: 0 4px 0 0; color: var(--y
   grid-template-areas: 'nodes preview match' 'strip strip strip' 'tools tools scopes';
 }
 .color-page > * { min-width: 0; min-height: 0; }
+/* Vertical: a tall preview on the right, the tools in the middle (portrait reels). */
+.color-page.vertical {
+  grid-template-rows: minmax(0, 1fr) 290px 86px;
+  grid-template-areas: 'nodes tools match preview' 'nodes tools scopes preview' 'strip strip strip preview';
+}
+.color-page.vertical .cp-preview { position: relative; border-left: 1px solid var(--line); }
+.color-page.vertical .cp-tools { border-top: 0; }
+.color-page.vertical .cp-scopes { border-left: 1px solid var(--line); }
+.color-page.vertical .cp-match { border-left: 1px solid var(--line); }
 .cp-nodes { grid-area: nodes; border-right: 1px solid var(--line); background: var(--bg1); overflow: auto; }
 .cp-match { grid-area: match; border-left: 1px solid var(--line); background: var(--bg1); overflow: auto; }
 .cp-preview { grid-area: preview; display: flex; flex-direction: column; }

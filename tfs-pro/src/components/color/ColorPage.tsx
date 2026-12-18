@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { commit, getState, setState, toast, useStore } from '../../store';
+import { commit, getState, isVerticalLayout, setState, toast, useStore } from '../../store';
 import { autoBalance, bakeGrade, compileGrade, correctionOn, cubeText, isGraded, NEUTRAL, newNode, statsOf } from '../../model/color';
 import { Clip, ColorGrade, ColorStats, Correction, Project } from '../../model/types';
 import { clipEnd } from '../../model/timeline';
@@ -18,6 +18,7 @@ import { QualifierPanel } from './QualifierPanel';
 import { Scopes } from './Scopes';
 import { WindowPanel } from './WindowPanel';
 import { ASPECT_SIZE } from '../../model/types';
+import { Resizer } from '../Resizer';
 
 type Tool = 'wheels' | 'curves' | 'hsl' | 'window' | 'primary';
 const TOOLS: [Tool, string][] = [['wheels', 'Wheels'], ['curves', 'Curves'], ['hsl', 'HSL Qualifier'], ['window', 'Power window'], ['primary', 'Primaries · LUT']];
@@ -277,10 +278,13 @@ export function ColorPage() {
   const g = clip ? gradeOf(clip) : undefined;
   const n = g ? nodeOf(g, node) ?? g : undefined;
   const nodeNo = g && nodeOf(g, node) ? node : 1;
-  const size = ASPECT_SIZE[useStore((s) => s.project.aspect)];
+  const aspect = useStore((s) => s.project.aspect);
+  const size = ASPECT_SIZE[aspect];
+  const vertical = useStore((s) => isVerticalLayout(s.layout, aspect));
+  const previewW = useStore((s) => s.sizes.previewW);
 
   return (
-    <div className="color-page">
+    <div className={`color-page${vertical ? ' vertical' : ''}`} style={vertical ? { gridTemplateColumns: `230px minmax(0, 1fr) 300px ${previewW}px` } : undefined}>
       <aside className="cp-nodes">{clip ? <NodeList clip={clip} /> : <div className="hint" style={{ padding: 12 }}>Neeche clip strip se ek clip chuno.</div>}</aside>
       <div className="cp-preview">
         <div className="cp-bar">
@@ -292,6 +296,7 @@ export function ColorPage() {
           <span className="hint dim">Rec.709 · grade ek LUT mein: preview = export</span>
         </div>
         <Preview vertical={false} />
+        {vertical && <Resizer size="previewW" axis="x" sign={-1} min={320} max={900} label="Resize preview width" style={{ left: -3 }} />}
       </div>
       <aside className="cp-match">{clip ? <MatchPanel clip={clip} /> : null}</aside>
       <ClipStrip current={clip} />

@@ -11,6 +11,10 @@ import { editorName } from './lib/sendPrefs';
 export type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions' | 'generate' | 'voice' | 'broll' | 'autoedit';
 export type Layout = 'auto' | 'vertical' | 'classic';
 
+/** CapCut style: the preview goes in a tall right column (always for Vertical, for portrait projects on Auto). */
+export const isVerticalLayout = (layout: Layout, aspect: string): boolean =>
+  layout === 'vertical' || (layout === 'auto' && (aspect === '9:16' || aspect === '4:5'));
+
 export interface UiSizes {
   panelW: number;
   propsW: number;

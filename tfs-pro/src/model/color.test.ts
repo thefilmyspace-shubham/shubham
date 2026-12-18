@@ -163,8 +163,9 @@ describe('color', () => {
       const to = statsOf(px([0.7, 0.5, 0.3]));
       expect(to.m[2]).toBeGreaterThan(from.m[2]);
       const g = G({ match: { ref: 'warm.jpg', from, to, strength: 1, skin: false } });
+      // Towards the warm reference, but held (the look, not a repaint).
       const out = gradePixel(g, undefined, 0.4, 0.5, 0.6);
-      expect(out[0]).toBeGreaterThan(out[2]);
+      expect(out[0] - out[2]).toBeGreaterThan(-0.2 + 0.05);
       const half = gradePixel({ ...g, match: { ...g.match!, strength: 0.5 } }, undefined, 0.4, 0.5, 0.6);
       expect(half[0]).toBeGreaterThan(0.4);
       expect(half[0]).toBeLessThan(out[0]);
@@ -175,6 +176,35 @@ describe('color', () => {
       const held = gradePixel({ ...g, match: { ...g.match!, skin: true } }, undefined, ...skin);
       const moved = (c: number[]) => Math.hypot(c[0] - skin[0], c[1] - skin[1], c[2] - skin[2]);
       expect(moved(held)).toBeLessThan(moved(free) * 0.6);
+    });
+
+    it('Color Match moves the look, not the content: a green wall stays green, blacks and detail survive', () => {
+      const make = (parts: [number[], number][]) => {
+        const out: number[] = [];
+        for (const [rgb, n] of parts) for (let i = 0; i < n; i++) out.push(...rgb.map((v, c) => Math.round(v * 255 + ((i % 9) - 4) * 3 * (c + 1))), 255);
+        return new Uint8ClampedArray(out);
+      };
+      // A reel shot against a mint wall, matched to a warm close-up portrait (mostly skin and blonde hair).
+      const wall = [0.62, 0.8, 0.72] as const, black = [0.12, 0.09, 0.08] as const;
+      const from = statsOf(make([[[...wall], 600], [[0.93, 0.93, 0.92], 200], [[0.78, 0.56, 0.45], 80], [[...black], 80]]));
+      const to = statsOf(make([[[0.88, 0.66, 0.52], 500], [[0.82, 0.68, 0.42], 250], [[0.86, 0.8, 0.7], 250]]));
+      const g = G({ match: { ref: 'portrait.jpg', from, to, strength: 1, skin: true } });
+      const w = gradePixel(g, undefined, ...wall);
+      expect(w[1]).toBeGreaterThan(w[0]);
+      expect(gradePixel(g, undefined, ...black)[0]).toBeLessThan(0.25);
+      // The look still arrives: the picture warms up.
+      const grey = gradePixel(g, undefined, 0.5, 0.5, 0.5);
+      expect(grey[0] - grey[2]).toBeGreaterThan(0.04);
+      // No flattening or clipping: a ramp of greys stays a ramp.
+      let last = -1;
+      for (let v = 0.02; v <= 0.98; v += 0.04) {
+        const y = luma3(gradePixel(g, undefined, v, v, v));
+        expect(y - last).toBeGreaterThan(0.004);
+        last = y;
+      }
+      // A match saved before this change (mean and spread only) still works.
+      const old = G({ match: { ref: 'old', from: { m: from.m, s: from.s }, to: { m: to.m, s: to.s }, strength: 1, skin: false } });
+      expect(gradePixel(old, undefined, 0.5, 0.5, 0.5)[0]).toBeGreaterThan(0.5);
     });
 
     const luma3 = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getState, setState, toast as showToast, useStore } from './store';
+import { getState, isVerticalLayout, setState, toast as showToast, useStore } from './store';
 import { Header } from './components/Header';
 import { LeftPanel, ToolRail } from './components/LeftPanel';
 import { Preview } from './components/Preview';
@@ -25,8 +25,7 @@ function useGrid() {
   const layout = useStore((s) => s.layout);
   const aspect = useStore((s) => s.project.aspect);
   const sizes = useStore((s) => s.sizes);
-  const portrait = aspect === '9:16' || aspect === '4:5';
-  const vertical = layout === 'vertical' || (layout === 'auto' && portrait);
+  const vertical = isVerticalLayout(layout, aspect);
   const style: React.CSSProperties = vertical
     ? {
         gridTemplateColumns: `92px minmax(0, 1fr) ${sizes.propsW}px ${sizes.previewW}px`,
