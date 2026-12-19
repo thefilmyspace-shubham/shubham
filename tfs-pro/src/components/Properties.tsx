@@ -1,5 +1,3 @@
-import { ZOOM } from '../model/three';
-import { CameraPanel } from './CameraPanel';
 import { KARAOKE_MODES } from '../model/karaoke';
 import type { KaraokeMode } from '../model/types';
 import { ClipEffects } from './EffectsPanel';
@@ -21,6 +19,7 @@ import { ClientKit } from '../model/library';
 import { toast } from '../store';
 import { MaskPanel } from './MaskPanel';
 import { Photo3DPanel } from './Photo3DPanel';
+import { Fx3DPanel } from './Fx3DPanel';
 import { TrackPanel } from './TrackPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
@@ -169,7 +168,6 @@ export function Properties() {
   const [tab, setTab] = useState<PTab>('basic');
   const [duck, setDuck] = useState(-12);
   const transitionFocus = useStore((s) => s.transitionFocus);
-  const cameraOpen = useStore((s) => s.cameraOpen);
   useEffect(() => {
     if (transitionFocus) setTab('transition');
   }, [transitionFocus]);
@@ -178,10 +176,10 @@ export function Properties() {
 
   const tabs: [PTab, string][] = clip
     ? clip.text
-      ? [['text', 'Text'], ['anim', 'Animation'], ['basic', 'Basic']]
+      ? [['text', 'Text'], ['anim', 'Animation'], ['3d', '3D'], ['basic', 'Basic']]
       : media?.kind === 'audio'
         ? [['audio', 'Audio'], ['speed', 'Speed']]
-        : [['basic', 'Basic'], ['color', 'Color'], ['effects', 'Effects'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ...(media?.kind === 'image' || clip.photo3d ? [['3d', '3D'] as [PTab, string]] : []), ['track', 'Track']]
+        : [['basic', 'Basic'], ['color', 'Color'], ['effects', 'Effects'], ['anim', 'Animation'], ['speed', 'Speed'], ['audio', 'Audio'], ...(clip.transition ? [['transition', 'Transition'] as [PTab, string]] : []), ['mask', 'Mask'], ['3d', '3D'], ['track', 'Track']]
     : [];
   const active = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
 
@@ -192,11 +190,6 @@ export function Properties() {
       const next = setValueAt(c, prop, getState().playhead, v);
       return updateClip(p, c.id, { transform: next.transform, volume: next.volume, keyframes: next.keyframes }, settings);
     }, final);
-  const set3d = (on: boolean) =>
-    liveEdit((p) => {
-      const c = p.clips.find((x) => x.id === clip!.id)!;
-      return updateClip(p, c.id, { transform: { ...c.transform, d3: on || undefined } }, settings);
-    }, true);
   const kfFor = (prop: KfProp): KfControl | undefined => {
     if (!clip) return undefined;
     const times = keyTimes(clip, [prop]);
@@ -224,9 +217,7 @@ export function Properties() {
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
 
   let body: React.ReactNode = null;
-  if (!clip && cameraOpen && !selection.length) {
-    body = <CameraPanel />;
-  } else if (!clip) {
+  if (!clip) {
     body = (
       <>
         <h2>{selection.length > 1 ? `${selection.length} clips selected` : 'Project'}</h2>
@@ -306,40 +297,16 @@ export function Properties() {
         )}
         {active === 'basic' && (
           <>
-            <label className="field-row layer3d" title="After Effects jaisa 3D layer: clip ko gehraai (Z) mein aage-peeche karo aur X / Y / Z teeno taraf ghumao, camera perspective ke saath">
-              <span><b>3D Layer</b></span>
-              <span className="switch">
-                <input type="checkbox" aria-label="3D Layer" checked={!!clip.transform.d3} onChange={(e) => set3d(e.target.checked)} />
-                <span />
-              </span>
-            </label>
             <Slider label="Scale" unit="%" value={t.scale * 100} min={10} max={400} lo={1} hi={2000} step={1} reset={100}
               onChange={(v, f) => setProp('scale', v / 100, f)} kf={kfFor('scale')} />
             <Slider label="Position X" unit="px" value={t.x * W} min={-W} max={W} lo={-5 * W} hi={5 * W} step={1} reset={0}
               onChange={(v, f) => setProp('x', v / W, f)} kf={kfFor('x')} />
             <Slider label="Position Y" unit="px" value={-t.y * H} min={-H} max={H} lo={-5 * H} hi={5 * H} step={1} reset={0}
               onChange={(v, f) => setProp('y', -v / H, f)} kf={kfFor('y')} />
-            {t.d3 && (
-              <Slider label="Position Z" unit="px" value={(t.z ?? 0) * W} min={-W} max={3 * W} lo={-ZOOM * W * 0.95} hi={50 * W} step={1} reset={0}
-                onChange={(v, f) => setProp('z', v / W, f)} kf={kfFor('z')} />
-            )}
-            {t.d3 && (
-              <>
-                <Slider label="X Rotation" unit="°" value={t.rx ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
-                  onChange={(v, f) => setProp('rx', v, f)} kf={kfFor('rx')} />
-                <Slider label="Y Rotation" unit="°" value={t.ry ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
-                  onChange={(v, f) => setProp('ry', v, f)} kf={kfFor('ry')} />
-              </>
-            )}
-            <Slider label={t.d3 ? 'Z Rotation' : 'Rotation'} unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+            <Slider label="Rotation" unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
               onChange={(v, f) => setProp('rotation', v, f)} kf={kfFor('rotation')} />
             <Slider label="Opacity" unit="%" value={t.opacity * 100} min={0} max={100} step={1} reset={100}
               onChange={(v, f) => setProp('opacity', v / 100, f)} kf={kfFor('opacity')} />
-            {t.d3 && (
-              <p className="hint">
-                3D: Z minus = camera ke paas (bada), plus = door (chhota). X Rotation = upar-neeche jhukna, Y Rotation = left-right ghoomna. Saari 3D layers ek hi Camera se dikhti hain: timeline toolbar › <b>Camera</b>.
-              </p>
-            )}
             <p className="hint">
               ◆ dabao = keyframe. Aage jao, value badlo: naya keyframe khud lagega. ‹ › = pichla / agla. Position {W}×{H} px, Y upar = plus.
             </p>
@@ -456,7 +423,27 @@ export function Properties() {
           </>
         )}
         {active === 'mask' && <MaskPanel clip={clip} W={W} H={H} />}
-        {active === '3d' && <Photo3DPanel clip={clip} />}
+        {active === '3d' && (
+          <>
+            <Fx3DPanel clip={clip} />
+            <div className="card-box">
+              <b>Khud ghumao (3D)</b>
+              <Slider label="X Rotation (aage-peeche)" unit="°" value={t.rx ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+                onChange={(v, f) => setProp('rx', v, f)} kf={kfFor('rx')} />
+              <Slider label="Y Rotation (left-right)" unit="°" value={t.ry ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
+                onChange={(v, f) => setProp('ry', v, f)} kf={kfFor('ry')} />
+              <Slider label="Depth (paas / door)" unit="px" value={-(t.z ?? 0) * W} min={-2 * W} max={W} lo={-50 * W} hi={W * 1.3} step={1} reset={0}
+                onChange={(v, f) => setProp('z', -v / W, f)} kf={kfFor('z')} />
+              <p className="hint" style={{ margin: 0 }}>Depth plus = paas (bada), minus = door (chhota). ◆ = keyframe. Upar wale 3D effects inke upar lagte hain.</p>
+            </div>
+            {(media?.kind === 'image' || clip.photo3d) && (
+              <div className="card-box">
+                <b>Photo ko 3D banao (depth se)</b>
+                <Photo3DPanel clip={clip} />
+              </div>
+            )}
+          </>
+        )}
         {active === 'track' && <TrackPanel clip={clip} />}
         {advanced && (
           <div className="field">

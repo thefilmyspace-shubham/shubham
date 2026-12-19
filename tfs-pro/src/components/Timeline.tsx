@@ -19,7 +19,7 @@ import { Action } from '../lib/keymap';
 import { keyTimes } from '../model/keyframes';
 import { maxTransition, previousClip, TRANSITIONS } from '../model/transitions';
 import {
-  IconBeats, IconBlade, IconCamera, IconCaptions, IconDeleteLeft, IconDeleteRight, IconEye, IconFit, IconFreeze, IconLink, IconLock,
+  IconBeats, IconBlade, IconCaptions, IconDeleteLeft, IconDeleteRight, IconEye, IconFit, IconFreeze, IconLink, IconLock,
   IconMagnet, IconMarker, IconMirror, IconPointer, IconRedo, IconRotate, IconSkim, IconSnap, IconSpeaker, IconSplit,
   IconTrash, IconUndo, IconZoomIn, IconZoomOut,
 } from './Icons';
@@ -273,7 +273,6 @@ export function Timeline() {
       {opts.text && <span>{opts.text}</span>}
     </button>
   );
-  const cameraOpen = useStore((s) => s.cameraOpen);
   const beatsOn = project.clips.some((c) => project.media.find((m) => m.id === c.mediaId)?.beats);
 
   return (
@@ -304,9 +303,6 @@ export function Timeline() {
         <span className="sep" />
         <button className={`btn small${beatsOn ? ' on' : ''}`} title={hint('Auto Beats: music ki beat pe nishaan, clips beat pe chipakti hain. Dobara dabao = hatao', 'autoBeats')} onClick={() => void autoBeats()}>
           <span className="inline"><IconBeats /> Beats</span>
-        </button>
-        <button className={`btn small${cameraOpen ? ' on' : ''}`} title="Camera (After Effects jaisa): saari 3D layers ka ek common camera, keyframes ke saath" onClick={() => setState({ cameraOpen: true, selection: [] })}>
-          <span className="inline"><IconCamera /> Camera</span>
         </button>
         <button className="tb" aria-label="Auto Captions" title="Auto Captions: Text tab mein khulta hai" onClick={() => setState({ tab: 'text' })}>
           <IconCaptions />

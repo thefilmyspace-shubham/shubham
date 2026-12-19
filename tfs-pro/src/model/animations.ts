@@ -2,6 +2,7 @@
 // turned into eased keyframes when drawn, so an out animation stays at the end after a trim.
 import { Clip, ClipAnim, Ease, Keyframe, KfProp } from './types';
 import { interp, keys } from './keyframes';
+import { bake3d } from './fx3d';
 
 type Prop = Exclude<KfProp, 'volume'>;
 /** How a property starts (in) or ends (out), from its normal value. */
@@ -56,8 +57,12 @@ const baseOf = (c: Clip, prop: Prop, t: number) => {
 
 const cache = new WeakMap<Clip, Clip>();
 
-/** The clip with its animation presets turned into keyframes (what preview and export draw). */
+/** The clip with its 2D and 3D animation presets turned into keyframes (what preview and export draw). */
 export function bakeAnim(c: Clip): Clip {
+  return bake3d(bake2d(c));
+}
+
+function bake2d(c: Clip): Clip {
   const a = c.anim;
   if (!a || (!a.in && !a.out && !a.loop)) return c;
   const hit = cache.get(c);

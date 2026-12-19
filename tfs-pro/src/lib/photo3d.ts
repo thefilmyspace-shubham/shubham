@@ -285,7 +285,7 @@ export async function make3dClip(clipId: string, settings: Omit<Photo3D, 'source
   const seconds = (clip.out - clip.in) / (clip.speed || 1);
   const fps = p0.fps || 30;
   const frames = frameCount(seconds, fps);
-  const cam = settings.camera ?? presetCamera(settings.move, settings.amount, seconds, scene.focus(settings.depth));
+  const cam = presetCamera(settings.move, settings.amount, seconds, scene.focus(settings.depth));
   const tag = `cam${hash(JSON.stringify(cam))}-${settings.depth.toFixed(2)}-${seconds.toFixed(2)}-${fps}`;
   const dir = await invoke<string>('photo3d_start', { path: photo.path, tag });
   cancelled = false;
@@ -308,7 +308,7 @@ export async function make3dClip(clipId: string, settings: Omit<Photo3D, 'source
   const { importPaths } = await import('./platform');
   const [video] = await importPaths([out]);
   if (!video) throw new Error('3D video import nahi hui');
-  commit((p) => apply3d(p, clipId, { ...video, bin: photo.bin, needsProxy: false }, { ...settings, camera: cam, source: photo.id }));
+  commit((p) => apply3d(p, clipId, { ...video, bin: photo.bin, needsProxy: false }, { move: settings.move, amount: settings.amount, depth: settings.depth, source: photo.id }));
   onStep('Ho gaya', 100);
   toast('3D clip lag gaya. Photo Media mein hai; Properties › 3D › "Wapas photo" se wapas.');
 }

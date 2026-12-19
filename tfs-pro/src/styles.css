@@ -746,11 +746,3 @@ body.picking .preview .layer { cursor: crosshair; }
 
 .update-pill { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 .pill.update-pill { background: var(--accent-soft); color: var(--text); }
-.layer3d { padding: 6px 8px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2, rgba(255,255,255,0.03)); }
-.layer3d .switch { display: block; margin-top: 0; }
-.cam-tools button { flex: 1; }
-.cam-time { display: flex; align-items: center; gap: 8px; }
-.cam-time .num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
-.cam-track { position: relative; flex: 1; display: flex; align-items: center; }
-.cam-track input { width: 100%; }
-.cam-key { position: absolute; top: -7px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--yellow, #ffd25e); transform: rotate(45deg); cursor: pointer; }

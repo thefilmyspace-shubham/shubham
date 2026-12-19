@@ -63,8 +63,14 @@ export function valueAt(c: Clip, prop: KfProp, T: number): number {
   return ks.length ? interp(ks, srcTime(c, T)) : baseValue(c, prop);
 }
 
+/** A 3D layer: switched on, or turned / moved in depth (3D tab). */
+export function uses3d(c: Clip): boolean {
+  const t = c.transform;
+  return !!(t.d3 || t.z || t.rx || t.ry || isAnimated(c, 'z') || isAnimated(c, 'rx') || isAnimated(c, 'ry'));
+}
+
 export function transformAt(c: Clip, T: number): Transform {
-  if (!c.keyframes) return c.transform;
+  if (!c.keyframes) return uses3d(c) && !c.transform.d3 ? { ...c.transform, d3: true } : c.transform;
   return {
     scale: valueAt(c, 'scale', T),
     x: valueAt(c, 'x', T),
@@ -72,7 +78,7 @@ export function transformAt(c: Clip, T: number): Transform {
     rotation: valueAt(c, 'rotation', T),
     opacity: valueAt(c, 'opacity', T),
     flip: c.transform.flip,
-    ...(c.transform.d3 ? { d3: true, z: valueAt(c, 'z', T), rx: valueAt(c, 'rx', T), ry: valueAt(c, 'ry', T) } : {}),
+    ...(uses3d(c) ? { d3: true, z: valueAt(c, 'z', T), rx: valueAt(c, 'rx', T), ry: valueAt(c, 'ry', T) } : {}),
   };
 }
 
