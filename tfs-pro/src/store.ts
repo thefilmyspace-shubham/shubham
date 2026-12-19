@@ -113,7 +113,7 @@ let state: State = {
   playhead: 0,
   playing: false,
   zoom: 60,
-  settings: { magnet: true, snapping: true, linkage: true, previewAxis: false, skimming: true },
+  settings: { magnet: true, snapping: true, linkage: true, previewAxis: false, skimming: loadSkim() },
   tab: 'media',
   layout: 'auto',
   sizes: loadSizes(),
@@ -160,6 +160,15 @@ function loadPerfSafe(): Perf {
   return { ...DEFAULT_PERF };
 }
 
+/** Preview axis (hover shows the frame under the mouse): off unless the user turned it on. */
+function loadSkim(): boolean {
+  try {
+    return localStorage.getItem('tfs.skim') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function loadKeys(): KeySettings {
   try {
     const raw = localStorage.getItem('tfs.keys');
@@ -192,6 +201,7 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   state = { ...state, ...next };
   if (next.sizes) localStorage.setItem('tfs.sizes', JSON.stringify(state.sizes));
   if (next.keys) localStorage.setItem('tfs.keys', JSON.stringify(state.keys));
+  if (next.settings) localStorage.setItem('tfs.skim', state.settings.skimming ? '1' : '0');
   listeners.forEach((l) => l());
 }
 
