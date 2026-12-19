@@ -2,7 +2,8 @@
 // to a video clip that replaces the photo on the timeline (so preview and export need nothing new).
 import { commit, getState, toast } from '../store';
 import type { Clip, MediaItem, Project } from '../model/types';
-import { apply3d, cameraAt, cleanDepth, focusOf, frameCount, modelSize, overscan, renderSize, type Move3D, type Photo3D } from '../model/photo3d';
+import { apply3d, cleanDepth, focusOf, frameCount, modelSize, renderSize, type Photo3D } from '../model/photo3d';
+import { camAt, camOverscan, presetCamera, viewOf, type Camera3D } from '../model/camera3d';
 export { remove3d } from '../model/photo3d';
 import { isDesktop } from './platform';
 
@@ -85,18 +86,18 @@ export async function depthOf(key: string, img: HTMLImageElement | ImageBitmap, 
 const VS = `#version 300 es
 in vec2 a_uv;
 uniform sampler2D u_depth;
-uniform vec3 u_cam;
-uniform float u_focus, u_zoom, u_range, u_vertigo;
+uniform vec3 u_pos;
+uniform mat3 u_rot;
+uniform float u_m, u_range, u_aspect;
 out vec2 v_uv;
 void main() {
   float near = textureLod(u_depth, a_uv, 0.0).r;
   float d = 1.0 + (1.0 - near) * u_range;
   vec2 uv = vec2(a_uv.x * 2.0 - 1.0, 1.0 - a_uv.y * 2.0);
-  float qz = d - u_cam.z;
-  float k = u_focus - u_cam.z;
-  float m = u_zoom * (u_vertigo > 0.5 ? k / u_focus : 1.0);
-  vec2 p = m * (uv * d - u_cam.xy) / qz + m * u_cam.xy / k;
-  gl_Position = vec4(p, clamp((qz - 2.0) / 2.0, -1.0, 1.0), 1.0);
+  vec3 q = vec3(uv.x * u_aspect * d, uv.y * d, d) - u_pos;
+  vec3 c = q * u_rot;
+  float z = max(c.z, 0.01);
+  gl_Position = vec4(u_m * c.x / (z * u_aspect), u_m * c.y / z, clamp((z - 2.0) / 3.0, -1.0, 1.0), 1.0);
   v_uv = a_uv;
 }`;
 const FS = `#version 300 es
@@ -184,12 +185,18 @@ export class Scene3D {
     gl.bindVertexArray(null);
   }
 
-  /** Draw the frame at s (0 – 1 through the move). */
-  draw(move: Move3D, amount: number, range: number, s: number) {
+  /** How far the subject is (the plane the camera looks at). */
+  focus(range: number) {
+    return focusOf(this.near, range);
+  }
+
+  /** Draw the frame at time t (seconds) of a clip `seconds` long, through the camera. */
+  draw(cam: Camera3D, range: number, t: number, seconds: number) {
     const gl = this.gl;
-    const focus = focusOf(this.near, range);
-    const zoom = overscan(move, amount, range, focus);
-    const c = cameraAt(move, amount, s);
+    const focus = this.focus(range);
+    const aspect = gl.drawingBufferWidth / Math.max(1, gl.drawingBufferHeight);
+    const zoom = camOverscan(cam, seconds, range, focus, aspect);
+    const view = viewOf(camAt(cam, t), focus, cam.poi);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -202,11 +209,12 @@ export class Scene3D {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.depth);
     gl.uniform1i(gl.getUniformLocation(this.prog, 'u_depth'), 1);
-    gl.uniform3f(gl.getUniformLocation(this.prog, 'u_cam'), c.x, c.y, c.z);
-    gl.uniform1f(gl.getUniformLocation(this.prog, 'u_focus'), focus);
-    gl.uniform1f(gl.getUniformLocation(this.prog, 'u_zoom'), zoom);
+    gl.uniform3f(gl.getUniformLocation(this.prog, 'u_pos'), ...view.pos);
+    // Columns right, up, forward: q * M = (q·right, q·up, q·forward).
+    gl.uniformMatrix3fv(gl.getUniformLocation(this.prog, 'u_rot'), false, [...view.right, ...view.up, ...view.fwd]);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'u_m'), view.m * zoom);
     gl.uniform1f(gl.getUniformLocation(this.prog, 'u_range'), range);
-    gl.uniform1f(gl.getUniformLocation(this.prog, 'u_vertigo'), move === 'vertigo' ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'u_aspect'), aspect);
     gl.bindVertexArray(this.vao);
     gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
@@ -233,6 +241,13 @@ export function sourcePhoto(p: Project, clip: Clip): MediaItem | undefined {
 }
 
 // ---- Making the clip -------------------------------------------------------------------------
+
+/** Short name for a camera setup (file names). */
+const hash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+};
 
 let cancelled = false;
 export const cancelRender = () => {
@@ -270,13 +285,14 @@ export async function make3dClip(clipId: string, settings: Omit<Photo3D, 'source
   const seconds = (clip.out - clip.in) / (clip.speed || 1);
   const fps = p0.fps || 30;
   const frames = frameCount(seconds, fps);
-  const tag = `${settings.move}-${settings.amount.toFixed(2)}-${settings.depth.toFixed(2)}-${seconds.toFixed(2)}-${fps}`;
+  const cam = settings.camera ?? presetCamera(settings.move, settings.amount, seconds, scene.focus(settings.depth));
+  const tag = `cam${hash(JSON.stringify(cam))}-${settings.depth.toFixed(2)}-${seconds.toFixed(2)}-${fps}`;
   const dir = await invoke<string>('photo3d_start', { path: photo.path, tag });
   cancelled = false;
   try {
     for (let i = 0; i < frames; i++) {
       if (cancelled) throw new Error('Cancel');
-      scene.draw(settings.move, settings.amount, settings.depth, i / (frames - 1));
+      scene.draw(cam, settings.depth, (seconds * i) / (frames - 1), seconds);
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.95));
       if (!blob) throw new Error('Frame nahi bana');
       await invoke('photo3d_frame', { dir, index: i, jpg: await toB64(blob) });
@@ -292,7 +308,7 @@ export async function make3dClip(clipId: string, settings: Omit<Photo3D, 'source
   const { importPaths } = await import('./platform');
   const [video] = await importPaths([out]);
   if (!video) throw new Error('3D video import nahi hui');
-  commit((p) => apply3d(p, clipId, { ...video, bin: photo.bin, needsProxy: false }, { ...settings, source: photo.id }));
+  commit((p) => apply3d(p, clipId, { ...video, bin: photo.bin, needsProxy: false }, { ...settings, camera: cam, source: photo.id }));
   onStep('Ho gaya', 100);
   toast('3D clip lag gaya. Photo Media mein hai; Properties › 3D › "Wapas photo" se wapas.');
 }

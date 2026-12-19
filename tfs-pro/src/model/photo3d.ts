@@ -14,6 +14,8 @@ export interface Photo3D {
   amount: number;
   /** How deep the scene is, 0.2 – 1.5 (more = stronger parallax, more stretching at edges). */
   depth: number;
+  /** The After Effects style camera with keyframes (older clips have only move + amount). */
+  camera?: import('./camera3d').Camera3D;
 }
 
 export const MOVES: { id: Move3D; label: string; hint: string }[] = [
