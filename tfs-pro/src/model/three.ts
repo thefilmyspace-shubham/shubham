@@ -5,7 +5,8 @@
 // One 4×4 matrix per layer drives both the preview (CSS matrix3d) and the export (FFmpeg perspective corners).
 import type { Clip } from './types';
 import { transformAt, uses3d } from './keyframes';
-import { camAt, LENS, type Camera3D, type CamValues } from './camera3d';
+import { camAt, camKeys, LENS, setCam, type Camera3D, type CamProp, type CamValues } from './camera3d';
+import type { Keyframe } from './types';
 
 /** Camera distance (zoom) as a multiple of frame width: After Effects' default 50 mm camera. */
 export const ZOOM = 1.38889;
@@ -208,4 +209,71 @@ export function perspective3d(c: Clip, iw: number, ih: number, smax: number, W: 
     `perspective=${xy}:sense=destination:eval=frame`,
     ...soft,
   ];
+}
+
+// ---- Camera moves (presets): one click makes the keyframes ------------------------------------
+
+export type CamMove = 'dollyIn' | 'dollyOut' | 'orbitL' | 'orbitR' | 'craneUp' | 'craneDown' | 'flyIn' | 'dutch' | 'pushPan' | 'lensZoom' | 'rackFocus';
+export const CAM_MOVES: { id: CamMove; label: string; hint: string }[] = [
+  { id: 'dollyIn', label: 'Dolly In', hint: 'Camera aage badhta hai (layers paas aati hain)' },
+  { id: 'dollyOut', label: 'Dolly Out', hint: 'Camera peeche hat-ta hai' },
+  { id: 'orbitL', label: 'Orbit Left', hint: 'Camera frame ke beech ke chaaron taraf left ghoomta hai' },
+  { id: 'orbitR', label: 'Orbit Right', hint: 'Camera right ghoomta hai' },
+  { id: 'craneUp', label: 'Crane Up', hint: 'Camera upar uthta hai, neeche dekhta hua' },
+  { id: 'craneDown', label: 'Crane Down', hint: 'Camera neeche aata hai, upar dekhta hua' },
+  { id: 'flyIn', label: 'Fly In', hint: 'Camera tezi se andar ghusta hai (layers ke beech se)' },
+  { id: 'dutch', label: 'Dutch Roll', hint: 'Camera thoda tircha (roll) hota hai, thoda aage badhte hue' },
+  { id: 'pushPan', label: 'Push + Pan', hint: 'Aage badhte hue right ghoomna: filmy reveal' },
+  { id: 'lensZoom', label: 'Lens Zoom', hint: 'Camera wahin, lens zoom (50 se 90 mm): perspective nahi badalta' },
+  { id: 'rackFocus', label: 'Rack Focus', hint: 'Focus paas se door jaata hai (Focus blur on karke)' },
+];
+
+/** Replace a property's keys inside [a, b] with these. */
+function putKeys(cam: Camera3D, p: CamProp, a: number, b: number, keys: Keyframe[]): Camera3D {
+  const outside = camKeys(cam, p).filter((k) => k.t < a - 1e-6 || k.t > b + 1e-6);
+  return { ...cam, keys: { ...cam.keys, [p]: [...outside, ...keys].sort((x, y) => x.t - y.t) } };
+}
+
+/** Make a camera move from time T0, `dur` seconds long, starting from where the camera is then. */
+export function applyCamMove(cam: Camera3D, move: CamMove, T0: number, dur: number, W: number, H: number): Camera3D {
+  const v = camAt(cam, T0);
+  const T1 = T0 + Math.max(0.2, dur);
+  const two = (c: Camera3D, p: CamProp, to: number) => putKeys(c, p, T0, T1, [{ t: T0, v: v[p], ease: 'inout' }, { t: T1, v: to, ease: 'inout' }]);
+  let c = cam;
+  switch (move) {
+    case 'dollyIn': return two(c, 'z', v.z + 0.45);
+    case 'dollyOut': return two(c, 'z', v.z - 0.6);
+    case 'flyIn': return two(c, 'z', v.z + 1.15);
+    case 'craneUp': c = two(c, 'y', v.y - 0.35); return c.poi ? c : two(c, 'tilt', v.tilt - 12);
+    case 'craneDown': c = two(c, 'y', v.y + 0.35); return c.poi ? c : two(c, 'tilt', v.tilt + 12);
+    case 'dutch': c = two(c, 'roll', v.roll + 12); return two(c, 'z', v.z + 0.15);
+    case 'pushPan': c = two(c, 'z', v.z + 0.35); return two(c, 'pan', v.pan + 12);
+    case 'lensZoom': return two(c, 'zoom', Math.min(200, v.zoom * 1.8));
+    case 'rackFocus': {
+      c = v.blur > 0 ? c : setCam(c, 'blur', T0, 60);
+      return two(c, 'focus', v.focus + 1.2);
+    }
+    case 'orbitL':
+    case 'orbitR': {
+      // Around the frame centre on an eased arc: keys along the circle so the distance stays the same.
+      const D = ZOOM * W;
+      const pos = [v.x * W, v.y * H, -D + v.z * W];
+      const r = Math.hypot(pos[0], pos[2]) || D;
+      const yaw0 = Math.atan2(pos[0], -pos[2]);
+      const turn = (move === 'orbitL' ? -1 : 1) * (Math.PI / 5);
+      const n = 8;
+      const xs: Keyframe[] = [], zs: Keyframe[] = [];
+      for (let i = 0; i <= n; i++) {
+        const s = i / n;
+        const e = s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2;
+        const yaw = yaw0 + turn * e;
+        const t = T0 + (T1 - T0) * s;
+        xs.push({ t, v: (r * Math.sin(yaw)) / W, ease: 'linear' });
+        zs.push({ t, v: (D - r * Math.cos(yaw)) / W, ease: 'linear' });
+      }
+      c = putKeys(c, 'x', T0, T1, xs);
+      c = putKeys(c, 'z', T0, T1, zs);
+      return c.poi ? c : { ...c, poi: true };
+    }
+  }
 }

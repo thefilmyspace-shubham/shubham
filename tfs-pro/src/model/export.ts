@@ -1,6 +1,6 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { is3d, layerDepth, perspective3d } from './three';
+import { compCamAt, is3d, layerDepth, perspective3d } from './three';
 import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project, TextFx } from './types';
 import { ffExpr, isAnimated, range, valueAt, transformAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
@@ -414,6 +414,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       base = o;
       return;
     }
+    const poi = p.camera?.poi ?? true;
     const k0 = Math.floor(Math.min(...items.map((x) => x.c.start)) * s.fps);
     const k1 = Math.ceil(Math.max(...items.map((x) => clipEnd(x.c))) * s.fps);
     const segs: { a: number; b: number; order: number[] }[] = [];
@@ -422,7 +423,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       const order = items
         .map((x, i) => ({ i, on: t >= x.c.start && t < clipEnd(x.c), d: 0 }))
         .filter((x) => x.on)
-        .map((x) => ({ ...x, d: layerDepth(transformAt(items[x.i].c, t), undefined, true, W, H) }))
+        .map((x) => ({ ...x, d: layerDepth(transformAt(items[x.i].c, t), compCamAt(p.camera, t), poi, W, H) }))
         .sort((a, b) => b.d - a.d || a.i - b.i)
         .map((x) => x.i);
       const last = segs[segs.length - 1];
@@ -500,7 +501,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
           }
           const chain = [
             ...(turns ? ['format=yuva444p'] : [`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws]),
-            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps, undefined, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`) : [perspectiveFor(c, sq, smax, s.fps)]),
+            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps, p.camera, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`) : [perspectiveFor(c, sq, smax, s.fps)]),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
           ];
@@ -659,7 +660,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       }
       chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (is3d(c)) {
-        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps, undefined, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`));
+        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps, p.camera, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`));
       } else if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;

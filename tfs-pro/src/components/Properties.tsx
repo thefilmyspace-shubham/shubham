@@ -4,7 +4,7 @@ import { ClipEffects } from './EffectsPanel';
 import { useEffect, useState } from 'react';
 import { commit, getState, setState, useStore } from '../store';
 import { ASPECT_SIZE, Clip, KfProp, Project, TextStyle } from '../model/types';
-import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, valueAt } from '../model/keyframes';
+import { isAnimated, keyAt, keyTimes, setValueAt, toggleKey, transformAt, uses3d, valueAt } from '../model/keyframes';
 import { clipEnd } from '../model/timeline';
 import { clipDuration, setSpeed, updateClip } from '../model/timeline';
 import { applyTransition, autoBeats, captionsStyleToAll, autoDuck, detachAudio, removeDuck, removeTransition, seek, withTransitionDuration } from '../actions';
@@ -20,6 +20,9 @@ import { toast } from '../store';
 import { MaskPanel } from './MaskPanel';
 import { Photo3DPanel } from './Photo3DPanel';
 import { Fx3DPanel } from './Fx3DPanel';
+import { CameraPanel } from './CameraPanel';
+import { ZOOM } from '../model/three';
+import { clear3d, has3dFx } from '../model/fx3d';
 import { TrackPanel } from './TrackPanel';
 import { SpeedCurvePanel } from './SpeedCurve';
 import { ColorPanel } from './ColorPanel';
@@ -168,6 +171,7 @@ export function Properties() {
   const [tab, setTab] = useState<PTab>('basic');
   const [duck, setDuck] = useState(-12);
   const transitionFocus = useStore((s) => s.transitionFocus);
+  const cameraOpen = useStore((s) => s.cameraOpen);
   useEffect(() => {
     if (transitionFocus) setTab('transition');
   }, [transitionFocus]);
@@ -190,6 +194,12 @@ export function Properties() {
       const next = setValueAt(c, prop, getState().playhead, v);
       return updateClip(p, c.id, { transform: next.transform, volume: next.volume, keyframes: next.keyframes }, settings);
     }, final);
+  const is3dNow = !!clip && (uses3d(clip) || has3dFx(clip));
+  const set3dLayer = (on: boolean) =>
+    liveEdit((p) => {
+      const c = p.clips.find((x) => x.id === clip!.id)!;
+      return updateClip(p, c.id, on ? { transform: { ...c.transform, d3: true } } : clear3d(c), settings);
+    }, true);
   const kfFor = (prop: KfProp): KfControl | undefined => {
     if (!clip) return undefined;
     const times = keyTimes(clip, [prop]);
@@ -217,7 +227,9 @@ export function Properties() {
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
 
   let body: React.ReactNode = null;
-  if (!clip) {
+  if (!clip && cameraOpen && !selection.length) {
+    body = <CameraPanel />;
+  } else if (!clip) {
     body = (
       <>
         <h2>{selection.length > 1 ? `${selection.length} clips selected` : 'Project'}</h2>
@@ -425,16 +437,32 @@ export function Properties() {
         {active === 'mask' && <MaskPanel clip={clip} W={W} H={H} />}
         {active === '3d' && (
           <>
-            <Fx3DPanel clip={clip} />
             <div className="card-box">
-              <b>Khud ghumao (3D)</b>
-              <Slider label="X Rotation (aage-peeche)" unit="°" value={t.rx ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
-                onChange={(v, f) => setProp('rx', v, f)} kf={kfFor('rx')} />
-              <Slider label="Y Rotation (left-right)" unit="°" value={t.ry ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0}
-                onChange={(v, f) => setProp('ry', v, f)} kf={kfFor('ry')} />
-              <Slider label="Depth (paas / door)" unit="px" value={-(t.z ?? 0) * W} min={-2 * W} max={W} lo={-50 * W} hi={W * 1.3} step={1} reset={0}
-                onChange={(v, f) => setProp('z', -v / W, f)} kf={kfFor('z')} />
-              <p className="hint" style={{ margin: 0 }}>Depth plus = paas (bada), minus = door (chhota). ◆ = keyframe. Upar wale 3D effects inke upar lagte hain.</p>
+              <label className="field-row" title="3D Layer: clip ko 3D mein rakho (X / Y / Z), teeno taraf ghumao, aur Camera se dekho">
+                <span><b>3D Layer</b></span>
+                <span className="switch">
+                  <input type="checkbox" aria-label="3D Layer" checked={is3dNow} onChange={(e) => set3dLayer(e.target.checked)} />
+                  <span />
+                </span>
+              </label>
+              {is3dNow && (
+                <>
+                  <span className="lbl">Position</span>
+                  <Slider label="X" unit="px" value={t.x * W} min={-W} max={W} lo={-5 * W} hi={5 * W} step={1} reset={0} onChange={(v, f) => setProp('x', v / W, f)} kf={kfFor('x')} />
+                  <Slider label="Y" unit="px" value={-t.y * H} min={-H} max={H} lo={-5 * H} hi={5 * H} step={1} reset={0} onChange={(v, f) => setProp('y', -v / H, f)} kf={kfFor('y')} />
+                  <Slider label="Z (minus = paas, plus = door)" unit="px" value={(t.z ?? 0) * W} min={-W} max={3 * W} lo={-ZOOM * W * 0.95} hi={50 * W} step={1} reset={0} onChange={(v, f) => setProp('z', v / W, f)} kf={kfFor('z')} />
+                  <span className="lbl">Rotation</span>
+                  <Slider label="X (aage-peeche)" unit="°" value={t.rx ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0} onChange={(v, f) => setProp('rx', v, f)} kf={kfFor('rx')} />
+                  <Slider label="Y (left-right)" unit="°" value={t.ry ?? 0} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0} onChange={(v, f) => setProp('ry', v, f)} kf={kfFor('ry')} />
+                  <Slider label="Z (seedha ghumana)" unit="°" value={t.rotation} min={-180} max={180} lo={-3600} hi={3600} step={0.1} reset={0} onChange={(v, f) => setProp('rotation', v, f)} kf={kfFor('rotation')} />
+                </>
+              )}
+              <button className="btn primary" onClick={() => setState({ cameraOpen: true, selection: [] })}>🎥 Camera kholo</button>
+              <p className="hint" style={{ margin: 0 }}>Har 3D layer ko X / Y / Z pe rakho, phir ek hi Camera se sab ko ek saath ghumao (Orbit, Dolly, Crane…). ◆ = keyframe.</p>
+            </div>
+            <div className="card-box">
+              <b>3D Effects (ek tap)</b>
+              <Fx3DPanel clip={clip} />
             </div>
             {(media?.kind === 'image' || clip.photo3d) && (
               <div className="card-box">

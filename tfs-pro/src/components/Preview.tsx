@@ -1,4 +1,5 @@
-import { layer3dCss, layerDepth } from '../model/three';
+import { compCamAt, layer3dCss, layerBlur, layerDepth } from '../model/three';
+import { cameraToolStep } from './CameraPanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
@@ -135,7 +136,10 @@ function VisualClip({ c, m, project, selected, sound, z }: {
   const t = transformAt(bakeAnim(c), playhead);
   // 3D layer: seen through the comp camera (same matrix as the export).
   const stageW = useStore((s) => s.stageW);
-  const d3 = t.d3 ? layer3dCss(t, undefined, true, W, H, (stageW || W) / W) : null;
+  const camNow = t.d3 ? compCamAt(project.camera, playhead) : undefined;
+  const d3 = t.d3 ? layer3dCss(t, camNow, project.camera?.poi ?? true, W, H, (stageW || W) / W) : null;
+  // Focus blur (camera depth of field), in screen px.
+  const soft = t.d3 ? layerBlur(t, camNow, project.camera?.poi ?? true, W, H) * ((stageW || W) / W) : 0;
   const base = {
     left: d3 ? '50%' : `calc(50% + ${t.x * 100}%)`,
     top: d3 ? '50%' : `calc(50% + ${t.y * 100}%)`,
@@ -145,7 +149,7 @@ function VisualClip({ c, m, project, selected, sound, z }: {
     zIndex: d3 ? undefined : z,
   } as React.CSSProperties;
   const in3d = (el: React.ReactElement) =>
-    d3 ? <div className="persp3d" style={{ perspective: `${d3.perspective}px`, zIndex: z }}>{el}</div> : el;
+    d3 ? <div className="persp3d" style={{ perspective: `${d3.perspective}px`, zIndex: z, filter: soft > 0.3 ? `blur(${soft.toFixed(2)}px)` : undefined }}>{el}</div> : el;
 
   if (c.text) {
     return in3d(
@@ -310,10 +314,12 @@ function drawOrder(project: Project, drawn: Clip[], T: number): string {
   const tracks = project.tracks.filter((t) => t.kind !== 'audio').reverse();
   const list = tracks.flatMap((t) => drawn.filter((c) => c.trackId === t.id && !c.disabled).sort((a, b) => a.start - b.start));
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
+  const cam = compCamAt(project.camera, T);
+  const poi = project.camera?.poi ?? true;
   const out: string[] = [];
   let run: Clip[] = [];
   const flush = () => {
-    const depth = (c: Clip) => (T >= c.start && T < clipEnd(c) ? layerDepth(transformAt(bakeAnim(c), T), undefined, true, W, H) : 0);
+    const depth = (c: Clip) => (T >= c.start && T < clipEnd(c) ? layerDepth(transformAt(bakeAnim(c), T), cam, poi, W, H) : 0);
     run.map((c, i) => ({ c, i, d: depth(c) })).sort((a, b) => b.d - a.d || a.i - b.i).forEach((x) => out.push(x.c.id));
     run = [];
   };
@@ -343,12 +349,19 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   const order = useStore((s) => drawOrder(s.project, drawn, viewTime(s)));
   const zOf = useMemo(() => new Map(order.split(',').map((id, i) => [id, i + 1] as const)), [order]);
   const drag = useRef<{ id: string; x: number; y: number; ox: number; oy: number; before: Project } | null>(null);
+  const camDrag = useRef<{ x: number; y: number; tool: 'orbit' | 'xy' | 'z'; moved: boolean; dx: number; dy: number } | null>(null);
 
   return (
     <div
       style={{ position: 'absolute', inset: 0 }}
       onPointerDown={(e) => {
         const s = getState();
+        // Camera tool (Camera panel): drag moves the comp camera instead of a clip.
+        if (s.camTool !== 'off' && s.cameraOpen && stage.current) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          camDrag.current = { x: e.clientX, y: e.clientY, tool: e.button === 1 ? 'xy' : e.button === 2 ? 'z' : s.camTool, moved: false, dx: 0, dy: 0 };
+          return;
+        }
         // Drag the selected clip around the frame.
         const target = (e.target as HTMLElement).closest('[data-clip]') as HTMLElement | null;
         const id = target?.dataset.clip;
@@ -364,6 +377,16 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         drag.current = { id, x: e.clientX, y: e.clientY, ox: t.x, oy: t.y, before: s.project };
       }}
       onPointerMove={(e) => {
+        const cd = camDrag.current;
+        if (cd && stage.current) {
+          const r = stage.current.getBoundingClientRect();
+          // Totals from where the drag began (each step is applied to the camera as it was then).
+          cd.dx = (e.clientX - cd.x) / r.width;
+          cd.dy = (e.clientY - cd.y) / r.height;
+          cameraToolStep(cd.tool, cd.dx, cd.dy, false);
+          cd.moved = true;
+          return;
+        }
         const d = drag.current;
         if (!d || !stage.current) return;
         const r = stage.current.getBoundingClientRect();
@@ -379,6 +402,12 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         setState({ project: { ...p, clips: p.clips.map((c) => (c.id === d.id ? moved : c)) } });
       }}
       onPointerUp={() => {
+        const cd = camDrag.current;
+        camDrag.current = null;
+        if (cd) {
+          if (cd.moved) cameraToolStep(cd.tool, cd.dx, cd.dy, true);
+          return;
+        }
         const d = drag.current;
         drag.current = null;
         if (!d) return;
