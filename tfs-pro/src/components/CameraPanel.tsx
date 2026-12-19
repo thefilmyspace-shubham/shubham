@@ -1,4 +1,4 @@
-import { getState, setState, useStore } from '../store';
+import { getState, setState, toast, useStore } from '../store';
 import { ASPECT_SIZE, type Project } from '../model/types';
 import {
   CAM_PROPS, camAnimated, camAt, camKeyAt, camKeyTimes, clearCamKeys, defaultCamera, LENS, setCam, toggleCamKey,
@@ -10,9 +10,29 @@ import { liveEdit, Slider, type KfControl } from './Properties';
 
 const camOf = (p: Project): Camera3D => p.camera ?? defaultCamera();
 
-/** Change the comp camera (live while dragging, one undo step on release). */
+/** Picture clips (video, photo, text) that the camera can see once they are 3D layers. */
+const pictureClips = (p: Project) => {
+  const tracks = new Set(p.tracks.filter((t) => t.kind !== 'audio' && !t.guide).map((t) => t.id));
+  return p.clips.filter((c) => tracks.has(c.trackId) && (c.text || p.media.find((m) => m.id === c.mediaId)?.kind !== 'audio'));
+};
+
+/** Make every picture clip a 3D layer (the camera only sees 3D layers). */
+export function allTo3d(p: Project): Project {
+  const ids = new Set(pictureClips(p).map((c) => c.id));
+  return { ...p, clips: p.clips.map((c) => (ids.has(c.id) && !c.transform.d3 ? { ...c, transform: { ...c.transform, d3: true } } : c)) };
+}
+
+/**
+ * Change the comp camera (live while dragging, one undo step on release).
+ * With no 3D layer yet, every picture clip becomes one, so the camera visibly does something.
+ */
 export function editCamera(fn: (c: Camera3D) => Camera3D, final: boolean) {
-  liveEdit((p) => ({ ...p, camera: fn(camOf(p)) }), final);
+  const none = !getState().project.clips.some((c) => c.transform.d3);
+  liveEdit((p) => {
+    const q = none ? allTo3d(p) : p;
+    return { ...q, camera: fn(camOf(q)) };
+  }, final);
+  if (none && final && getState().project.clips.some((c) => c.transform.d3)) toast('Camera ke liye saari clips 3D Layer ban gayi (Ctrl+Z se wapas)');
 }
 
 /** Set several camera values at the playhead. */
@@ -101,7 +121,12 @@ export function CameraPanel() {
       <p className="hint" style={{ marginTop: 0 }}>
         After Effects jaisa ek hi camera poore project ke liye: saari <b>3D Layer</b> wali clips (video, photo, text) isi se dikhti hain. Normal (2D) clips pe asar nahi.
       </p>
-      {!has3d && <p className="hint warn-text">Abhi koi 3D layer nahi hai: clip select karo › Basic › <b>3D Layer</b> on karo.</p>}
+      {!has3d && (
+        <div className="card-box">
+          <p className="hint" style={{ margin: 0 }}>Camera sirf <b>3D Layer</b> wali clips pe chalta hai, abhi koi nahi hai. Camera chalate hi saari clips khud 3D Layer ban jaayengi, ya abhi bana do:</p>
+          <button className="btn primary" disabled={!pictureClips(project).length} onClick={() => liveEdit(allTo3d, true)}>Saari clips 3D Layer banao</button>
+        </div>
+      )}
       <div className="field">
         <span className="lbl">Preview pe camera tool</span>
         <div className="seg" role="group" aria-label="Camera tool">
