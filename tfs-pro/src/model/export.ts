@@ -1,8 +1,8 @@
 // Turns a project into an FFmpeg job. The desktop side writes `filter` and `textFiles`
 // into a temp folder, runs FFmpeg from that folder and reports progress.
-import { is3d, perspective3d } from './three';
+import { compCamAt, is3d, layerDepth, perspective3d } from './three';
 import { Clip, ColorGrade, KfProp, Mask, MediaItem, Project, TextFx } from './types';
-import { ffExpr, isAnimated, range, valueAt } from './keyframes';
+import { ffExpr, isAnimated, range, valueAt, transformAt } from './keyframes';
 import { RenderClip, renderClips } from './transitions';
 import { clipDuration, clipEnd, exportDuration } from './timeline';
 import { bakeAnim } from './animations';
@@ -400,9 +400,60 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
   let n = 0;
   // Guide Tracks are for timing only: never in the export.
   const visualTracks = p.tracks.filter((t) => t.kind !== 'audio' && !t.hidden && !t.guide).reverse();
+  // 3D layers next to each other in the stack are drawn far-to-near (After Effects sorts them by depth),
+  // and the order can change over time: each stretch of time with one order gets its own overlays.
+  const run3d: { label: string; c: RenderClip }[] = [];
+  const flush3d = () => {
+    if (!run3d.length) return;
+    const items = run3d.splice(0);
+    const span = (c: RenderClip) => [c.start, clipEnd(c)];
+    if (items.length === 1) {
+      const [a, b] = span(items[0].c);
+      const o = `v${n++}`;
+      graph.push(`[${base}][${items[0].label}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${f(a)},${f(b)})'[${o}]`);
+      base = o;
+      return;
+    }
+    const poi = p.camera?.poi ?? true;
+    const k0 = Math.floor(Math.min(...items.map((x) => x.c.start)) * s.fps);
+    const k1 = Math.ceil(Math.max(...items.map((x) => clipEnd(x.c))) * s.fps);
+    const segs: { a: number; b: number; order: number[] }[] = [];
+    for (let k = k0; k < k1; k++) {
+      const t = k / s.fps + 1e-6;
+      const order = items
+        .map((x, i) => ({ i, on: t >= x.c.start && t < clipEnd(x.c), d: 0 }))
+        .filter((x) => x.on)
+        .map((x) => ({ ...x, d: layerDepth(transformAt(items[x.i].c, t), compCamAt(p.camera, t), poi, W, H) }))
+        .sort((a, b) => b.d - a.d || a.i - b.i)
+        .map((x) => x.i);
+      const last = segs[segs.length - 1];
+      if (last && last.b === k && last.order.join() === order.join()) last.b = k + 1;
+      else segs.push({ a: k, b: k + 1, order });
+    }
+    const uses = items.map((_, i) => segs.filter((g) => g.order.includes(i)).length);
+    const copies = items.map((x, i) => {
+      if (uses[i] === 0) {
+        graph.push(`[${x.label}]nullsink`);
+        return [];
+      }
+      if (uses[i] === 1) return [x.label];
+      const outs = Array.from({ length: uses[i] }, (_, j) => `${x.label}s${j}`);
+      graph.push(`[${x.label}]split=${uses[i]}${outs.map((o) => `[${o}]`).join('')}`);
+      return outs;
+    });
+    const h = 0.5 / s.fps;
+    for (const g of segs) {
+      for (const i of g.order) {
+        const o = `v${n++}`;
+        graph.push(`[${base}][${copies[i].shift()}]overlay=x=0:y=0:eof_action=pass:enable='gte(t,${f(g.a / s.fps - h)})*lt(t,${f(g.b / s.fps - h)})'[${o}]`);
+        base = o;
+      }
+    }
+  };
   for (const track of visualTracks) {
     const clips = visualClips.filter((c) => c.trackId === track.id).sort((a, b) => a.start - b.start);
     for (const c of clips) {
+      if (!is3d(c)) flush3d();
       const S = f(c.start);
       const E = f(clipEnd(c));
       const tr = c.transform;
@@ -450,15 +501,14 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
           }
           const chain = [
             ...(turns ? ['format=yuva444p'] : [`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws]),
-            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps, p.camera, clipDuration(c)) : [perspectiveFor(c, sq, smax, s.fps)]),
+            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps, p.camera, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`) : [perspectiveFor(c, sq, smax, s.fps)]),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
           ];
           graph.push(`${from}${chain.join(',')}[c${out}]`);
           if (is3d(c)) {
-            // A 3D layer is placed by the camera maths itself (position included).
-            graph.push(`[${base}][c${out}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
-            base = out;
+            // A 3D layer is placed by the camera maths itself (position included); drawn in depth order with its neighbours.
+            run3d.push({ label: `c${out}`, c });
             continue;
           }
           const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
@@ -610,7 +660,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       }
       chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (is3d(c)) {
-        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps, p.camera, clipDuration(c)));
+        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps, p.camera, clipDuration(c), (t) => textFiles.push(t) - 1, `db${n}`));
       } else if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;
@@ -627,8 +677,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       chain.push(`setpts=PTS+${S}/TB`);
       graph.push(`${head}${chain.join(',')}[c${out}]`);
       if (is3d(c)) {
-        graph.push(`[${base}][c${out}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${S},${E})'[${out}]`);
-        base = out;
+        run3d.push({ label: `c${out}`, c });
         continue;
       }
       const ox = anim('x') ? `'(W-w)/2+${ffExpr(c, 'x', 't', c.start, W)}'` : `(W-w)/2+${f(tr.x * W)}`;
@@ -637,6 +686,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       base = out;
     }
   }
+  flush3d();
   graph.push(`[${base}]format=yuv420p[vout]`.replace('yuv420p', s.codec === 'prores4444xq' ? 'yuva444p10le' : s.codec === 'ffv1' ? 'yuv444p10le' : 'yuv420p'));
 
   // Audio: every unmuted clip with sound, delayed to its timeline position.

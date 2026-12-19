@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { Clip, MediaItem, newProject, Project } from './types';
 import { addMedia, addText } from './timeline';
 import { setValueAt, toggleKey, transformAt } from './keyframes';
-import { corners3d, framesExpr, ZOOM } from './three';
-import { defaultCamera, setCam, toggleCamKey } from './camera3d';
+import { applyCamMove, CAM_MOVES, corners3d, framesExpr, layerBlur, layerDepth, ZOOM } from './three';
+import { camAt, camKeyTimes, defaultCamera, setCam, toggleCamKey } from './camera3d';
 import { ffOut, hasFfmpeg, render, S } from './testkit';
 
 const W = 540, H = 960;
@@ -67,6 +67,35 @@ describe('comp camera', () => {
     const ev = (F: number) => Function('F', 'lt', 'if_', `return ${e.replace(/if\(/g, 'if_(')}`)(F, (a: number, b: number) => (a < b ? 1 : 0), (c: number, a: number, b: number) => (c ? a : b));
     for (let i = 0; i <= 60; i++) expect(Math.abs(ev(i) - v[i])).toBeLessThan(0.2);
     expect(framesExpr([5, 5, 5], 'F')).toBe('5');
+  });
+});
+
+describe('camera moves, focus blur, depth', () => {
+  it('every move makes keyframes from the playhead for the chosen length', () => {
+    for (const { id } of CAM_MOVES) {
+      const cam = applyCamMove(defaultCamera(), id, 1, 2, W, H);
+      const times = camKeyTimes(cam);
+      expect(times[0]).toBeCloseTo(1);
+      expect(times[times.length - 1]).toBeCloseTo(3);
+      expect(JSON.stringify(camAt(cam, 3))).not.toBe(JSON.stringify(camAt(cam, 1)));
+    }
+  });
+  it('orbit keeps the same distance from the frame centre all the way round', () => {
+    const cam = applyCamMove(defaultCamera(), 'orbitR', 0, 2, W, H);
+    for (const t of [0, 0.5, 1, 1.5, 2]) {
+      const v = camAt(cam, t);
+      expect(Math.hypot(v.x * W, -ZOOM * W + v.z * W)).toBeCloseTo(ZOOM * W, 0);
+    }
+    expect(camAt(cam, 2).x).toBeGreaterThan(0.3);
+  });
+  it('focus blur: sharp at the focus distance, softer in front and behind, off at 0', () => {
+    const cam = { ...defaultCamera().base, blur: 100 };
+    const at = (z: number) => layerBlur({ x: 0, y: 0, rotation: 0, z }, cam, true, W, H);
+    expect(at(0)).toBeCloseTo(0, 6);
+    expect(at(1)).toBeGreaterThan(3);
+    expect(at(-0.6)).toBeGreaterThan(3);
+    expect(layerBlur({ x: 0, y: 0, rotation: 0, z: 1 }, defaultCamera().base, true, W, H)).toBe(0);
+    expect(layerDepth({ x: 0, y: 0, rotation: 0, z: 0.5 }, undefined, true, W, H)).toBeCloseTo((ZOOM + 0.5) * W, 3);
   });
 });
 
@@ -142,5 +171,54 @@ describe.skipIf(!hasFfmpeg)('ffmpeg 3D layer', () => {
       expect(Math.abs(q.y0 - Math.min(cv[0].y, cv[1].y))).toBeLessThan(4);
       expect(Math.abs(q.y1 - Math.max(cv[2].y, cv[3].y))).toBeLessThan(4);
     }
+  }, 120000);
+
+  it('draws 3D layers far-to-near (the order changes when they swap depth) and blurs out of focus', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tfs-3ds-'));
+    const bg = join(dir, 'bg.mp4'), red = join(dir, 'red.png'), blue = join(dir, 'blue.png');
+    await ffOut(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}:r=30:d=2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', bg]);
+    await ffOut(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=200x200', '-frames:v', '1', red]);
+    await ffOut(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=200x200', '-frames:v', '1', blue]);
+    const media: MediaItem[] = [
+      { id: 'v', name: 'v', kind: 'video', path: bg, url: '', duration: 2, width: W, height: H, fps: 30, hasAudio: false },
+      { id: 'r', name: 'r', kind: 'image', path: red, url: '', duration: 0, width: 200, height: 200, fps: 30, hasAudio: false },
+      { id: 'b', name: 'b', kind: 'image', path: blue, url: '', duration: 0, width: 200, height: 200, fps: 30, hasAudio: false },
+    ];
+    let p: Project = { ...newProject(), media };
+    p = addMedia(p, media[0], 0, S).project;
+    const r = addMedia(p, media[1], 0, S, 'tr_overlay');
+    const b = addMedia(r.project, media[2], 0, S, 'tr_overlay');
+    const set = (q: Project, id: string, f: (c: Clip) => Clip) => ({ ...q, clips: q.clips.map((c) => (c.id === id ? f(c) : c)) });
+    // Red sits at z = 0. Blue is on the track above but starts far behind (z 0.5) and comes in front (z -0.3) after 1 s.
+    p = set(b.project, r.clipId, (c) => ({ ...c, out: 2, transform: { ...c.transform, scale: 0.5, d3: true } }));
+    p = set(p, b.clipId, (c) => {
+      let k: Clip = { ...c, out: 2, transform: { ...c.transform, scale: 0.5, x: 0.15, d3: true, z: 0.5 } };
+      k = toggleKey(k, 'z', 0);
+      k = setValueAt(k, 'z', 0.95, 0.5);
+      return { ...k, keyframes: { ...k.keyframes, z: [...k.keyframes!.z!, { t: 1.05, v: -0.3, ease: 'hold' as const }] } };
+    });
+    expect(p.tracks.findIndex((t) => t.id === p.clips.find((c) => c.id === b.clipId)!.trackId)).toBeLessThanOrEqual(
+      p.tracks.findIndex((t) => t.id === p.clips.find((c) => c.id === r.clipId)!.trackId));
+    const out = (await render(p, dir)).out;
+    const px = async (at: number, x: number, y: number) => {
+      const raw = await ffOut(['-loglevel', 'error', '-ss', String(at), '-i', out, '-frames:v', '1', '-vf', `crop=2:2:${x}:${y},scale=1:1`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      return [...raw];
+    };
+    // The overlap: just right of the centre.
+    const ox = Math.round(W / 2 + 0.1 * W), oy = Math.round(H / 2);
+    const early = await px(0.3, ox, oy);
+    expect(early[0]).toBeGreaterThan(150); // red is nearer: on top, although blue's track is above
+    const late = await px(1.6, ox, oy);
+    expect(late[2]).toBeGreaterThan(150); // blue came in front
+
+    // Focus blur: the same red square, camera focused far away: its edge is soft.
+    const cam = setCam(defaultCamera(), 'blur', 0, 150);
+    const pb = { ...p, camera: setCam(cam, 'focus', 0, ZOOM * 3), clips: p.clips.filter((c) => c.id !== b.clipId) };
+    const dir2 = mkdtempSync(join(tmpdir(), 'tfs-3db-'));
+    const out2 = (await render(pb, dir2)).out;
+    const row = await ffOut(['-loglevel', 'error', '-ss', '0.5', '-i', out2, '-frames:v', '1', '-vf', `crop=${W}:2:0:${H / 2}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    const reds = Array.from({ length: W }, (_, x) => row[x * 3]);
+    const mid = reds.filter((v) => v > 40 && v < 200).length; // pixels part-way between black and red
+    expect(mid).toBeGreaterThan(8);
   }, 120000);
 });

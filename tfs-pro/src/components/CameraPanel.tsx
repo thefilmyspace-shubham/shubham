@@ -4,7 +4,8 @@ import {
   CAM_PROPS, camAnimated, camAt, camKeyAt, camKeyTimes, clearCamKeys, defaultCamera, LENS, setCam, toggleCamKey,
   type Camera3D, type CamProp, type CamValues,
 } from '../model/camera3d';
-import { ZOOM } from '../model/three';
+import { useState } from 'react';
+import { applyCamMove, CAM_MOVES, ZOOM } from '../model/three';
 import { liveEdit, Slider, type KfControl } from './Properties';
 
 const camOf = (p: Project): Camera3D => p.camera ?? defaultCamera();
@@ -64,6 +65,7 @@ export function CameraPanel() {
   const now = camAt(cam, T);
   const has3d = project.clips.some((c) => c.transform.d3);
   const keyTimes = camKeyTimes(cam);
+  const [dur, setDur] = useState(3);
 
   const kf = (p: CamProp): KfControl => {
     const times = camKeyTimes(cam, [p]);
@@ -88,6 +90,10 @@ export function CameraPanel() {
     { p: 'roll', label: 'Roll (Z Rotation)', unit: '°', show: (v) => v, back: (v) => v, min: -180, max: 180, step: 0.1, reset: 0 },
     { p: 'zoom', label: 'Zoom (lens)', unit: 'mm', show: (v) => v, back: (v) => v, min: 15, max: 200, step: 1, reset: LENS },
   ];
+  const focusFields: typeof fields = [
+    { p: 'blur', label: 'Blur (kitna)', unit: '%', show: (v) => v, back: (v) => v, min: 0, max: 200, step: 1, reset: 0 },
+    { p: 'focus', label: 'Focus distance', unit: 'px', show: (v) => v * W, back: (v) => v / W, min: 100, max: 4 * W, step: 1, reset: Math.round(ZOOM * W) },
+  ];
 
   return (
     <>
@@ -109,10 +115,28 @@ export function CameraPanel() {
         <button className="btn small" disabled={!keyTimes.length} onClick={() => editCamera((c) => clearCamKeys(c, T), true)} title="Saare keyframe hatao (camera abhi wali jagah ruk jaata hai)">Saare keyframe hatao</button>
         <button className="btn small" disabled={!project.camera} onClick={() => liveEdit((p) => ({ ...p, camera: undefined }), true)} title="Camera wapas shuru wali jagah (50 mm, seedha)">Camera reset</button>
       </div>
+      <div className="card-box">
+        <b>Camera moves (ek click)</b>
+        <p className="hint" style={{ margin: 0 }}>Playhead se shuru hoke itne second ka move: keyframes khud ban jaate hain, phir neeche badlo.</p>
+        <Slider label="Kitni der" unit="s" value={dur} min={0.5} max={10} step={0.1} reset={3} onChange={(v) => setDur(v)} />
+        <div className="anim-grid" role="group" aria-label="Camera moves">
+          {CAM_MOVES.map((m) => (
+            <button key={m.id} title={m.hint} onClick={() => editCamera((c) => applyCamMove(c, m.id, getState().playhead, dur, W, H), true)}>{m.label}</button>
+          ))}
+        </div>
+      </div>
       {fields.map((f) => (
         <Slider key={f.p} label={f.label} unit={f.unit} value={f.show(now[f.p])} min={f.min} max={f.max} lo={f.min * 5} hi={f.max * 5} step={f.step} reset={f.reset}
           onChange={(v, final) => editCamera((c) => setCam(c, f.p, getState().playhead, f.back(v)), final)} kf={kf(f.p)} />
       ))}
+      <div className="card-box">
+        <b>Focus blur (Depth of Field)</b>
+        <p className="hint" style={{ margin: 0 }}>Focus distance pe layer saaf, usse aage-peeche wali layers dhundhli. Blur 0 = band.</p>
+        {focusFields.map((f) => (
+          <Slider key={f.p} label={f.label} unit={f.unit} value={f.show(now[f.p])} min={f.min} max={f.max} lo={f.min} hi={f.max * 5} step={f.step} reset={f.reset}
+            onChange={(v, final) => editCamera((c) => setCam(c, f.p, getState().playhead, f.back(v)), final)} kf={kf(f.p)} />
+        ))}
+      </div>
       <label className="check">
         <input type="checkbox" checked={cam.poi} onChange={(e) => editCamera((c) => ({ ...c, poi: e.target.checked }), true)} />
         <span>Point of Interest: camera hamesha frame ke beech ko dekhe (Orbit ke liye)</span>

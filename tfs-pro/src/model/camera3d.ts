@@ -6,8 +6,8 @@ import type { Keyframe } from './types';
 import { interp } from './keyframes';
 import { cameraAt, type Move3D } from './photo3d';
 
-export type CamProp = 'x' | 'y' | 'z' | 'pan' | 'tilt' | 'roll' | 'zoom';
-export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'pan', 'tilt', 'roll', 'zoom'];
+export type CamProp = 'x' | 'y' | 'z' | 'pan' | 'tilt' | 'roll' | 'zoom' | 'focus' | 'blur';
+export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'pan', 'tilt', 'roll', 'zoom', 'focus', 'blur'];
 export type CamValues = Record<CamProp, number>;
 
 export interface Camera3D {
@@ -21,13 +21,16 @@ export interface Camera3D {
 }
 
 export const LENS = 50; // mm; the photo fills the frame at 50 mm from the start position
-export const defaultCamera = (): Camera3D => ({ base: { x: 0, y: 0, z: 0, pan: 0, tilt: 0, roll: 0, zoom: LENS }, poi: true, autoZoom: true });
+/** Focus distance at the start: the frame plane (the comp camera's default distance, × frame width). */
+export const FOCUS = 1.38889;
+const BASE: CamValues = { x: 0, y: 0, z: 0, pan: 0, tilt: 0, roll: 0, zoom: LENS, focus: FOCUS, blur: 0 };
+export const defaultCamera = (): Camera3D => ({ base: { ...BASE }, poi: true, autoZoom: true });
 
 export const camKeys = (cam: Camera3D, p: CamProp): Keyframe[] => cam.keys?.[p] ?? [];
 export const camAnimated = (cam: Camera3D, p: CamProp) => camKeys(cam, p).length > 0;
 
 export function camAt(cam: Camera3D, t: number): CamValues {
-  const out = { ...cam.base };
+  const out = { ...BASE, ...cam.base };
   for (const p of CAM_PROPS) {
     const ks = camKeys(cam, p);
     if (ks.length) out[p] = interp(ks, t);

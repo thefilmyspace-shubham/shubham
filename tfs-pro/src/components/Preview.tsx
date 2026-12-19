@@ -1,4 +1,4 @@
-import { compCamAt, layer3dCss } from '../model/three';
+import { compCamAt, layer3dCss, layerBlur, layerDepth } from '../model/three';
 import { cameraToolStep } from './CameraPanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
@@ -84,8 +84,10 @@ function syncElement(el: HTMLMediaElement, c: Clip, playhead: number, playing: b
   if (el.paused) el.play().catch(() => undefined);
 }
 
-function VisualClip({ c, m, project, selected, sound }: {
+function VisualClip({ c, m, project, selected, sound, z }: {
   c: Clip; m: MediaItem | undefined; project: Project; selected: boolean;
+  /** Stacking order (3D layers are sorted by depth). */
+  z: number;
   /** The clip's own time on the timeline: its sound plays only there, not over a transition. */
   sound: [number, number];
 }) {
@@ -134,15 +136,20 @@ function VisualClip({ c, m, project, selected, sound }: {
   const t = transformAt(bakeAnim(c), playhead);
   // 3D layer: seen through the comp camera (same matrix as the export).
   const stageW = useStore((s) => s.stageW);
-  const d3 = t.d3 ? layer3dCss(t, compCamAt(project.camera, playhead), project.camera?.poi ?? true, W, H, (stageW || W) / W) : null;
+  const camNow = t.d3 ? compCamAt(project.camera, playhead) : undefined;
+  const d3 = t.d3 ? layer3dCss(t, camNow, project.camera?.poi ?? true, W, H, (stageW || W) / W) : null;
+  // Focus blur (camera depth of field), in screen px.
+  const soft = t.d3 ? layerBlur(t, camNow, project.camera?.poi ?? true, W, H) * ((stageW || W) / W) : 0;
   const base = {
     left: d3 ? '50%' : `calc(50% + ${t.x * 100}%)`,
     top: d3 ? '50%' : `calc(50% + ${t.y * 100}%)`,
     opacity: t.opacity,
     transform: d3 ? d3.transform : `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
     visibility: active && !track.hidden ? 'visible' : 'hidden',
+    zIndex: d3 ? undefined : z,
   } as React.CSSProperties;
-  const in3d = (el: React.ReactElement) => (d3 ? <div className="persp3d" style={{ perspective: `${d3.perspective}px` }}>{el}</div> : el);
+  const in3d = (el: React.ReactElement) =>
+    d3 ? <div className="persp3d" style={{ perspective: `${d3.perspective}px`, zIndex: z, filter: soft > 0.3 ? `blur(${soft.toFixed(2)}px)` : undefined }}>{el}</div> : el;
 
   if (c.text) {
     return in3d(
@@ -302,6 +309,31 @@ function AudioClip({ c, m, muted }: { c: Clip; m: MediaItem; muted: boolean }) {
 const WINDOW_BEFORE = 1;
 const WINDOW_AFTER = 4;
 
+/** Ids in draw order at time T: bottom track first, runs of 3D layers sorted by depth (far first). */
+function drawOrder(project: Project, drawn: Clip[], T: number): string {
+  const tracks = project.tracks.filter((t) => t.kind !== 'audio').reverse();
+  const list = tracks.flatMap((t) => drawn.filter((c) => c.trackId === t.id && !c.disabled).sort((a, b) => a.start - b.start));
+  const { w: W, h: H } = ASPECT_SIZE[project.aspect];
+  const cam = compCamAt(project.camera, T);
+  const poi = project.camera?.poi ?? true;
+  const out: string[] = [];
+  let run: Clip[] = [];
+  const flush = () => {
+    const depth = (c: Clip) => (T >= c.start && T < clipEnd(c) ? layerDepth(transformAt(bakeAnim(c), T), cam, poi, W, H) : 0);
+    run.map((c, i) => ({ c, i, d: depth(c) })).sort((a, b) => b.d - a.d || a.i - b.i).forEach((x) => out.push(x.c.id));
+    run = [];
+  };
+  for (const c of list) {
+    if (c.transform.d3) run.push(c);
+    else {
+      flush();
+      out.push(c.id);
+    }
+  }
+  flush();
+  return out.join(',');
+}
+
 function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   const project = useStore((s) => s.project);
   const playhead = useStore((s) => Math.floor(viewTime(s)));
@@ -313,6 +345,9 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   // Bottom track first so the top track draws above it.
   const visual = project.tracks.filter((t) => t.kind !== 'audio').reverse();
   const media = (c: Clip) => project.media.find((m) => m.id === c.mediaId);
+  // Draw order: bottom track first; 3D layers next to each other in the stack are sorted far-to-near (like After Effects).
+  const order = useStore((s) => drawOrder(s.project, drawn, viewTime(s)));
+  const zOf = useMemo(() => new Map(order.split(',').map((id, i) => [id, i + 1] as const)), [order]);
   const drag = useRef<{ id: string; x: number; y: number; ox: number; oy: number; before: Project } | null>(null);
   const camDrag = useRef<{ x: number; y: number; tool: 'orbit' | 'xy' | 'z'; moved: boolean; dx: number; dy: number } | null>(null);
 
@@ -389,7 +424,7 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
           .map((c) => {
             const own = project.clips.find((x) => x.id === c.id)!;
             return (
-              <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
+              <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} z={zOf.get(c.id) ?? 0} />
             );
           }),
       )}
