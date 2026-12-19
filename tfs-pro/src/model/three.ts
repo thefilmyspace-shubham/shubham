@@ -1,70 +1,175 @@
-// After Effects style 3D layer: a flat layer placed in 3D (X, Y, Z position; X, Y, Z rotation) and seen
-// through the default comp camera (50 mm: zoom = 1.3889 × frame width, looking at the frame centre).
-// The same maths drives the preview (CSS 3D, see layer3dCss) and the export (FFmpeg perspective corners).
-import { Clip, Transform } from './types';
-import { ffExpr, isAnimated } from './keyframes';
+// After Effects style 3D layers and the one comp Camera that sees all of them.
+// A 3D layer is placed in 3D (X, Y, Z position; X, Y, Z rotation); the project's Camera (Position X / Y / Z,
+// Point of Interest, Pan / Tilt / Roll, Zoom in mm, all with keyframes) looks at them. Without a camera it is
+// After Effects' default 50 mm camera (zoom = 1.3889 × frame width) looking at the frame centre.
+// One 4×4 matrix per layer drives both the preview (CSS matrix3d) and the export (FFmpeg perspective corners).
+import type { Clip } from './types';
+import { transformAt } from './keyframes';
+import { camAt, LENS, type Camera3D, type CamValues } from './camera3d';
 
 /** Camera distance (zoom) as a multiple of frame width: After Effects' default 50 mm camera. */
 export const ZOOM = 1.38889;
 
 export const is3d = (c: Clip) => !!c.transform.d3;
 
-/** Where the layer's four corners land in the frame (px), for a layer of lw × lh px (at its scale). */
-export function corners3d(t: Pick<Transform, 'x' | 'y' | 'rotation'> & Partial<Transform>, lw: number, lh: number, W: number, H: number) {
-  const D = ZOOM * W;
-  const rad = Math.PI / 180;
-  const [sx, cx] = [Math.sin((t.rx ?? 0) * rad), Math.cos((t.rx ?? 0) * rad)];
-  const [sy, cy] = [Math.sin((t.ry ?? 0) * rad), Math.cos((t.ry ?? 0) * rad)];
-  const [sz, cz] = [Math.sin(t.rotation * rad), Math.cos(t.rotation * rad)];
-  return ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([ux, uy]) => {
-    const u = (ux * lw) / 2, v = (uy * lh) / 2;
-    // CSS order rotateX · rotateY · rotateZ (Z turn first); y down, z towards the viewer.
-    const x1 = cz * u - sz * v, y1 = sz * u + cz * v;
-    const x2 = x1 * cy, z2 = -x1 * sy;
-    const y3 = y1 * cx - z2 * sx, z3 = y1 * sx + z2 * cx;
-    const X = x2 + t.x * W, Y = y3 + t.y * H, Z = z3 - (t.z ?? 0) * W;
-    const k = D / Math.max(D * 0.05, D - Z);
-    return { x: W / 2 + X * k, y: H / 2 + Y * k };
-  });
-}
+type M4 = number[]; // column-major, like CSS matrix3d
+type V3 = [number, number, number];
 
-/** CSS for the preview: the layer's transform (inside a wrapper with `perspective: ZOOM × frame width`). */
-export function layer3dCss(t: Transform): string {
-  return `translate(-50%, -50%) translateZ(${-(t.z ?? 0) * 100}cqw) rotateX(${t.rx ?? 0}deg) rotateY(${t.ry ?? 0}deg) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`;
-}
+const mul = (a: M4, b: M4): M4 => {
+  const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return o;
+};
+const apply = (m: M4, x: number, y: number, z: number): V3 => [
+  m[0] * x + m[4] * y + m[8] * z + m[12],
+  m[1] * x + m[5] * y + m[9] * z + m[13],
+  m[2] * x + m[6] * y + m[10] * z + m[14],
+];
+const T = (x: number, y: number, z: number): M4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+const S = (x: number, y: number, z: number): M4 => [x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1];
+// The CSS rotate functions (y down, z towards the viewer).
+const RX = (d: number): M4 => { const a = (d * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; };
+const RY = (d: number): M4 => { const a = (d * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; };
+const RZ = (d: number): M4 => { const a = (d * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; };
+const norm = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-const f = (v: number) => (Math.round(v * 1e6) / 1e6).toString();
+type LayerPose = { x: number; y: number; rotation: number; z?: number; rx?: number; ry?: number; flip?: boolean };
+
+/** Where the camera is (world, After Effects axes: x right, y down, z away from the viewer). */
+export function cameraPos(v: CamValues, W: number, H: number): V3 {
+  return [v.x * W, v.y * H, -ZOOM * W + v.z * W];
+}
 
 /**
- * FFmpeg filters that place a layer picture in 3D on a W × H frame (overlay it at 0,0).
- * The picture is `iw × ih` px and shows the layer at scale `smax` (a layer drawn on a bigger canvas counts the canvas).
- * A 2 px clear border keeps the edges clean: perspective repeats the edge pixels outside the picture.
+ * World → screen space of the preview's CSS: x right, y down, z towards the viewer, who sits at z = p
+ * (p = the CSS perspective). Without a camera: the default 50 mm camera.
  */
-export function perspective3d(c: Clip, iw: number, ih: number, smax: number, W: number, H: number, fps: number): string[] {
-  const tv = `((in-1)/${fps})`; // perspective counts frames from 1; the stream starts at the clip start
-  const p = (prop: 'scale' | 'x' | 'y' | 'z' | 'rx' | 'ry' | 'rotation', k = 1) =>
-    isAnimated(c, prop) ? `(${ffExpr(c, prop, tv, 0, k)})` : f(((prop === 'scale' ? c.transform.scale : c.transform[prop]) ?? 0) * k);
+export function compView(cam: CamValues | undefined, poi: boolean, W: number, H: number): { view: M4; p: number } {
   const D = ZOOM * W;
-  const rad = Math.PI / 180;
-  // Shared values, stored once per expression: 0 sin x, 1 cos x, 2 sin y, 3 cos y, 4 sin z, 5 cos z, 6 scale, 7 x, 8 y, 9 z.
-  const head = [
-    `st(0,sin(${p('rx', rad)}))`, `st(1,cos(${p('rx', rad)}))`,
-    `st(2,sin(${p('ry', rad)}))`, `st(3,cos(${p('ry', rad)}))`,
-    `st(4,sin(${p('rotation', rad)}))`, `st(5,cos(${p('rotation', rad)}))`,
-    `st(6,max(0.001,${p('scale')})/${f(smax)})`, `st(7,${p('x', W)})`, `st(8,${p('y', H)})`, `st(9,${p('z', W)})`,
-  ].join(';');
-  const pw = iw + 4, ph = ih + 4;
-  const corner = (i: number, ux: number, uy: number) => {
-    const u = `(${f((ux * pw) / 2)}*ld(6))`, v = `(${f((uy * ph) / 2)}*ld(6))`;
-    const x1 = `(ld(5)*${u}-ld(4)*${v})`, y1 = `(ld(4)*${u}+ld(5)*${v})`;
-    const x2 = `(${x1}*ld(3))`, z2 = `(-${x1}*ld(2))`;
-    const y3 = `(${y1}*ld(1)-${z2}*ld(0))`, z3 = `(${y1}*ld(0)+${z2}*ld(1))`;
-    const k = `(${f(D)}/max(${f(D * 0.05)},${f(D)}-(${z3}-ld(9))))`;
-    return `x${i}='${head};${f(W / 2)}+(${x2}+ld(7))*${k}':y${i}='${head};${f(H / 2)}+(${y3}+ld(8))*${k}'`;
+  if (!cam) return { view: S(1, 1, -1), p: D };
+  const pos = cameraPos(cam, W, H);
+  let yaw = 0, pitch = 0;
+  if (poi) {
+    const f = norm([-pos[0], -pos[1], -pos[2]]); // looking at the frame centre (0, 0, 0)
+    yaw = Math.atan2(f[0], f[2]);
+    pitch = Math.asin(Math.max(-1, Math.min(1, -f[1])));
+  }
+  const r = Math.PI / 180;
+  yaw += cam.pan * r;
+  pitch += cam.tilt * r;
+  const fwd: V3 = [Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const r0 = norm(cross([0, 1, 0], fwd));
+  const d0 = cross(fwd, r0);
+  const [s, c] = [Math.sin(cam.roll * r), Math.cos(cam.roll * r)];
+  const right: V3 = [r0[0] * c + d0[0] * s, r0[1] * c + d0[1] * s, r0[2] * c + d0[2] * s];
+  const down: V3 = [d0[0] * c - r0[0] * s, d0[1] * c - r0[1] * s, d0[2] * c - r0[2] * s];
+  const p = (Math.max(1, cam.zoom) / LENS) * D;
+  // X = right·(P−pos), Y = down·(P−pos), Z = p − fwd·(P−pos)
+  const view: M4 = [
+    right[0], down[0], -fwd[0], 0,
+    right[1], down[1], -fwd[1], 0,
+    right[2], down[2], -fwd[2], 0,
+    -dot(right, pos), -dot(down, pos), p + dot(fwd, pos), 1,
+  ];
+  return { view, p };
+}
+
+/** The layer's own frame (centred, frame px, CSS axes) → world. */
+function model(t: LayerPose, W: number, H: number): M4 {
+  let m = mul(T(t.x * W, t.y * H, (t.z ?? 0) * W), S(1, 1, -1));
+  m = mul(m, mul(RX(t.rx ?? 0), mul(RY(t.ry ?? 0), RZ(t.rotation))));
+  return t.flip ? mul(m, S(-1, 1, 1)) : m;
+}
+
+/** The full matrix of a layer (layer → preview space) and the perspective it is seen with. */
+export function layerMatrix(t: LayerPose, cam: CamValues | undefined, poi: boolean, W: number, H: number) {
+  const { view, p } = compView(cam, poi, W, H);
+  return { m: mul(view, model(t, W, H)), p };
+}
+
+/** Screen position (frame px) of a point of the layer (u, v px from its centre). */
+function onScreen(m: M4, p: number, u: number, v: number, W: number, H: number) {
+  const [X, Y, Z] = apply(m, u, v, 0);
+  const k = p / Math.max(p * 0.05, p - Z);
+  return { x: W / 2 + X * k, y: H / 2 + Y * k };
+}
+
+/** Where a lw × lh layer's four corners land in the frame (px): top-left, top-right, bottom-left, bottom-right. */
+export function corners3d(t: LayerPose, lw: number, lh: number, W: number, H: number, cam?: CamValues, poi = true) {
+  const { m, p } = layerMatrix(t, cam, poi, W, H);
+  return ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([ux, uy]) => onScreen(m, p, (ux * lw) / 2, (uy * lh) / 2, W, H));
+}
+
+/** The camera's values at timeline time T (none = the default camera). */
+export const compCamAt = (cam: Camera3D | undefined, T: number): CamValues | undefined => (cam ? camAt(cam, T) : undefined);
+
+/**
+ * Preview CSS for a 3D layer: put it inside a wrapper with `perspective: p·k px` (perspective-origin at the
+ * frame centre) and give the layer this transform (left / top at 50%). k = preview px per frame px.
+ */
+export function layer3dCss(t: LayerPose, cam: CamValues | undefined, poi: boolean, W: number, H: number, k: number) {
+  const { m, p } = layerMatrix(t, cam, poi, W, H);
+  const css = m.map((v, i) => (i >= 12 && i <= 14 ? v * k : v));
+  return { transform: `translate(-50%, -50%) matrix3d(${css.map((v) => +v.toFixed(6)).join(',')})`, perspective: p * k };
+}
+
+const f = (v: number) => (Math.round(v * 1000) / 1000).toString();
+
+/** Keep only the points a straight line between neighbours can't stand in for (within `tol`). */
+function simplify(v: number[], tol: number): number[] {
+  const keep = new Set([0, v.length - 1]);
+  const walk = (a: number, b: number) => {
+    let worst = -1, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const line = v[a] + ((v[b] - v[a]) * (i - a)) / (b - a);
+      const e = Math.abs(v[i] - line);
+      if (e > worst) { worst = e; at = i; }
+    }
+    if (worst > tol) { keep.add(at); walk(a, at); walk(at, b); }
   };
+  if (v.length > 2) walk(0, v.length - 1);
+  return [...keep].sort((a, b) => a - b);
+}
+
+/** A per-frame value as an FFmpeg expression of the frame number F: straight lines between the kept frames. */
+export function framesExpr(v: number[], F: string, tol = 0.15): string {
+  const idx = simplify(v, tol);
+  if (idx.length === 1 || idx.every((i) => Math.abs(v[i] - v[idx[0]]) <= tol)) return f(v[idx[0]]);
+  const seg = (j: number) => {
+    const a = idx[j], b = idx[j + 1];
+    return `${f(v[a])}+${f((v[b] - v[a]) / (b - a))}*(${F}-${a})`;
+  };
+  // Balanced tree of ifs so long clips don't nest deeply.
+  const tree = (lo: number, hi: number): string => (lo === hi ? seg(lo) : (() => {
+    const mid = (lo + hi + 1) >> 1;
+    return `if(lt(${F},${idx[mid]}),${tree(lo, mid - 1)},${tree(mid, hi)})`;
+  })());
+  return tree(0, idx.length - 2);
+}
+
+/**
+ * FFmpeg filters that place a layer picture in 3D on a W × H frame, seen through the comp camera (overlay it at 0,0).
+ * The picture is `iw × ih` px and shows the layer at scale `smax`. Corners are worked out for every frame here,
+ * with the same matrix as the preview, then written as straight pieces. A 2 px clear border keeps the edges clean.
+ */
+export function perspective3d(c: Clip, iw: number, ih: number, smax: number, W: number, H: number, fps: number, cam?: Camera3D, len?: number): string[] {
+  const pw = iw + 4, ph = ih + 4;
+  const frames = Math.max(1, Math.ceil((len ?? c.out - c.in) * fps - 1e-6)) + 1;
+  const xs: number[][] = [[], [], [], []], ys: number[][] = [[], [], [], []];
+  for (let i = 0; i < frames; i++) {
+    const T = c.start + i / fps;
+    const t = transformAt(c, T);
+    const k = Math.max(0.001, t.scale) / smax;
+    const pts = corners3d(t, pw * k, ph * k, W, H, compCamAt(cam, T), cam?.poi ?? true);
+    pts.forEach((q, j) => { xs[j].push(q.x); ys[j].push(q.y); });
+  }
+  const F = `min(in-1,${frames - 1})`; // perspective counts frames from 1; the stream starts at the clip start
+  const xy = [0, 1, 2, 3].map((j) => `x${j}='${framesExpr(xs[j], F)}':y${j}='${framesExpr(ys[j], F)}'`).join(':');
   return [
     `pad=${pw}:${ph}:2:2:color=black@0`,
     `scale=${W}:${H}:flags=bicubic`,
-    `perspective=${corner(0, -1, -1)}:${corner(1, 1, -1)}:${corner(2, -1, 1)}:${corner(3, 1, 1)}:sense=destination:eval=frame`,
+    `perspective=${xy}:sense=destination:eval=frame`,
   ];
 }

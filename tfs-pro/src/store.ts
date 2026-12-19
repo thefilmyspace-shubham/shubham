@@ -86,6 +86,12 @@ export interface State {
   captionJob: { stage: 'download' | 'listen' | 'build'; pct: number; label: string } | null;
   /** Preview quality and proxies (Settings › Performance). */
   perf: Perf;
+  /** The comp Camera's settings are open in Properties (Camera button). */
+  cameraOpen: boolean;
+  /** Camera tool on the preview: drag moves the comp camera (After Effects C tools). */
+  camTool: 'off' | 'orbit' | 'xy' | 'z';
+  /** Preview stage width in screen px (3D layers need it). */
+  stageW: number;
 }
 
 export interface MediaCache {
@@ -148,6 +154,9 @@ let state: State = {
   skim: null,
   captionJob: null,
   perf: loadPerfSafe(),
+  cameraOpen: false,
+  camTool: 'off',
+  stageW: 0,
 };
 
 function loadPerfSafe(): Perf {

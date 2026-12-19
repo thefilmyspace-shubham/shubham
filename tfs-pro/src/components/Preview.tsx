@@ -1,4 +1,5 @@
-import { layer3dCss } from '../model/three';
+import { compCamAt, layer3dCss } from '../model/three';
+import { cameraToolStep } from './CameraPanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commit, getState, setState, useStore, viewTime } from '../store';
 import { ASPECT_SIZE, Aspect, Clip, MediaItem, Project } from '../model/types';
@@ -131,16 +132,20 @@ function VisualClip({ c, m, project, selected, sound }: {
   });
 
   const t = transformAt(bakeAnim(c), playhead);
+  // 3D layer: seen through the comp camera (same matrix as the export).
+  const stageW = useStore((s) => s.stageW);
+  const d3 = t.d3 ? layer3dCss(t, compCamAt(project.camera, playhead), project.camera?.poi ?? true, W, H, (stageW || W) / W) : null;
   const base = {
-    left: `calc(50% + ${t.x * 100}%)`,
-    top: `calc(50% + ${t.y * 100}%)`,
+    left: d3 ? '50%' : `calc(50% + ${t.x * 100}%)`,
+    top: d3 ? '50%' : `calc(50% + ${t.y * 100}%)`,
     opacity: t.opacity,
-    transform: t.d3 ? layer3dCss(t) : `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
+    transform: d3 ? d3.transform : `translate(-50%, -50%) rotate(${t.rotation}deg)${t.flip ? ' scaleX(-1)' : ''}`,
     visibility: active && !track.hidden ? 'visible' : 'hidden',
   } as React.CSSProperties;
+  const in3d = (el: React.ReactElement) => (d3 ? <div className="persp3d" style={{ perspective: `${d3.perspective}px` }}>{el}</div> : el);
 
   if (c.text) {
-    return (
+    return in3d(
       <div
         className={`layer text${selected ? ' selected' : ''}`}
         data-clip={c.id}
@@ -184,7 +189,7 @@ function VisualClip({ c, m, project, selected, sound }: {
   const maskUrl = c.mask ? maskDataUrl(c.mask, mw * k, mh * k) : undefined;
   const cutUrl = c.cutout && cutUrls?.length ? cutUrls[cutoutIndex(c.cutout, srcNow)] : undefined;
   const maskStyle = maskLayers(maskUrl, cutUrl, c.cutout?.invert);
-  return (
+  return in3d(
     <div className={`layer${selected ? ' selected' : ''}${showGrade ? ' graded' : ''}`} data-clip={c.id} style={{ ...base, ...size, ...maskStyle }}>
       {!m.url || cache?.offline ? (
         <div className="offline">Media offline: {m.name}<br /><small>Media panel mein Relink dabao</small></div>
@@ -309,13 +314,20 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
   const visual = project.tracks.filter((t) => t.kind !== 'audio').reverse();
   const media = (c: Clip) => project.media.find((m) => m.id === c.mediaId);
   const drag = useRef<{ id: string; x: number; y: number; ox: number; oy: number; before: Project } | null>(null);
+  const camDrag = useRef<{ x: number; y: number; tool: 'orbit' | 'xy' | 'z'; moved: boolean; dx: number; dy: number } | null>(null);
 
   return (
     <div
       style={{ position: 'absolute', inset: 0 }}
       onPointerDown={(e) => {
-        // Drag the selected clip around the frame.
         const s = getState();
+        // Camera tool (Camera panel): drag moves the comp camera instead of a clip.
+        if (s.camTool !== 'off' && s.cameraOpen && stage.current) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          camDrag.current = { x: e.clientX, y: e.clientY, tool: e.button === 1 ? 'xy' : e.button === 2 ? 'z' : s.camTool, moved: false, dx: 0, dy: 0 };
+          return;
+        }
+        // Drag the selected clip around the frame.
         const target = (e.target as HTMLElement).closest('[data-clip]') as HTMLElement | null;
         const id = target?.dataset.clip;
         if (!id) {
@@ -330,6 +342,16 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         drag.current = { id, x: e.clientX, y: e.clientY, ox: t.x, oy: t.y, before: s.project };
       }}
       onPointerMove={(e) => {
+        const cd = camDrag.current;
+        if (cd && stage.current) {
+          const r = stage.current.getBoundingClientRect();
+          // Totals from where the drag began (each step is applied to the camera as it was then).
+          cd.dx = (e.clientX - cd.x) / r.width;
+          cd.dy = (e.clientY - cd.y) / r.height;
+          cameraToolStep(cd.tool, cd.dx, cd.dy, false);
+          cd.moved = true;
+          return;
+        }
         const d = drag.current;
         if (!d || !stage.current) return;
         const r = stage.current.getBoundingClientRect();
@@ -345,6 +367,12 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
         setState({ project: { ...p, clips: p.clips.map((c) => (c.id === d.id ? moved : c)) } });
       }}
       onPointerUp={() => {
+        const cd = camDrag.current;
+        camDrag.current = null;
+        if (cd) {
+          if (cd.moved) cameraToolStep(cd.tool, cd.dx, cd.dy, true);
+          return;
+        }
         const d = drag.current;
         drag.current = null;
         if (!d) return;
@@ -361,12 +389,7 @@ function Layers({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
           .map((c) => {
             const own = project.clips.find((x) => x.id === c.id)!;
             return (
-              c.transform.d3 ? (
-                // 3D layer: seen through the After Effects style camera (same maths as the export).
-                <div key={c.id} className="persp3d"><VisualClip c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} /></div>
-              ) : (
-                <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
-              )
+              <VisualClip key={c.id} c={c} m={media(c)} project={project} selected={selection.includes(c.id)} sound={[own.start, clipEnd(own)]} />
             );
           }),
       )}
@@ -446,6 +469,14 @@ function useViewerZoom(wrap: React.RefObject<HTMLDivElement | null>, reset: unkn
 export function Preview({ vertical }: { vertical: boolean }) {
   usePlaybackClock();
   const stage = useRef<HTMLDivElement>(null);
+  // 3D layers need the stage's size in screen px.
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setState({ stageW: el.offsetWidth }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const wrap = useRef<HTMLDivElement>(null);
   const aspect = useStore((s) => s.project.aspect);
   const playing = useStore((s) => s.playing);

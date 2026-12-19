@@ -381,6 +381,8 @@ export interface Project {
   bins?: string[];
   /** Team review: where the project is (draft → review → approved / changes) and the notes on it. */
   review?: Review;
+  /** The comp Camera (After Effects style) that sees every 3D layer; none = the default 50 mm camera. */
+  camera?: import('./camera3d').Camera3D;
   updatedAt: number;
 }
 

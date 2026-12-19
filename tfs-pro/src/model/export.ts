@@ -450,7 +450,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
           }
           const chain = [
             ...(turns ? ['format=yuva444p'] : [`color=c=black@0:s=${sq}x${sq}:r=${s.fps}:d=${f(clipDuration(c))}`, 'format=yuva444p', ...draws]),
-            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps) : [perspectiveFor(c, sq, smax, s.fps)]),
+            ...(is3d(c) ? perspective3d(c, sq, sq, smax, W, H, s.fps, p.camera, clipDuration(c)) : [perspectiveFor(c, sq, smax, s.fps)]),
             ...opacityFilters(c, s.fps, `op${n}`, textFiles),
             `setpts=PTS+${S}/TB`,
           ];
@@ -610,7 +610,7 @@ export function buildExport(p: Project, s: ExportSettings, luts: Record<string, 
       }
       chain.push(...(tr.flip ? ['hflip'] : []), 'format=yuva444p');
       if (is3d(c)) {
-        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps));
+        chain.push(...perspective3d(c, size.w, size.h, anim('scale') ? smax : tr.scale, W, H, s.fps, p.camera, clipDuration(c)));
       } else if (anim('scale')) {
         // The clip sits centred on a transparent square; perspective scales (and turns) it inside.
         const sq = even(Math.hypot(size.w, size.h)) + 4;

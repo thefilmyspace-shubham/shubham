@@ -1,4 +1,5 @@
 import { ZOOM } from '../model/three';
+import { CameraPanel } from './CameraPanel';
 import { KARAOKE_MODES } from '../model/karaoke';
 import type { KaraokeMode } from '../model/types';
 import { ClipEffects } from './EffectsPanel';
@@ -168,6 +169,7 @@ export function Properties() {
   const [tab, setTab] = useState<PTab>('basic');
   const [duck, setDuck] = useState(-12);
   const transitionFocus = useStore((s) => s.transitionFocus);
+  const cameraOpen = useStore((s) => s.cameraOpen);
   useEffect(() => {
     if (transitionFocus) setTab('transition');
   }, [transitionFocus]);
@@ -222,7 +224,9 @@ export function Properties() {
   const { w: W, h: H } = ASPECT_SIZE[project.aspect];
 
   let body: React.ReactNode = null;
-  if (!clip) {
+  if (!clip && cameraOpen && !selection.length) {
+    body = <CameraPanel />;
+  } else if (!clip) {
     body = (
       <>
         <h2>{selection.length > 1 ? `${selection.length} clips selected` : 'Project'}</h2>
@@ -333,7 +337,7 @@ export function Properties() {
               onChange={(v, f) => setProp('opacity', v / 100, f)} kf={kfFor('opacity')} />
             {t.d3 && (
               <p className="hint">
-                3D: Z minus = camera ke paas (bada), plus = door (chhota). X Rotation = upar-neeche jhukna, Y Rotation = left-right ghoomna. Camera After Effects ka default 50 mm hai.
+                3D: Z minus = camera ke paas (bada), plus = door (chhota). X Rotation = upar-neeche jhukna, Y Rotation = left-right ghoomna. Saari 3D layers ek hi Camera se dikhti hain: timeline toolbar › <b>Camera</b>.
               </p>
             )}
             <p className="hint">

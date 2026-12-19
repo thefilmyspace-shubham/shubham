@@ -88,3 +88,6 @@ export const IconSkim = () => (
 export const IconCaptions = () => (
   <svg {...P}><rect x="1.5" y="3" width="13" height="10" rx="2" /><path d="M7 6.5a2 2 0 1 0 0 3M12 6.5a2 2 0 1 0 0 3" /></svg>
 );
+export const IconCamera = () => (
+  <svg {...P}><rect x="1.5" y="4.5" width="9" height="7" rx="1.5" /><path d="M10.5 7 14.5 5v6l-4-2" /></svg>
+);

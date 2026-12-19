@@ -96,7 +96,7 @@ h2 { margin: 0; font: 600 15px var(--display); }
 .stage-wrap.zoomed:active { cursor: grabbing; }
 .stage-wrap.zoomed .stage { border-radius: 0; }
 .zoom-pill { min-width: 44px; font-variant-numeric: tabular-nums; }
-.persp3d { position: absolute; inset: 0; perspective: 138.889cqw; pointer-events: none; }
+.persp3d { position: absolute; inset: 0; pointer-events: none; }
 .persp3d > .layer { pointer-events: auto; }
 .stage { position: relative; max-width: 100%; max-height: 100%; background: #000; overflow: hidden; container-type: size; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
 .layer { position: absolute; transform: translate(-50%, -50%); cursor: pointer; }
