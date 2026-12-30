@@ -278,7 +278,7 @@ def stage(bg):
     if not A.alpha:
         m = bpy.data.materials.new('Backdrop'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new
         out, em, ramp, ma, ge = N('ShaderNodeOutputMaterial'), N('ShaderNodeEmission'), N('ShaderNodeValToRGB'), N('ShaderNodeVectorMath'), N('ShaderNodeNewGeometry')
-        ma.operation = 'DISTANCE'; ma.inputs[1].default_value = (0, 7, 2.3); mr = N('ShaderNodeMapRange'); mr.inputs['From Max'].default_value = 5.6
+        ma.operation = 'DISTANCE'; ma.inputs[1].default_value = (0, 7, 2.3); mr = N('ShaderNodeMapRange'); mr.inputs['From Max'].default_value = 7.2
         c = {'navy': ('#4C86AE', NAVY, '#0F2230'), 'cream': ('#FFFDF8', CREAM, '#DCCFBC'), 'red': ('#E8524C', RED, '#6E1614'), 'sand': ('#F6E2B4', SAND, '#A98847')}[bg]
         ramp.color_ramp.interpolation = 'EASE'; e = ramp.color_ramp.elements; e[0].color = lin(c[0]); e[1].color = lin(c[2]); e.new(.5).color = lin(c[1])
         L = nt.links.new; L(ge.outputs['Position'], ma.inputs[0]); L(ma.outputs['Value'], mr.inputs['Value']); L(mr.outputs[0], ramp.inputs[0]); L(ramp.outputs[0], em.inputs[0]); L(em.outputs[0], out.inputs[0])
@@ -292,7 +292,7 @@ def stage(bg):
     area((3.6, 3.4, 4.6), 1.8, 900, '#FFD9B0'); area((-3.8, 3.2, 3.2), 1.8, 700, '#A9C9FF'); area((0, 2.6, 6.2), 2, 420, '#FFFFFF')
 def camera(name):
     P = {'hero': ((.3, -10.6, 2.0), (.02, 0, 2.02), 71), 
-         'sq': ((0, -11, 2.1), (0, 0, 1.98), 70)}[name]
+         'sq': ((0, -11, 2.1), (0, 0, 1.98), 78)}[name]
     cd = bpy.data.cameras.new('Cam'); cd.lens = P[2]; o = bpy.data.objects.new('Cam', cd); COL.objects.link(o); o.location = P[0]
     o.rotation_euler = (Vector(P[1]) - Vector(P[0])).to_track_quat('-Z', 'Y').to_euler(); S.camera = o; return o
 def setup():
