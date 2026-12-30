@@ -223,13 +223,14 @@ def drift(k, t):
         lift.append(base + (3 + 2.5*x)*math.sin(w - 3*x) + 5*x*math.sin(w - 3.2*x + ph)); swing.append(5*x*math.sin(w - 2.8*x + ph*1.7) + 5*x*math.sin(ph))
     return lift, swing
 def mix(a, b, u): return [x*(1-u) + y*u for x, y in zip(a, b)]
-def body(t, R=0., L=0., yaw=0., wag=0., roll=0., pitch=0.):
+def body(t, R=0., L=0., yaw=0., wag=0., roll=0., pitch=0., trail=0., press=0.):
     """R / L: how far the right / left arm is raised (0..1)"""
     for k in range(8):
         lift, sw = drift(k, t); u = R if ARMS.get(k) == 'R' else L if ARMS.get(k) == 'L' else 0
         up = [a + d*wag for a, d in zip(WAVE, (1, 3, 4, 6, 7, 7, 7, 6, 5))]
-        bend(LEGN[k], mix(lift, up, u), mix(sw, ZERO, u))
-    w = 2*math.pi*t/2; sq = .028*math.sin(w - .5)
+        lo = [a*(1 - .6*abs(trail)) - trail*x for a, x in zip(lift, (22, 20, 12, 6, 0, -4, -6, -4, 0))]      # tentacles stream behind when it swims up
+        bend(LEGN[k], mix(lo, up, u), mix(sw, ZERO, u))
+    w = 2*math.pi*t/2; sq = .028*math.sin(w - .5) + .10*trail - .09*press
     PB['head'].scale = (1 - sq*.7, 1 + sq, 1 - sq*.7); PB['head'].rotation_euler = (0, 0, 0)
     PB['root'].location = (0, FLOAT + .085*math.sin(w), 0)
     PB['root'].rotation_mode = 'QUATERNION'
@@ -311,6 +312,14 @@ def anim(f):
     bl = sum(max(0, 1-abs(t-c)/.10) for c in (.35, 1.75, 2.75, 5.75))
     for e in eyes: e.scale = Vector((ES[e.name].x, ES[e.name].y, ES[e.name].z*(1 - .9*min(bl, 1))))
     bpy.context.view_layer.update()
+def intro(t):
+    """intro reel take (5.4 s): swims up, waves hello, gathers itself and swims off. The travel itself is added in intro.py"""
+    up = ez((t-1.05)/.55)*(1-ez((t-3.75)/.5)); w = math.sin((t-1.45)*2*math.pi*1.7)*ez((t-1.4)/.25)*(1-ez((t-3.55)/.3))
+    tr = (1-ez((t-.55)/.85)) + ez((t-4.55)/.3); pr = math.sin(math.pi*min(max((t-4.1)/.55, 0), 1))
+    body(t+.3, R=up, yaw=-24*(1-ez((t-.2)/1.2)) + 5*math.sin(2*math.pi*t/5), wag=w, roll=5*up - 6*(1-ez((t-.2)/1.2)), pitch=-3*up - 8*ez((t-4.5)/.4) + 5*pr, trail=tr, press=pr)
+    bl = sum(max(0, 1-abs(t-c)/.09) for c in (1.6, 3.1, 4.3))
+    for e in eyes: e.scale = Vector((ES[e.name].x, ES[e.name].y, ES[e.name].z*(1 - .9*min(bl, 1))))
+    bpy.context.view_layer.update()
 def key_all():
     S.render.fps = 24; S.frame_start = 0; S.frame_end = NF-1
     for f in range(NF):
@@ -329,6 +338,12 @@ elif A.mode == 'anim':
         p = os.path.join(os.path.abspath(A.out), f'{f:04d}.png')
         if os.path.exists(p): continue
         S.frame_set(f); S.render.filepath = p; bpy.ops.render.render(write_still=True)
+elif A.mode == 'intro':      # 30 fps transparent frames for intro.py
+    os.makedirs(A.out, exist_ok=True); A.alpha = True; split_fur(); stage(A.bg); camera('sq'); setup()
+    for f in range(A.start, A.end):
+        p = os.path.join(os.path.abspath(A.out), f'{f:04d}.png')
+        if os.path.exists(p): continue
+        intro(f/30); S.render.filepath = p; bpy.ops.render.render(write_still=True)
 elif A.mode == 'export':
     os.makedirs(A.out, exist_ok=True); key_all()
     S.frame_set(0)
