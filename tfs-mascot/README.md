@@ -6,7 +6,7 @@ Modelled and rigged in Blender from a script (`pip install bpy`), in the logo's 
 ```sh
 python3 mascot.py still OUT.png --pose hero|cheer|swim [--alpha] [--bg navy|cream|sand|red] [--yaw DEG] --w 1620 --h 2025 --spp 64
 python3 mascot.py anim   DIR            # 6 s seamless float + wave + turn loop, 24 fps
-python3 mascot.py export DIR            # TFS_Mascot.blend + TFS_Mascot.glb (rig and loop included; fur only in the .blend)
+python3 mascot.py export DIR            # TFS_Mascot.blend + TFS_Mascot.glb, kept here as model/Octo.* (rig and loop included; fur only in the .blend)
 ```
 Render one or two at a time: the fur needs about 5 GB of RAM per process.
 
