@@ -10,15 +10,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument('mode'); ap.add_argument('out')
 ap.add_argument('--cam', default='hero'); ap.add_argument('--w', type=int, default=1080); ap.add_argument('--h', type=int, default=1350)
-ap.add_argument('--spp', type=int, default=128); ap.add_argument('--alpha', action='store_true'); ap.add_argument('--bg', default='cream')
+ap.add_argument('--spp', type=int, default=128); ap.add_argument('--alpha', action='store_true'); ap.add_argument('--bg', default='navy')
 ap.add_argument('--pose', default='hero'); ap.add_argument('--start', type=int, default=0); ap.add_argument('--end', type=int, default=144)
 ap.add_argument('--yaw', type=float, default=0); ap.add_argument('--fur', type=float, default=1.0)
+ap.add_argument('--skin', default='red'); ap.add_argument('--glasses', action='store_true')
 A = ap.parse_args()
 
 def lin(h, a=1.0):
     c = [int(h[i:i+2], 16) / 255 for i in (1, 3, 5)]
     return tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c) + (a,)
-LILAC, PINK = '#E7DAEA', '#FFECEC'
+LILAC, PINK, LID = {'red': ('#E8605A', '#FFF2D2', '#A81F1C'), 'navy': ('#6A97B6', '#FFF2D2', '#21465F'), 'lilac': ('#E7DAEA', '#FFECEC', '#A78FB6')}[A.skin]
 NAVY, RED, SAND, CREAM = '#28516F', '#C92F2A', '#E4C584', '#F2EDE4'
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -40,7 +41,9 @@ def mat(name, hexc, rough=.8, sheen=0., bump=0., scale=60, metal=0., coat=0.):
         nt.links.new(co.outputs['Object'], n.inputs['Vector']); nt.links.new(n.outputs[0], bu.inputs['Height']); nt.links.new(bu.outputs[0], b.inputs['Normal'])
     return m
 M_L = mat('Plush Lilac', LILAC, .9, .5, .35, 45); M_P = mat('Plush Pink', PINK, .9, .5, .35, 45)
-M_BLACK = mat('Embroidery Black', '#0C0B10', .42, .25); M_WHITE = mat('Embroidery White', '#FFFFFF', .5)
+M_BLACK = mat('Eye Gloss', '#08070C', .12, coat=1.); M_WHITE = mat('Eye Light', '#FFFFFF', .3); M_SMILE = mat('Smile', '#120D16', .4)
+next(n for n in M_WHITE.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Color'].default_value = (1, 1, 1, 1)
+next(n for n in M_WHITE.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Strength'].default_value = .7
 def mesh(name, V, F, mats, mi=None, smooth=True, uv=None):
     me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in V], [], F); me.update()
     for m in mats: me.materials.append(m)
@@ -67,7 +70,7 @@ def head_pt(a, phi, off=0.):
     for s in SEAMS:
         da = abs((a - s + math.pi) % (2*math.pi) - math.pi) * max(math.sin(phi), .12)
         d += math.exp(-(da / .020) ** 2) * .022 - math.exp(-(da / .09) ** 2) * -.006
-    r -= d * min(1, phi / .15); r += off
+    r -= .55 * d * min(1, phi / .15); r += .055*math.exp(-((phi - 1.95)/.42)**2) + off
     x, y, z = math.sin(phi)*math.sin(a)*r, -math.sin(phi)*math.cos(a)*r, math.cos(phi)*r
     z *= .95 if z > 0 else .90
     if z < -.45: z = -.45 + (z + .45) * .45
@@ -87,13 +90,13 @@ base = mesh('Underside', [Vector((.74*rr*math.sin(2*math.pi*j/64), -.74*rr*math.
 # ---------- tentacles ----------
 AZ = [22.5 + 45*k for k in range(8)]
 ARMS = {1: 'R', 6: 'L'}          # +67.5 deg = viewer right (waves), -67.5 deg = viewer left (clapper)
-NB = 5
+NB = 9
 def leg_path(k):
-    L, r0, z0, z1, rb, rt = 1.32, .50, .44, .40, .30, .195
+    L, r0, z0, z1, rb, rt = 1.78, .48, .46, .44, .335, .125
     d = Vector((math.sin(math.radians(AZ[k])), -math.cos(math.radians(AZ[k])), 0))
     def c(u): return d * (r0 + L*u) + Vector((0, 0, z0 + (z1 - z0) * (u*u*(3-2*u))))
     def rad(u):
-        r = rb + (rt - rb) * u + .025 * math.sin(math.pi*u)
+        r = rb + (rt - rb) * u**1.15 + .02 * math.sin(math.pi*u)
         e = 1 - rt / L * 1.0
         if u > e: r *= math.sqrt(max(0, 1 - ((u - e) / (1 - e)) ** 2))
         return r
@@ -110,7 +113,7 @@ for k in range(8):
         e = eb.new(f'{nm}_{b}'); e.head = c(b/NB); e.tail = c((b+1)/NB); e.align_roll(Vector((0, 0, 1))); e.parent = p; e.use_connect = b > 0; p = e
 bpy.ops.object.mode_set(mode='OBJECT')
 legs = []
-NR, NS = 72, 56
+NR, NS = 110, 56
 for k in range(8):
     c, rad, d, L = leg_path(k); side = Vector((-d.y, d.x, 0)); V = []
     us = [1 - (1 - i/(NR-1)) ** 1.6 for i in range(NR)]
@@ -147,33 +150,60 @@ def patch(name, a0, z0, w, h, th, m, thread=0., col=0.):
     o = mesh(name, V, grid_faces(nr, na), [m]); c = on(0, z0, 0)
     for v in o.data.vertices: v.co -= c
     o.location = c; return o
-def thread_bump(m, s=130):
-    nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); co = nt.nodes.new('ShaderNodeTexCoord')
-    w = nt.nodes.new('ShaderNodeTexWave'); bu = nt.nodes.new('ShaderNodeBump'); w.bands_direction = 'Z'
-    w.inputs['Scale'].default_value = s/10; w.inputs['Distortion'].default_value = .6; bu.inputs['Strength'].default_value = .2; bu.inputs['Distance'].default_value = .008
-    nt.links.new(co.outputs['Object'], w.inputs['Vector']); nt.links.new(w.outputs[0], bu.inputs['Height']); nt.links.new(bu.outputs[0], b.inputs['Normal'])
-thread_bump(M_BLACK); thread_bump(M_WHITE, 200)
-EY = .02; eyes = []; EA = .44
+EY = .03; eyes = []; EA = .47
 for s, n in ((-1, 'R'), (1, 'L')):
-    e = patch(f'Eye_{n}', s*EA, EY, .172, .232, .040, M_BLACK, .03)
-    g = patch(f'EyeLight_{n}', s*EA + .035, EY + .085, .056, .062, .024, M_WHITE, .03, .040)
-    g2 = patch(f'EyeLight2_{n}', s*EA - .055, EY - .105, .026, .028, .016, M_WHITE, .03, .036)
+    e = patch(f'Eye_{n}', s*EA, EY, .185, .245, .060, M_BLACK)
+    g = patch(f'EyeLight_{n}', s*EA + .05, EY + .095, .062, .070, .014, M_WHITE, 0, .058)
+    g2 = patch(f'EyeLight2_{n}', s*EA - .06, EY - .11, .028, .030, .010, M_WHITE, 0, .054)
     for q in (g, g2): q.parent = e; q.location = q.location - e.location
     eyes.append(e)
 # smile: a stitched cord along the dome
 V = []; ns, nt_ = 60, 14
-pts = [head_pt(-.20 + .40*i/(ns-1), math.pi/2 + .16 + .155*math.sin(math.pi*i/(ns-1))**.8, .036) for i in range(ns)]
+pts = [head_pt(-.17 + .34*i/(ns-1), math.pi/2 + .235 + .10*math.sin(math.pi*i/(ns-1))**.8 - .075*(i/(ns-1))**2, .046) for i in range(ns)]
 for i, p in enumerate(pts):
     t = (pts[min(i+1, ns-1)] - pts[max(i-1, 0)]).normalized(); n = (p - head_c).normalized(); b = t.cross(n)
-    e = min(i, ns-1-i)/4; r = .030 * math.sqrt(max(0.02, 1 - max(0, 1-e)**2))
+    e = min(i, ns-1-i)/4; r = .026 * math.sqrt(max(0.02, 1 - max(0, 1-e)**2))
     V += [p + n*math.cos(2*math.pi*j/nt_)*r*.8 + b*math.sin(2*math.pi*j/nt_)*r for j in range(nt_)]
-smile = mesh('Smile', V, grid_faces(ns, nt_) + [tuple(range(nt_)), tuple((ns-1)*nt_+j for j in range(nt_))[::-1]], [M_BLACK])
+smile = mesh('Smile', V, grid_faces(ns, nt_) + [tuple(range(nt_)), tuple((ns-1)*nt_+j for j in range(nt_))[::-1]], [M_SMILE])
+
+# ---------- 3D cinema glasses (red / blue lenses in the logo colours) ----------
+glasses = []
+def glass_mat(name, c):
+    m = mat(name, c, .06, coat=1.); b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); b.inputs['Alpha'].default_value = .72; return m
+if A.glasses:
+    M_F = mat('Glasses Frame', '#FFF6E2', .28, coat=.6); GZ = EY + .035; OFF = .125
+    def sp(a, z, off): phi = math.pi/2 - z; return head_pt(a/max(.3, math.sin(phi)), phi, off)
+    def se(t, n=4.): c, q = math.cos(t), math.sin(t); return math.copysign(abs(c)**(2/n), c), math.copysign(abs(q)**(2/n), q)
+    for sg, nm, col in ((-1, 'Red', '#E0201C'), (1, 'Blue', '#1F6FB0')):
+        W, H, n, m_ = .335, .265, 96, 12; V = []
+        for i in range(m_):                       # frame: rounded section swept round a soft rectangle
+            q = 2*math.pi*i/m_
+            for j in range(n):
+                x, z = se(2*math.pi*j/n); k = 1 + .115*math.cos(q)
+                V.append(sp(sg*.42 + W*.88*x*k, GZ + (H*.86*z*k)*(1 + .06*sg*x), OFF + .034*math.sin(q)))
+        F = [(i*n+j, i*n+(j+1) % n, ((i+1) % m_)*n+(j+1) % n, ((i+1) % m_)*n+j) for i in range(m_) for j in range(n)]
+        glasses.append(mesh('Frame'+nm, V, F, [M_F]))
+        V = [sp(sg*.42 + W*.86*k*se(2*math.pi*j/n)[0], GZ + H*.84*k*se(2*math.pi*j/n)[1], OFF + .01) for k in np.linspace(.01, 1, 10) for j in range(n)]
+        glasses.append(mesh('Lens'+nm, V, grid_faces(10, n), [glass_mat('Lens '+nm, col)]))
+        V = []; na = 40                             # temple arm hugging the head
+        for i in range(na):
+            a = sg*(.76 + 1.0*i/(na-1)); c = sp(a*.94, GZ + .08, OFF - .03*(i/(na-1))); nn = Vector((c.x, c.y, 0)).normalized(); e = math.sqrt(max(.02, 1 - max(0, 1 - min(i, na-1-i)/3)**2))
+            V += [c + nn*math.cos(2*math.pi*j/12)*.026*e + Vector((0, 0, math.sin(2*math.pi*j/12)*.055*e)) for j in range(12)]
+        glasses.append(mesh('Temple'+nm, V, grid_faces(na, 12) + [tuple(range(12)), tuple((na-1)*12+j for j in range(12))[::-1]], [M_F]))
+    V = []
+    for i in range(16):
+        c = sp(-.15 + .30*i/15, GZ + .09 + .02*math.sin(math.pi*i/15), OFF)
+        V += [c + Vector((0, math.cos(2*math.pi*j/12)*.032, math.sin(2*math.pi*j/12)*.045)) for j in range(12)]
+    glasses.append(mesh('Bridge', V, grid_faces(16, 12), [M_F]))
+    for g in glasses:
+        bpy.context.view_layer.objects.active = g; bpy.ops.object.select_all(action='DESELECT'); g.select_set(True)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---------- attach to the rig ----------
 bpy.context.view_layer.update()
 def to_bone(o, bone):
     w = o.matrix_world.copy(); o.parent = rig; o.parent_type = 'BONE'; o.parent_bone = bone; bpy.context.view_layer.update(); o.matrix_world = w; bpy.context.view_layer.update()
-for o in (head, smile, *eyes): to_bone(o, 'head')
+for o in (head, smile, *eyes, *glasses): to_bone(o, 'head')
 to_bone(base, 'root')
 PB = rig.pose.bones
 for b in PB: b.rotation_mode = 'XYZ'
@@ -183,19 +213,21 @@ FLOAT = 1.32
 def ez(x): x = min(max(x, 0), 1); return x*x*(3-2*x)
 def bend(nm, lift, swing=(0,)*NB):
     for i in range(NB): PB[f'{nm}_{i}'].rotation_euler = (math.radians(lift[i]), 0, math.radians(swing[i]))
-WAVE = (-8, 6, 22, 26, 22); ZERO = (0,)*NB
+WAVE = (-10, -2, 8, 14, 18, 20, 18, 14, 10); ZERO = (0,)*NB
 def drift(k, t):
     """tentacle k at time t (s); 2 s swim cycle, the motion travels from the body to the tip"""
     w = 2*math.pi*t/2; ph = k*2.4
-    lift = [b + a*math.sin(w - .75*i) + c*math.sin(w - .8*i + ph) for i, (b, a, c) in enumerate(zip((-24, -20, -12, 10, 26), (5, 6, 7, 8, 9), (1, 3, 5, 8, 11)))]
-    swing = [c*math.sin(w - .7*i + ph*1.7) for i, c in enumerate((1, 2, 4, 6, 7))]
+    lift, swing = [], []
+    for i in range(NB):
+        x = i/(NB-1); base = np.interp(x, (0, .3, .55, .8, 1), (-15, -14, -3, 17, 27))
+        lift.append(base + (3 + 2.5*x)*math.sin(w - 3*x) + 5*x*math.sin(w - 3.2*x + ph)); swing.append(5*x*math.sin(w - 2.8*x + ph*1.7) + 5*x*math.sin(ph))
     return lift, swing
 def mix(a, b, u): return [x*(1-u) + y*u for x, y in zip(a, b)]
 def body(t, R=0., L=0., yaw=0., wag=0., roll=0., pitch=0.):
     """R / L: how far the right / left arm is raised (0..1)"""
     for k in range(8):
         lift, sw = drift(k, t); u = R if ARMS.get(k) == 'R' else L if ARMS.get(k) == 'L' else 0
-        up = [a + d*wag for a, d in zip(WAVE, (3, 6, 8, 10, 12))]
+        up = [a + d*wag for a, d in zip(WAVE, (1, 3, 4, 6, 7, 7, 7, 6, 5))]
         bend(LEGN[k], mix(lift, up, u), mix(sw, ZERO, u))
     w = 2*math.pi*t/2; sq = .028*math.sin(w - .5)
     PB['head'].scale = (1 - sq*.7, 1 + sq, 1 - sq*.7); PB['head'].rotation_euler = (0, 0, 0)
@@ -214,37 +246,50 @@ def fur(o, n, L):
     st.root_radius = .22; st.tip_radius = .05; st.radius_scale = .013; st.emit_from = 'FACE'; st.use_emit_random = True; st.use_even_distribution = True
     st.child_type = 'NONE'; st.use_modifier_stack = True; st.material = 1
 def split_fur():
-    # hair uses one material per system, so lilac/pink pile is limited with a vertex group
-    for o, n in [(head, 330000)] + [(l, 80000) for l in legs]:
-        me = o.data; il = set(); ip = set(); ie = set()
-        for p in me.polygons: (ip if p.material_index == 1 else il).update(p.vertices)
+    """one hair system per colour; vertex weights blend lilac, pink and the blush on the cheeks"""
+    head.data.materials.append(mat('Eyelid', LID, .95, .3, .4, 60))
+    def ang(v): return math.atan2(v.x, -v.y), math.asin(max(-1, min(1, (v.z-HZ)/(.95 if v.z > HZ else .90))))
+    def in_eye(v, k=1.): a, z = ang(v); return abs(a) < 1.1 and v.y < 0 and ((abs(a)-EA)/(.198*k))**2 + ((z-EY)/(.256*k))**2 < 1
+    def system(o, name, w, n, slot):
+        g = o.vertex_groups.new(name=name)
+        for i, x in w.items(): g.add([i], x, 'REPLACE')
+        fur(o, n, .0185); ps = o.particle_systems[-1]; ps.vertex_group_density = name; ps.settings.material = slot; ps.seed = slot
+    for o in [head] + legs:
+        me = o.data; il = {}; ip = {}
+        for p in me.polygons:
+            for q in p.vertices: (ip if p.material_index == 1 else il)[q] = 1.
+        both = set(il) & set(ip)
+        for q in both: il[q] = ip[q] = .5
         if o is head:
             for q in list(il):
-                v = me.vertices[q].co; a = math.atan2(v.x, -v.y); z = math.asin(max(-1, min(1, (v.z-HZ)/(.95 if v.z > HZ else .90))))
-                if abs(a) < 1 and (((abs(a)-EA)/.185)**2 + ((z-EY)/.24)**2 < 1 or (abs(a) < .25 and abs(z + .16 + .155*max(0, math.cos(a/.2*math.pi/2))**.8) < .055)):
-                    il.discard(q)
-                    if ((abs(a)-EA)/.185)**2 + ((z-EY)/.24)**2 < 1: ie.add(q)
+                v = me.vertices[q].co; a, z = ang(v)
+                if in_eye(v, .93) or (v.y < 0 and abs(a) < .195 and abs(z + .235 + .10*max(0, math.cos(a/.17*math.pi/2))**.8 - .075*((a+.17)/.34)**2) < .04): il.pop(q)
             for q in me.polygons:
-                if sum(v in ie for v in q.vertices) >= 2: q.material_index = 2
-        for nm, idx, slot, fr in (('furL', il - ip, 1, .55 if o is not head else .85), ('furP', ip - il, 2, .45 if o is not head else .1)):
-            g = o.vertex_groups.new(name=nm); g.add(list(idx), 1, 'REPLACE'); fur(o, n*fr, .015)
-            ps = o.particle_systems[-1]; ps.vertex_group_density = nm; ps.settings.material = slot; ps.seed = slot
+                if in_eye(q.center, .97): q.material_index = 2
+            system(o, 'furL', il, 430000, 1); system(o, 'furP', ip, 30000, 2)
+        else:
+            system(o, 'furL', il, 62000, 1); system(o, 'furP', ip, 62000, 2)
 
 # ---------- stage ----------
 def stage(bg):
     if not A.alpha:
-        c = {'cream': CREAM, 'navy': NAVY, 'sand': SAND, 'red': RED}[bg]; m = mat('Backdrop', c, .9)
-        prof = [(-14, 0), (4, 0)] + [(4 + 3*math.sin(a), 3 - 3*math.cos(a)) for a in np.linspace(0, math.pi/2, 24)] + [(7, 14)]
-        mesh('Backdrop', [Vector((x, y, z)) for y, z in prof for x in (-20, 20)], [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(len(prof)-1)], [m])
+        m = bpy.data.materials.new('Backdrop'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new
+        out, em, ramp, ma, ge = N('ShaderNodeOutputMaterial'), N('ShaderNodeEmission'), N('ShaderNodeValToRGB'), N('ShaderNodeVectorMath'), N('ShaderNodeNewGeometry')
+        ma.operation = 'DISTANCE'; ma.inputs[1].default_value = (0, 7, 2.3); mr = N('ShaderNodeMapRange'); mr.inputs['From Max'].default_value = 5.6
+        c = {'navy': ('#4C86AE', NAVY, '#0F2230'), 'cream': ('#FFFDF8', CREAM, '#DCCFBC'), 'red': ('#E8524C', RED, '#6E1614'), 'sand': ('#F6E2B4', SAND, '#A98847')}[bg]
+        ramp.color_ramp.interpolation = 'EASE'; e = ramp.color_ramp.elements; e[0].color = lin(c[0]); e[1].color = lin(c[2]); e.new(.5).color = lin(c[1])
+        L = nt.links.new; L(ge.outputs['Position'], ma.inputs[0]); L(ma.outputs['Value'], mr.inputs['Value']); L(mr.outputs[0], ramp.inputs[0]); L(ramp.outputs[0], em.inputs[0]); L(em.outputs[0], out.inputs[0])
+        o = mesh('Backdrop', [(-20, 7, -14), (20, 7, -14), (20, 7, 18), (-20, 7, 18)], [(0, 1, 2, 3)], [m]); o.visible_diffuse = False; o.visible_glossy = False
     w = bpy.data.worlds.new('W'); S.world = w; w.use_nodes = True
-    b = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); b.inputs[0].default_value = lin('#FFFCF8'); b.inputs[1].default_value = .42
+    b = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); b.inputs[0].default_value = lin('#EAF0FF'); b.inputs[1].default_value = .28
     def area(loc, size, e, col, tgt=(0, 0, 2.0)):
         l = bpy.data.lights.new('L', 'AREA'); l.energy = e; l.size = size; l.color = lin(col)[:3]; o = bpy.data.objects.new('L', l); COL.objects.link(o)
         o.location = loc; o.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
-    area((-3.6, -4.4, 6.4), 2.6, 420, '#FFF7EE'); area((4.5, -3.6, 3.2), 4, 110, '#E4ECFF'); area((2.6, 3.2, 5.6), 2, 330, '#FFF4F6'); area((-3.4, 2.8, 4.2), 2, 170, '#FFFFFF')
+    area((-3.2, -5.0, 5.0), 2.4, 430, '#FFF6EE'); area((4.2, -4.6, 1.6), 3.5, 120, '#DCE6FF'); area((0, -3.2, -2.2), 3, 60, '#FFD9E4')
+    area((3.6, 3.4, 4.6), 1.8, 900, '#FFD9B0'); area((-3.8, 3.2, 3.2), 1.8, 700, '#A9C9FF'); area((0, 2.6, 6.2), 2, 420, '#FFFFFF')
 def camera(name):
-    P = {'hero': ((.3, -10.6, 2.0), (.1, 0, 1.95), 78), 
-         'sq': ((0, -11, 2.1), (0, 0, 1.92), 74)}[name]
+    P = {'hero': ((.3, -10.6, 2.0), (.02, 0, 2.02), 71), 
+         'sq': ((0, -11, 2.1), (0, 0, 1.98), 70)}[name]
     cd = bpy.data.cameras.new('Cam'); cd.lens = P[2]; o = bpy.data.objects.new('Cam', cd); COL.objects.link(o); o.location = P[0]
     o.rotation_euler = (Vector(P[1]) - Vector(P[0])).to_track_quat('-Z', 'Y').to_euler(); S.camera = o; return o
 def setup():
