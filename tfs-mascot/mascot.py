@@ -13,7 +13,7 @@ ap.add_argument('--cam', default='hero'); ap.add_argument('--w', type=int, defau
 ap.add_argument('--spp', type=int, default=128); ap.add_argument('--alpha', action='store_true'); ap.add_argument('--bg', default='navy')
 ap.add_argument('--pose', default='hero'); ap.add_argument('--start', type=int, default=0); ap.add_argument('--end', type=int, default=144)
 ap.add_argument('--yaw', type=float, default=0); ap.add_argument('--fur', type=float, default=1.0)
-ap.add_argument('--skin', default='red'); ap.add_argument('--glasses', action='store_true')
+ap.add_argument('--skin', default='red'); ap.add_argument('--glasses', action=argparse.BooleanOptionalAction, default=True)
 A = ap.parse_args()
 
 def lin(h, a=1.0):
@@ -209,7 +209,7 @@ PB = rig.pose.bones
 for b in PB: b.rotation_mode = 'XYZ'
 
 # ---------- poses: the mascot always floats, tentacles hang and drift ----------
-FLOAT = 1.32
+FLOAT = 1.32; QP = None
 def ez(x): x = min(max(x, 0), 1); return x*x*(3-2*x)
 def bend(nm, lift, swing=(0,)*NB):
     for i in range(NB): PB[f'{nm}_{i}'].rotation_euler = (math.radians(lift[i]), 0, math.radians(swing[i]))
@@ -234,6 +234,9 @@ def body(t, R=0., L=0., yaw=0., wag=0., roll=0., pitch=0.):
     PB['root'].location = (0, FLOAT + .085*math.sin(w), 0)
     PB['root'].rotation_mode = 'QUATERNION'
     PB['root'].rotation_quaternion = (Matrix.Rotation(math.radians(roll), 4, 'Z') @ Matrix.Rotation(math.radians(pitch), 4, 'X') @ Matrix.Rotation(math.radians(yaw), 4, 'Y')).to_quaternion()
+    q = PB['root'].rotation_quaternion; global QP
+    if QP is not None and q.dot(QP) < 0: PB['root'].rotation_quaternion = -q      # keep the turn continuous
+    QP = PB['root'].rotation_quaternion.copy()
     bpy.context.view_layer.update()
 POSES = {'hero': dict(t=.35, R=1, wag=.4, yaw=6, roll=5, pitch=-4), 'cheer': dict(t=1.2, R=1, L=1, wag=.6, roll=-3, pitch=-8), 'swim': dict(t=.8, yaw=-26, roll=-14, pitch=6)}
 P0 = POSES[A.pose]; body(**{**P0, 'yaw': P0.get('yaw', 0) + A.yaw})
@@ -329,6 +332,10 @@ elif A.mode == 'anim':
 elif A.mode == 'export':
     os.makedirs(A.out, exist_ok=True); key_all()
     S.frame_set(0)
+    # the fur deepens the colour in renders; the fur-free GLB gets the logo colours directly
+    def base(m): return next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color']
+    base(M_L).default_value = lin({'red': RED, 'navy': NAVY, 'lilac': '#B79AC8'}[A.skin]); base(M_P).default_value = lin('#F0DDB0')
     bpy.ops.export_scene.gltf(filepath=os.path.join(os.path.abspath(A.out), 'TFS_Mascot.glb'), export_apply=False, export_animations=True, export_animation_mode='SCENE', export_yup=True)
-    split_fur(); stage(A.bg); camera('hero'); setup(); bpy.ops.file.pack_all()
+    base(M_L).default_value = lin(LILAC); base(M_P).default_value = lin(PINK)
+    split_fur(); stage(A.bg); camera('sq'); setup(); bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(A.out), 'TFS_Mascot.blend'), compress=True)
